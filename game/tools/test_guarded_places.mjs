@@ -17,9 +17,10 @@ const options = { district: data('data/port_town.json'), catalog: data('data/art
   animals: data('data/wildlife.json').animals, hidden: HP };
 
 // the data: all seven places guarded, each with its own relic, boss and one ability
-const relics = HP.places.map(p => p.guard?.relic);
+const RELIC_PLACES = HP.places.filter(p => p.kind === 'relic');   // the finds (kind cache, P5) have their own test
+const relics = RELIC_PLACES.map(p => p.guard?.relic);
 assert.equal(relics.length, 7); assert.equal(new Set(relics).size, 7, 'one relic each');
-for (const p of HP.places) {
+for (const p of RELIC_PLACES) {
   assert.ok(ITEMS[p.guard.relic]?.slot === 'relic', `${p.id}: a relic item`);
   assert.ok(HP.types[p.guard.boss.type], `${p.id}: a boss type`);
   assert.ok(p.guard.boss.ability?.kind && p.guard.boss.title, `${p.id}: the boss has a title and one ability`);

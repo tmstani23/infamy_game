@@ -153,7 +153,7 @@ export function createPaint(world, cfg) {
   // layer 8: hand stamps (from world.json spots plus the list in the data file)
   const stamps = [];
   const fromW = { sites: world.sites, camps: world.camps, passes: world.passes };
-  for (const [k, s] of Object.entries(cfg.stamps.from || {})) for (const p of fromW[k] || []) stamps.push({ x: p.x, z: p.z, ...s, from: k });
+  for (const [k, s] of Object.entries(cfg.stamps.from || {})) for (const p of fromW[k] || []) { const { kinds, ...base } = s; stamps.push({ x: p.x, z: p.z, ...base, ...(kinds?.[p.kind] || {}), from: k }); }   // kinds: per spot kind (2026-11-30: ruin and cache spots hold the finds and get a small soft clearing)
   for (const s of cfg.stamps.list || []) stamps.push(s);
   const stampsIn = (x0, z0, x1, z1) => stamps.filter(s => s.x > x0 - s.r && s.x < x1 + s.r && s.z > z0 - s.r && s.z < z1 + s.r);
   // how strongly the clearing stamps in `list` clear a point (0..1), without allocating

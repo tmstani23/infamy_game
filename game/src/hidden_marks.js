@@ -44,17 +44,18 @@ function inkMark(ctx, kind, u, a) {
   else { ctx.beginPath(); ctx.rect(-4.2 * u, 0, 8.4 * u, 3.2 * u); ctx.fillStyle = `rgba(201,154,58,${0.45 * a})`; ctx.fill(); }
 }
 function drawMark(ctx, kind, x, y, scale, a = 1) {
-  const im = markImage(kind === 'cache' ? 'cache' : kind === 'sight' ? 'sight' : 'relic'), s = 26 * scale;
+  // a unique find (P5) has its own mark, art/ui/map/hidden_find.png; until that file is in it shows the cache mark
+  const im = (kind === 'find' && markImage('find')) || markImage(kind === 'cache' || kind === 'find' ? 'cache' : kind === 'sight' ? 'sight' : 'relic'), s = 26 * scale;
   ctx.save(); ctx.translate(x, y); ctx.rotate(-0.08);
   if (im) { ctx.globalAlpha = a; ctx.drawImage(im, -s / 2, -s / 2, s, s); }
-  else inkMark(ctx, kind, 1.45 * scale, a);
+  else inkMark(ctx, kind === 'find' ? 'cache' : kind, 1.45 * scale, a);
   ctx.restore();
 }
 // the found seal: worn vermilion square, ragged edge, ink thin in patches
 function seal(ctx, x, y, scale, seed) {
   const im = markImage('seal'), h = 10 * scale;
   ctx.save(); ctx.translate(x, y); ctx.rotate(-0.1);
-  if (im) { const k = 1.45 * h; ctx.globalAlpha = 0.95; ctx.drawImage(im, -k, -k, 2 * k, 2 * k); ctx.restore(); return; }
+  if (im) { const k = 1.45 * h; ctx.globalAlpha *= 0.95; ctx.drawImage(im, -k, -k, 2 * k, 2 * k); ctx.restore(); return; }
   ctx.beginPath(); const n = 10;
   for (let side = 0; side < 4; side++) for (let i = 0; i < n; i++) {
     const t = i / n, j = wob(side * n + i, seed) * 0.9;
@@ -92,8 +93,13 @@ function glow(ctx, x, y, r, a) {
 // one place at canvas point (x, y). scale 1 = minimap size. nearAt: performance.now() when it first came near (for the flash)
 export function drawHiddenPlace(ctx, v, x, y, { scale = 1, now = performance.now(), nearAt = null } = {}) {
   const seed = seedOf(v.id);
-  const kind = v.placeKind || v.kind;
-  if (v.state === 'found') { seal(ctx, x, y, scale, seed); drawMark(ctx, kind, x, y, scale * (markImage('seal') ? 0.82 : 0.92)); return; }
+  const raw = v.placeKind || v.kind, kind = raw === 'chest' ? 'cache' : raw === 'cache' ? 'find' : raw;   // plain chest: the strongbox mark; unique find: its own mark
+  if (raw === 'chest') scale *= 0.78;   // a plain chest (P5): the cache mark, smaller
+  if (v.state === 'found') {
+    ctx.save(); if (v.taken) ctx.globalAlpha = 0.5;   // a cache this clan has searched: faded, still on the map
+    seal(ctx, x, y, scale, seed); if (v.taken) ctx.globalAlpha = 0.5; drawMark(ctx, kind, x, y, scale * (markImage('seal') ? 0.82 : 0.92), v.taken ? 0.5 : 1);
+    ctx.restore(); return;
+  }
   if (v.state === 'all') { drawMark(ctx, kind, x, y, scale, 0.92); return; }   // Show everything (test): the plain mark, no seal, no glow
   const breathe = 0.65 + 0.35 * Math.sin(now / 650);
   glow(ctx, x, y, 20 * scale * (0.9 + 0.1 * breathe), breathe);
@@ -115,6 +121,7 @@ export function drawRumourWash(ctx, id, x, y, r) {
 // hover words for a place (real names and numbers; no special characters)
 export function hiddenTip(v) {
   if (v.state === 'rumour') return { name: `Rumour: ${v.name}`, note: `Somewhere in this area, ${v.where}. Ride in and it flashes on your minimap.` };
-  if (v.state === 'near') return { name: `${v.name} (${v.label})`, note: 'Close by. Ride to the mark to find it.' };
+  if (v.state === 'near') return { name: v.name, note: 'Close by' };
+  if (v.find) return { name: v.name, note: v.taken ? 'Searched' : 'Not searched' };   // short (2026-11-30)
   return { name: `${v.name} (${v.label})`, note: v.what || '' };
 }

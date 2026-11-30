@@ -69,6 +69,7 @@ export const KEY_ACTIONS = [
   A('character', 'Character page', 'Panels and menus', 'KeyJ'),
   A('inventory', 'Inventory', 'Panels and menus', 'KeyI'),
   A('fetchItem', 'Walk over and pick up a dropped bundle', 'Crew orders', [], { fixed: true, text: 'Right-click the bundle' }),   // 2026-11-26
+  A('searchFind', 'Walk over and search a cache or chest on the island', 'Crew orders', [], { fixed: true, text: 'Right-click the cache' }),   // 2026-11-29 (sim/finds.js)
   A('dropItem', 'Drop a bag item on the ground, outdoors only', 'Panels and menus', [], { fixed: true, text: 'Right-click it then Drop, or drag it out' }),   // 2026-11-26
   A('map', 'Map and deployments', 'Panels and menus', 'KeyM'),
   A('townPanel', 'Town panel', 'Panels and menus', 'KeyO'),

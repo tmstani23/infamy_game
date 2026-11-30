@@ -20,6 +20,7 @@ assert.ok(HP.places.length >= 7, 'the seven guarded places');
 for (const p of HP.places) {
   assert.ok(p.x > 0 && p.z > 0 && p.x < world.size.w && p.z < world.size.h, `${p.id} is on the island`);
   assert.ok(HP.kinds[p.kind], `${p.id} has a known kind`);
+  if (p.noRumour) continue;   // a plain chest (P5): nobody tells of it, so no lines or landmark
   assert.ok(p.lines?.length >= 2 && p.where, `${p.id} has rumour lines and a landmark`);
   const names = p.where.match(/[A-Z][a-z'-]+(?: (?:of the |of )?[A-Z][a-z'-]+)+/g) || [];
   assert.ok(names.length, `${p.id}: the landmark is a name on the map`);
@@ -27,6 +28,8 @@ for (const p of HP.places) {
   assert.ok(world.sites.every(s => Math.hypot(s.x - p.x, s.z - p.z) > 200), `${p.id} is clear of town sites`);
 }
 
+// the walk-through below uses the relic sites only; the finds (kind cache, P5) have tools/test_finds.mjs
+options.hidden = { ...HP, places: HP.places.filter(p => p.kind === 'relic') };
 const g = createGame(options);
 const match = setupMatch(g, { clan: 'yakuza', difficulty: 'easy', mode: 'campaign', bots: data('data/bots.json'), spawns: options.district.spawns, test: { playerRyo: 5000 }, seed: 77 });
 const S = g.state, hero = S.entities[match.heroId], me = hero.owner;

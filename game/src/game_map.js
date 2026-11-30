@@ -17,7 +17,7 @@ import { portrait } from './portraits.js';
 import { zoneMapState } from './zone_map.js';
 import { isDiscovered } from './world_map.js';
 import { createWorldMap, canvasToWorld, gridLabel, WORLD_LAYERS as ATLAS_LAYERS, worldFeatureName as atlasFeatureName, richKeyImg } from './world_map.js';
-import { ATLAS_DEV_LAYERS, ATLAS_MARKERS, atlasGlyphSVG } from './world_atlas.js';
+import { ATLAS_DEV_LAYERS, ATLAS_MARKERS, HIDDEN_KEY, atlasGlyphSVG } from './world_atlas.js';
 import { spotInfo } from './resource_spot_props.js';
 import { siteReport, placeNo, featureTip } from './world_features.js';
 
@@ -307,6 +307,12 @@ export function createGameMap({ openTown = () => {}, viewTown = null, openGoal =
         + `<div class="key">${g.held ? 'Clearing it again pays ' + (game.guarded.rules?.repeatRyo ?? 350) + ' ryo.' : esc(r?.about || '')}</div>`
         + (g.clears ? `<div class="key">Cleared ${g.clears} ${g.clears === 1 ? 'time' : 'times'}</div>` : '');
     }
+    else if (picked?.kind === 'hidden' && game.finds?.viewFor?.(clan, picked.id)) {   // a cache (P5): what it is, searched or not, what you took
+      const f = game.finds.viewFor(clan, picked.id);
+      box = `<h4>${esc(atlasFeatureName(picked))}</h4><div class="key">${esc(f.what)}</div>`
+        + `<div class="row"><span>${f.unique ? 'Cache' : 'Chest'}</span><b>${f.claimed ? 'Searched' : 'Not searched yet'}</b></div>`
+        + `<div class="key">${f.claimed ? 'You took: ' + esc(f.took) : 'Right-click it out in the world: your hero walks over and searches it for ' + f.seconds + ' seconds. A hit breaks the search off.' + (f.token ? ' It is watched.' : '')}</div>`;
+    }
     else if (picked?.kind === 'pin') box = `<h4>Your pin</h4><div class="key">${esc(picked.note || '(no note)')}</div><div class="key">Right-click it to remove.</div>`;
     else if (picked) box = `<h4>${esc(atlasFeatureName(picked))}</h4>` + (picked.kind === 'resource' ? `<div class="key">${esc(picked.featureKind)}, richness ${esc(picked.richness)}</div>` : '');
     if (picked) box += `<div class="key">${esc(gridLabel(picked.x,picked.z))}, x ${Math.round(picked.x).toLocaleString('en-US')} z ${Math.round(picked.z).toLocaleString('en-US')}, ${esc(worldMap.biomeAt(picked.x,picked.z).name)}</div>`;
@@ -350,7 +356,9 @@ export function createGameMap({ openTown = () => {}, viewTown = null, openGoal =
     const counts = {};
     for (const it of worldMap.items()) counts[it.kind]=(counts[it.kind] || 0)+1;
     if (worldState().hero) counts.hero=1;
-    const html=Object.entries(ATLAS_MARKERS).filter(([kind])=>counts[kind]).map(([kind,s])=>`<span title="${kind==='site' ? 'Faded: not scouted. Walk close to learn its traits.' : kind==='camp' ? 'Crossed blades: bandit camp. Broken gate: ruin. Chest: cache. Faded: cleared.' : kind==='hidden' ? 'Relic site: a guarded place with a boss and a relic. Red seal: you found it.' : s.label}">${kind === 'resource' ? richKeyImg() : atlasGlyphSVG(kind)}${s.label} <small>${counts[kind]}</small></span>`).join('') + (counts.spot ? `<span>Spots <small>${counts.spot} in view, small symbols like the rich ones</small></span>` : '')
+    const places = {}; for (const it of worldMap.items()) if (it.kind === 'hidden') places[it.placeKind] = (places[it.placeKind] || 0) + 1;   // relic sites, unique finds and plain chests each get a row
+    const hiddenRows = Object.entries(HIDDEN_KEY).filter(([k]) => places[k]).map(([k, h]) => `<span title="${h.tip}">${atlasGlyphSVG(k)}${h.label} <small>${places[k]}</small></span>`).join('');
+    const html=Object.entries(ATLAS_MARKERS).filter(([kind])=>counts[kind]).map(([kind,s])=>kind==='hidden' ? hiddenRows : `<span title="${kind==='site' ? 'Faded: not scouted. Walk close to learn its traits.' : kind==='camp' ? 'Crossed blades: a bandit camp. Faded: cleared.' : s.label}">${kind === 'resource' ? richKeyImg() : atlasGlyphSVG(kind)}${s.label} <small>${counts[kind]}</small></span>`).join('') + (counts.spot ? `<span>Spots <small>${counts.spot} in view, small symbols like the rich ones</small></span>` : '')
       + railKey();
     if (el._html !== html) { el._html = html; el.innerHTML = html; }   // last string: SVG re-serialises, so an innerHTML compare never matched
   }

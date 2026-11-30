@@ -59,7 +59,7 @@ const SAVES = {
   // Boss test (2026-11-27, world variety P4, 6th of 6): the hero and 6 crew 24 off the Frozen shrine, in front of the
   // pale wolf and his pack, to see a guarded place boss, his sigil and his howl. bossTest names the place.
   boss_test: { clan: 'yakuza', difficulty: 'medium', mode: 'campaign', ticks: 400, realGame: true, cityMix: true, ryo: 3000, renown: 300, crew: 6, crewMix: { swordsman: 4, archer: 2 }, bossTest: 'frozen_shrine' },   // 4 swordsmen + 2 archers (2026-11-28; was a full crew of 20)
-  gear_test: { clan: 'yakuza', difficulty: 'medium', mode: 'campaign', ticks: 400, realGame: true, cityMix: true, ryo: 3000, renown: 300, crew: 6, warTest: true, gearTest: true },
+  gear_test: { clan: 'yakuza', difficulty: 'medium', mode: 'campaign', ticks: 400, realGame: true, cityMix: true, ryo: 3000, renown: 300, crew: 6, gearTest: true, findTest: 'arms_cache' },   // 2026-11-29: starts beside the Boshin arms cache, to try the finds (world variety P5); no war (2026-11-30)
 };
 
 // A grown tier-2 town for the railway test: founded with the real command, then roads, buildings and zones are
@@ -364,6 +364,25 @@ function warTest(game, heroId) {
 
 // The train robbery test: two Kuroda Villages a short line apart with stations, the line laid the real way and
 // standing orders on it both ways; a small Shinobi Village off the line; the hero, crew and horse beside the line.
+// the hero and his crew on open ground about 12 from a find (data/hidden_places.json, sim/finds.js), the cache already on his maps
+function findTest(game, heroId, placeId, want = 6) {
+  const S = game.state, hero = S.entities[heroId], p = data('data/hidden_places.json').places.find(q => q.id === placeId && q.find), nav = game.areas?.nav;
+  if (!p || !nav) throw new Error('find test: no find ' + placeId);
+  Object.assign(hero, { place: 'world', area: 'world', x: p.x + 12, z: p.z }); delete hero.aboard; delete hero.order; game.areas.update(Object.values(S.entities)); game.step([]);
+  const f = nav.nearestFree(p.x + 12, p.z); if (!f) throw new Error('find test: no open ground by ' + placeId);
+  Object.assign(hero, { x: f[0], z: f[1], anim: 'idle' });
+  let k = 0;
+  for (const u of Object.values(S.entities)) if (u.owner === hero.owner && ['thug', 'ninja', 'swordsman', 'archer'].includes(u.type) && !u.dead && !u.warTroop && k < want) {
+    const g = nav.nearestFree(f[0] + (k % 5 - 2) * 1.4, f[1] + 1.5 + Math.floor(k / 5) * 1.4) || f;
+    Object.assign(u, { place: 'world', area: 'world', x: g[0], z: g[1], order: { kind: 'follow', target: hero.id } }); delete u.aboard; delete u.room;
+    if (u.deployment) { delete u.deployment.transfer; delete u.deployment.automatic; u.deployment.group = 'hero'; } k++;
+  }
+  game.areas.update(Object.values(S.entities));
+  for (let i = 0; i < 20; i++) game.step([]);
+  if (!game.hidden.viewFor(hero.owner).some(v => v.id === placeId && v.state === 'found')) throw new Error('find test: ' + placeId + ' is not on the maps');
+  if (game.finds.viewFor(hero.owner, placeId).claimed) throw new Error('find test: already searched');
+  console.log(`find test: hero ${Math.round(Math.hypot(hero.x - p.x, hero.z - p.z))} from ${p.name}, ${k} crew with him`);
+}
 // the hero and crew on open ground about 24 from a guarded place (data/hidden_places.json), just outside the guards' reach
 function bossTest(game, heroId, placeId, want = 6) {
   const S = game.state, hero = S.entities[heroId], p = data('data/hidden_places.json').places.find(q => q.id === placeId), nav = game.areas?.nav;
@@ -386,6 +405,8 @@ function bossTest(game, heroId, placeId, want = 6) {
   if (!near.some(e => e.boss)) throw new Error('boss_test: the boss of ' + placeId + ' is not out');
   if (near.some(e => !(e.maxHp > 0))) throw new Error('boss_test: a guard has no health');
   if (k < want) throw new Error('boss_test: only ' + k + ' crew with the hero');
+  const gone = Object.values(S.entities).filter(u => u.owner === hero.owner && u.order?.target === hero.id && (u.deployment?.transfer || u.place !== 'world'));
+  if (gone.length) throw new Error('boss_test: ' + gone.length + ' crew are leaving the hero');
   console.log(`boss_test: ${near.find(e => e.boss).boss.title} and ${near.length - 1} guards out, hero ${Math.round(Math.hypot(hero.x - p.x, hero.z - p.z))} from the place`);
 }
 
@@ -405,8 +426,6 @@ function robTest(game, heroId) {
     const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
     const c = wd.sites.filter(s => s !== a && s !== b && clear(s, 700) && dist(s, a) >= 900 && dist(s, b) >= 900).sort((p, q) => dist(p, mid) - dist(q, mid))[0];
     if (!c) continue;
-  const gone = Object.values(S.entities).filter(u => u.owner === hero.owner && u.order?.target === hero.id && (u.deployment?.transfer || u.place !== 'world'));
-  if (gone.length) throw new Error('boss_test: ' + gone.length + ' crew are leaving the hero');
     const score = d + dist(c, mid);
     if (!best || score < best.score) best = { a, b, c, score };
   }
@@ -570,8 +589,9 @@ export function build(name, spec) {
   if (spec.bossTest) bossTest(game, m.heroId, spec.bossTest, spec.crew);
   if (spec.shipTest) shipTest(game, m.heroId);
   if (spec.gearTest) { const bag = game.state.clans.player?.inventory?.bag; if (!bag) throw new Error('gear_test: no inventory');
-    const ids = Object.keys(FRONTIER_GEAR).concat(Object.keys(HEIRLOOMS).map(f => `heirloom_${f}`));
+    const ids = Object.keys(FRONTIER_GEAR).filter(id => id !== 'aizu_captains_sword').concat(Object.keys(HEIRLOOMS).map(f => `heirloom_${f}`));
     ids.forEach((id, i) => { if (!ITEMS[id]) throw new Error('gear_test: no item ' + id); bag[i] = id; }); }
+  if (spec.findTest) findTest(game, m.heroId, spec.findTest, spec.crew);
   if (spec.castleTest) { const h = game.state.entities[m.heroId], p = game.castles?.approach('player'); if (!h || !p) throw new Error('castle_test: no castle');
     // Z4f (2026-11-19): the rail hub is the castle; a town with a station and a finished line to it, to see and ride
     { const t = Object.values(game.state.frontier.settlements).find(x => x.owner === h.owner && x.founded !== undefined); if (t) layLine(game, h, t.id, 'capital'); }

@@ -6,7 +6,7 @@ const ROOTS = ['tick','night','dawn','dusk','clock','businesses','interiorDoors'
   'contracts','attacks','banditCamps','lightsOut','hqCamping','hqRaids','shakedowns','raidWindow',
   'formations','smokes','projectiles','campfires','catchCasts'];   // campfires: made camps (sim/campfire.js, render/campfire_fx.js)
 const MARKER_FIELDS = ['id','type','model','owner','x','z','place','hp','maxHp','dead','downed','jailed',
-  'hidden','cop','wild','guard','name','dir','attackTarget','swing','execute','angry','aboard','garrison','omnibusOwner','mounted','horseOwner','rider','guide','surveyor','anim','cannon','gat','robbing','wildlife','species','coat','sitting','campfire','campCast','catchCast','folk','sitAt','crowFriend','tiny','peddlerShop','shopkeeper','merchantOf'];   // folk: wandering folk (no ring, no bar, minimap dot)
+  'hidden','cop','wild','guard','name','dir','attackTarget','swing','execute','angry','aboard','garrison','omnibusOwner','mounted','horseOwner','rider','guide','surveyor','anim','cannon','gat','robbing','wildlife','species','coat','sitting','campfire','campCast','findCast','catchCast','folk','sitAt','crowFriend','tiny','peddlerShop','shopkeeper','merchantOf'];   // folk: wandering folk (no ring, no bar, minimap dot)
 const pick = (value, keys) => Object.fromEntries(keys.filter(k => value[k] !== undefined).map(k => [k,value[k]]));
 
 // Recursive replacement retains object identities captured by read-only sim helpers.
@@ -118,6 +118,7 @@ export function createSnapshotEncoder(game, clan = 'player') {
     // Island discovery (frontier W2.3): only this clan's fog, scouted sites and last-seen markers, never another clan's.
     if (st.world) roots.world = { discovered: {[clan]: st.world.discovered?.[clan] ?? null}, scouted: {[clan]: st.world.scouted?.[clan] || []}, lastSeen: {[clan]: st.world.lastSeen?.[clan] || {}}, pins: {[clan]: st.world.pins?.[clan] || []}, hidden: {[clan]: st.world.hidden?.[clan] || {}}, camps:game.worldCamps?.viewFor(clan) || {},
       guarded: Object.fromEntries(Object.entries(st.world.guarded || {}).map(([id, r]) => [id, { cleared: !!r.cleared, clearedAt: r.clearedAt, clears: r.clears || 0, claimed: r.claimed?.[clan] ? { [clan]: r.claimed[clan] } : {} }])),   // guarded places for the place card (P4)
+      finds: { places: Object.fromEntries(Object.entries(st.world.finds?.places || {}).map(([id, r]) => [id, { claimed: r.claimed?.[clan] != null ? { [clan]: r.claimed[clan] } : {}, search: r.search?.[clan] ? { [clan]: r.search[clan] } : {} }])), dispatch: { [clan]: st.world.finds?.dispatch?.[clan] || [] } },   // the caches this clan has searched (P5, sim/finds.js)
       folk: { scenes: Object.fromEntries(Object.values(st.world.folk?.scenes || {}).filter(sc => sc.props?.length).map(sc => [sc.id, { id: sc.id, props: sc.props }])) } };   // wandering folk's logs and fires (render/folk_fx.js)
     // Frontier towns (F2.4b readout; F4.2 filters per owner): everything but the 500-entry display ledger.
     // F4.2: per clan and at 4 Hz (every 5th tick, the encoder keeps the last view between).

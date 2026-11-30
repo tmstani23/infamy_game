@@ -1,10 +1,11 @@
 // News callouts each sim tick: the big moments in state.news shown to this player (moved out of main.js,
 // phase 7 split, 2026-10-29). Reads the state only; never sends commands.
 import { sweepArrivalVisible } from './render/sweep_trail.js';
+import { flyItem } from './item_fly.js';
 export function createNewsCallouts({ game, heroId, $, TICK_RATE, callout: calloutRaw, contractCallout: contractRaw, minimap: mini, gameMap: bigMap, view, presentation, showResults, townAlert = () => {}, warAlert = () => {}, watching = () => false }) {
   // Out on the island (2026-11-06) the lieutenant has the city: city alerts stay quiet, only major capital
   // losses show, marked "Capital:", plus one warning when the clan falls below half the businesses it held on leaving
-  const AWAY_OK = new Set(['wildHunted', 'wildKilled', 'town', 'shipSunk', 'shipCaptured', 'boardWashed', 'worldCampCleared', 'renown', 'leaderBounty', 'unstuck', 'seasonEnd', 'hallChannel', 'hallChannelReset', 'hallChannelStop', 'warEnded', 'warSurrender', 'warOffer', 'warAnswer', 'warNoTerms', 'buildSiteTip', 'supplyLineTip', 'campMoved']);
+  const AWAY_OK = new Set(['wildHunted', 'wildKilled', 'town', 'shipSunk', 'shipCaptured', 'boardWashed', 'worldCampCleared', 'renown', 'leaderBounty', 'unstuck', 'seasonEnd', 'hallChannel', 'hallChannelReset', 'hallChannelStop', 'warEnded', 'warSurrender', 'warOffer', 'warAnswer', 'warNoTerms', 'buildSiteTip', 'supplyLineTip', 'campMoved', 'findClaimed', 'findAmbush', 'guardedCleared']);
   let hallResetAt = -1e9;   // "starts over" shows at most once every 3 s while he is being hit
   // 2026-11-25: the captain's play-by-play stays quiet too; only how his raids end, and rival raids on the
   // city, get a short "Back in the capital:" notice. Watching the city (city_watch.js) shows everything, as if home.
@@ -55,6 +56,10 @@ export function createNewsCallouts({ game, heroId, $, TICK_RATE, callout: callou
         mini.ping(n.x, n.z); bigMap.ping(n.x, n.z);
       }
       if (n.kind === 'campMoved' && n.clan === me) callout(n.text, 'win', 6000);   // Move extras: what became of the workers (workers.js campExtras)
+      if (n.kind === 'findClaimed' && n.clan === me && n.text) { callout(n.text, 'win find-got', 6000); (n.items || []).forEach((id, i) => flyItem({ from: view?.unitToScreen?.(n.x, n.z, 3), id, delay: i * 250 })); }   // what a searched cache gave (world variety P5, sim/finds.js)
+      if (n.kind === 'findAmbush' && n.clan === me && n.text) callout(n.text, 'loss', 3500);   // a find's guards come out as the search starts (sim/finds.js)
+      if (n.kind === 'guardedCleared' && n.clan === me && n.drop && n.text) callout(n.text, 'win find-got', 5000);   // what a find's beast left (the white boar's hide)
+      if (n.kind === 'guardedCleared' && n.clan === me && n.relic) flyItem({ from: view?.unitToScreen?.(n.x, n.z, 3), id: n.relic });   // the relic flies into the character icon like a find's item (2026-11-30); repeat ryo flies by ryo_badge.js
       if (n.kind === 'supplyLineTip' && n.clan === me) callout(`The camp attacking ${n.townName || 'your town'} is linked by rail. Its camp station and the red track beside it are its supply line: break them to cut the camp off`, 'win', 8000);   // once per clan (rail.js makeSections)
       if (n.kind === 'buildSiteTip' && n.clan === me) callout(`${n.townName || 'Your town'} is building. Select workers and right-click the site to build it faster`, 'win', 7000);   // once per clan (construction.js)   // frontier town alerts (sim/frontier/alerts.js, F4.4c)
       // war 8a (sim/frontier/war_end.js): a hall being taken, and how a war ended. Both sides hear of a channel; its start pings the map.

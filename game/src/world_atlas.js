@@ -26,7 +26,7 @@ const TOWN_HOUSE = polygon([0,-7],[6,-1],[5,-1],[5,6],[-5,6],[-5,-1],[-6,-1]);
 export const ATLAS_MARKERS = {
   site: { label: 'Site', layer: 'sites', color: '#f3d67d', glyph: [circle(5)] },
   town: { label: 'Town', layer: 'sites', color: '#fff1d3', glyph: [TOWN_HOUSE], hollow: true },
-  camp: { label: 'Camp / ruin / cache', layer: 'camps', color: '#df8266', glyph: [polygon([0,-6],[6,5],[-6,5])] },
+  camp: { label: 'Bandit camp', layer: 'camps', color: '#df8266', glyph: [polygon([0,-6],[6,5],[-6,5])] },
   resource: { label: 'Resource', layer: 'resources', color: '#b6dbc0', glyph: [polygon([0,-5],[5,0],[0,5],[-5,0])] },
   bridge: { label: 'Bridge', layer: 'crossings', color: '#f1e4bb', glyph: [line([-4,-5],[-4,5]),line([4,-5],[4,5]),line([-4,0],[4,0])], hollow: true },
   ford: { label: 'Ford', layer: 'crossings', color: '#9dd3de', glyph: [line([-4,-4],[4,4]),line([4,-4],[-4,4])], hollow: true },
@@ -42,11 +42,18 @@ const CAPITAL_SVG = '<svg viewBox="-12 -12 24 24" width="20" height="20" aria-hi
   + '<circle r="6.3" fill="none" stroke="#d9b56a" stroke-width="1.5"/><circle r="2" fill="#d9b56a"/><circle r="1" fill="#5e3f16"/></svg>';
 // feature kinds drawn as ink chart symbols (map_symbols.js); camps pick theirs from what they are
 const SYMBOL_OF = { site: 'site', pass: 'pass', bridge: 'bridge', ford: 'ford', camp: 'bandit', pin: 'pin', hero: 'hero' };
+// the key's rows for hidden places, one per kind of place (2026-11-30): the mark each one is drawn with (hidden_marks.js)
+export const HIDDEN_KEY = {
+  relic: { label: 'Relic site', img: 'hidden_relic', tip: 'A guarded place with a boss and a relic. Red seal: you found it.' },
+  cache: { label: 'Unique find', img: 'hidden_find', tip: 'One of nine unique finds. Right-click it out in the world to search it. Faded: searched.' },
+  chest: { label: 'Chest', img: 'hidden_cache', tip: 'A plain chest somebody hid. Right-click it out in the world to search it. Faded: searched.' },
+};
 export function atlasGlyphSVG(kind) {
   if (kind === 'capital') return CAPITAL_SVG;
+  if (HIDDEN_KEY[kind]) return `<img src="art/ui/map/${HIDDEN_KEY[kind].img}.png" width="22" height="22" alt="" aria-hidden="true">`;
   if (kind === 'hidden') return '<img src="art/ui/map/hidden_relic.png" width="22" height="22" alt="" aria-hidden="true">';
   if (kind === 'town' && typeof document !== 'undefined') { const c = document.createElement('canvas'); c.width = c.height = 40; const g = c.getContext('2d'); g.scale(2, 2); drawTownBadge(g, 10, 10); return `<img src="${c.toDataURL()}" width="20" height="20" alt="" aria-hidden="true">`; }
-  if (kind === 'camp') return mapSymbolImg('bandit') + mapSymbolImg('ruin') + mapSymbolImg('cache');
+  if (kind === 'camp') return mapSymbolImg('bandit');
   if (SYMBOL_OF[kind]) return mapSymbolImg(SYMBOL_OF[kind]);
   const s = ATLAS_MARKERS[kind];
   return `<svg viewBox="-11 -11 22 22" width="20" height="20" aria-hidden="true" style="color:${s.color}">` + s.glyph.map(g => g.circle
@@ -138,7 +145,7 @@ const titleCase = s => String(s).replaceAll('_', ' ').replace(/\b\w/g, c => c.to
 export function atlasFeatureName(it) {
   if (!it) return '';
   if (it.kind === 'pin') return it.note || 'Your pin';
-  if (it.kind === 'hidden') return `${it.name} (${it.label})${it.state === 'near' ? ': close by, ride to the mark' : it.what ? ': ' + it.what : ''}`;
+  if (it.kind === 'hidden') return `${it.name}${it.state === 'near' ? ', close by' : ''}`;   // the name only (2026-11-30: the hover was far too long); the place card has the rest
   if (it.kind === 'resource') return `${RICH_NAME[it.featureKind] || titleCase(it.featureKind)} no. ${parseInt(String(it.id).replace(/\D+/g, ''), 10) || it.id}`;
   if (it.kind === 'camp') return `${it.featureKind === 'bandit' ? 'Bandit camp' : titleCase(it.featureKind)} no. ${parseInt(String(it.id).replace(/\D+/g, ''), 10) || it.id}`;
   return it.name || `${ATLAS_MARKERS[it.kind]?.label || titleCase(it.kind)}${it.id ? ' · ' + it.id : ''}`;
@@ -148,7 +155,7 @@ export function atlasItems(world, st, layers, known) {
   // sites the surveyor reported (2026-11-06 20:45) and the nodes around them show through the fog
   const told = new Set(st.knownSites || []), near = (st.knownAt || []), surveyed = (it, kind) => kind === 'site' ? told.has(it.id) : kind === 'resource' && near.some(p => Math.hypot(p.x - it.x, p.z - it.z) <= p.r);
   const add = (list, kind) => { if (!layers[ATLAS_MARKERS[kind].layer] && !layers.revealAll) return; for (const it of list || []) if (known(it.x,it.z) || surveyed(it, kind)) records.push({ ...it, featureKind: it.kind, kind }); };
-  add(world.sites, 'site'); add(world.nodes, 'resource'); add(world.camps, 'camp');
+  add(world.sites, 'site'); add(world.nodes, 'resource'); add((world.camps || []).filter(c => c.kind === 'bandit'), 'camp');   // ruin and cache spots are the finds: their own marks (hidden) show them
   // Geographic crossings are part of the full atlas, independent of site exploration.
   // Keep them in this shared list so the symbols, key and hover all agree.
   if (layers.crossings) {

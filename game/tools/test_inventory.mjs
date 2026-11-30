@@ -65,7 +65,7 @@ for(const faction of ['yakuza','kuroda','shinobi'])for(const bot of [false,true]
   inv.stash.fill('scouts_knot');hero.place='stash-room';g.state.businesses.hq={owner:'player',hideout:'player',room:hero.place};
   const all=JSON.stringify(inv);cmd('deposit',{index:1});cmd('withdraw',{index:0});assert.equal(JSON.stringify(inv),all,'full destinations preserve both containers');
   const crew=g.state.entities[g.spawn('thug','thug',0,0,{owner:'player',equipment:{weapon:'weighted_edge'}})];
-  near(g.stats.damage(crew),g.stats.base(crew).damage);assert.equal(INVENTORY_SLOTS,12);assert.equal(Object.keys(ITEMS).length,29);   // 3 starters, 12 shop and Fine, 4 frontier, 3 heirlooms (wildlife W7)
+  near(g.stats.damage(crew),g.stats.base(crew).damage);assert.equal(INVENTORY_SLOTS,12);assert.equal(Object.keys(ITEMS).length,31);   // 3 starters, 12 shop and Fine, 5 frontier (4 wildlife W7 + the Aizu captain's sword, P5 finds), 3 heirlooms, 7 relics, the Boar god's hide (P5 white boar drop)
 }
 {
   const {g,hero,cmd}=fixture(),replica=fixture().g,encoder=createSnapshotEncoder(g);

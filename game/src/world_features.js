@@ -5,13 +5,10 @@ export function campPropsInChunk(world,x0,z0,size) {
     .map(c=>({kind:'campfire',art:'campfire',x:c.x,z:c.z,light:true,feature:c.id}));
 }
 
-// Ruins and caches (one-time finds, rewards come later): a visible landmark from existing art, so the
-// cleared dirt circle is never empty.
-export function findPropsInChunk(world,x0,z0,size) {
-  const art={ruin:'plains_ruined_granary',cache:'trail_cairn'};
-  return (world.camps || []).filter(c=>art[c.kind] && c.x>=x0 && c.z>=z0 && c.x<x0+size && c.z<z0+size)
-    .map(c=>({kind:art[c.kind],art:art[c.kind],x:c.x,z:c.z,feature:c.id}));
-}
+// Ruins and caches: every one of these spots now holds a find with its own painted piece (world variety P5,
+// data/hidden_places.json, drawn by render/finds_fx.js). The old stand-ins (a ruined granary on each ruin, a cairn on
+// each cache) stood on top of those pieces (2026-11-30: a granary on the Samurai's grave), so nothing is put here now.
+export function findPropsInChunk() { return []; }
 
 // Loop 1 crossings: the river's unit direction at a ford or bridge, from its authored river line.
 export function riverDirection(world,f) {
@@ -90,7 +87,7 @@ export function siteReport(world, site, nodeRadius = 600) {
 
 // Hover text for a marker on the island minimap (and anywhere else a feature is named).
 // kind: 'camp' | 'site' | 'node'. ctx: { camps: state.world.camps view, scouted: [site ids], rules: bandits.json worldCamps }.
-const KIND_NAME = { bandit: 'Bandit camp', ruin: 'Ruin', cache: 'Cache', ...RICH_NAME };
+const KIND_NAME = { bandit: 'Bandit camp', ruin: 'Ruin', cache: 'Cache', ...RICH_NAME };   // ruin and cache spots are the finds now and no longer get a mark of their own (2026-11-30)
 export function featureTip(kind, f, ctx = {}) {
   if (kind === 'camp') {
     const rec = ctx.camps?.[f.id], sizes = ctx.rules?.membersByTier, guards = sizes?.[Math.max(1, Math.min(sizes.length, f.tier || 1)) - 1]?.length;

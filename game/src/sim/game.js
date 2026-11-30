@@ -15,7 +15,7 @@ import { createBandits, WILD } from './bandits.js';
 import { createWildAnimals, withAnimalTypes, WILDLIFE } from './wild_animals.js';   // deer and boar on the island (wildlife W3)
 import { createWorldCamps } from './camps.js';
 import { createRewards } from './rewards.js';
-import { gearFlat, createInventory, ITEMS } from './inventory.js';
+import { gearFlat, gearMultiplier, createInventory, ITEMS } from './inventory.js';
 import { largeFightsMemory, restoreLargeFights } from './large_fights.js';
 import { createItemServices } from './item_services.js';
 import { createGroundItems } from './ground_items.js';
@@ -81,6 +81,7 @@ import { createCampfires } from './campfire.js';
 import { createWanderingFolk } from './wandering_folk.js';   // wandering folk scenes on the island (world variety P2)
 import { createHiddenPlaces } from './hidden_places.js';
 import { createGuardedPlaces, withGuardTypes } from './guarded_places.js';
+import { createFinds } from './finds.js';   // the unique caches (world variety P5)
 import { createBossAbilities } from './boss_abilities.js';
 import { createRelics } from './relics.js';   // relic tricks (world variety P4)   // guards, bosses and relics at the hidden places (world variety P4)   // rumours and hidden places (world variety P3)
 import { roadLines } from '../road_strips.js';
@@ -586,7 +587,10 @@ export function createGame(options) {
   function damageScale(a) {
     return stats.damageMultiplier(a);
   }
-  function addBuff(e, name, seconds, extra = {}) { (e.buffs ||= {})[name] = { until: state.tick + secs(seconds), ...extra }; }
+  function addBuff(e, name, seconds, extra = {}) {
+    if (name === 'stunned') seconds *= gearMultiplier(e, 'controlTime');   // the Boar god's hide: shorter stuns and knock-downs on its wearer (gear_catalog.js)
+    (e.buffs ||= {})[name] = { until: state.tick + secs(seconds), ...extra };
+  }
 
   const kuroda = createKuroda({ state, statsOf, fair, sees, reachOf, hit, addBuff, damageScale, civilian: civ, cop, buffEligible: rally.buffEligible,
     clearLine: (a, b) => navOf(a.place)?.clearLine(a.x, a.z, b.x, b.z) ?? true,
@@ -926,6 +930,14 @@ export function createGame(options) {
   guarded = options.world && options.hidden && areas ? createGuardedPlaces({ state, data: options.hidden, areas, spawn, remove: id => removeUnit(id), ai: bandits, statsOf, wild: wildAnimals, wildOwner: WILDLIFE,
     grant: (owner, id) => itemServices.grant(owner, id), itemName: id => ITEMS[id]?.name || id, dayTicks: dayNight ? Math.round((dayNight.daySeconds + dayNight.nightSeconds) * TICK_RATE) : 12000,
     say: (owner, text) => { const clan = state.clans?.[owner]; if (clan) clan.notice = { tick: state.tick, text }; } }) : null;
+  // finds (world variety P5, 2026-11-29, sim/finds.js): the unique caches among the hidden places, searched once per clan
+  const finds = hidden?.enabled ? createFinds({ state, data: options.hidden, hidden, guarded, moveTo: (...a) => moveTo(...a),
+    grant: (owner, id) => itemServices.grant(owner, id), itemName: id => ITEMS[id]?.name || id,
+    revealAt: (clan, x, z) => discovery.revealAt?.(clan, x, z) || false,
+    zoneAt: (x, z) => frontier?.campaignZones?.zoneAt(x, z) ?? null, zoneName: id => frontier?.campaignZones?.zone(id)?.name || 'this country',
+    settlements: () => state.frontier?.settlements, wars: () => Object.values(state.frontier?.wars?.list || {}),
+    addStock: frontier ? (sid, res, n) => frontier.world.change(sid, res, n, 'find') : null,
+    say: (owner, text) => { const clan = state.clans?.[owner]; if (clan) clan.notice = { tick: state.tick, text }; } }) : null;
   const relics = createRelics({ state, addBuff, giveOrder: (...a) => giveOrder(...a), secs,
     wallsNear: (x, z, r) => townBlockersIn(state.frontier, x - r, z - r, x + r, z + r, options.frontier), freeAt: (x, z) => areas?.nav?.nearestFree(x, z) || null,
     say: (owner, text) => { const clan = state.clans?.[owner]; if (clan) clan.notice = { tick: state.tick, text }; } });
@@ -1200,6 +1212,7 @@ export function createGame(options) {
       if (c.type === 'omnibus') omnibus?.command(e, c);
       if (c.type === 'ship') ships?.command(e, c);   // board, unload, All aboard (sim/frontier/ships.js)
       if (c.type === 'mount') mounts?.command(e, c);
+      if (c.type === 'find') finds?.command(e, c);   // search a cache (sim/finds.js)
       if (c.type === 'relic') relics.command(e, c);   // the Relic key (sim/relics.js)
       if (c.type === 'campfire') campfires?.command(e, c);   // make or break camp (sim/campfire.js)
       if (c.type === 'garage') garage?.command(e, c);
@@ -1335,6 +1348,7 @@ export function createGame(options) {
         if (e.type === 'hero' && e.order?.garrisonGo && !e.order.arrived) { delete e.swing; delete e.execute; if (moveTo(e, unit, e.order.x, e.order.z, false)) continue; e.order.arrived = true; }
         if (e.lootTarget) { if (lootStep(e, unit, e.lootTarget)) continue; delete e.lootTarget; delete paths[e.id]; }
         if (e.fetchBundle) { if (groundItems.fetchStep(e, unit)) continue; delete paths[e.id]; }   // right-clicked a dropped bundle (sim/ground_items.js)
+        if (e.findGo) { if (finds?.goStep(e, unit)) continue; delete paths[e.id]; }   // right-clicked a cache: walk over and search it (sim/finds.js)
         if (e.campBack) { if (campfires?.backStep(e, unit)) continue; delete paths[e.id]; }   // right-clicked his camp fire: back to his seat (sim/campfire.js)
         if (e.execute && executeStep(e, unit)) continue;
         // the hero sent at an enemy structure of a war (checkpoint 6): he walks over and hits it until it falls or WASD takes over
@@ -1378,6 +1392,7 @@ export function createGame(options) {
       delete e.execute;
       delete e.lootTarget;
       delete e.fetchBundle;
+      delete e.findGo;
       delete e.campBack;
       if (e.order?.garrisonGo || e.order?.kind === 'raze' || e.order?.kind === 'attackmove') delete e.order;   // WASD takes back control from the walk to the stockade, to a structure or an attack-move
       e.anim = c.walk ? 'walk' : 'run';
@@ -1404,7 +1419,7 @@ export function createGame(options) {
     guarded?.tick();
     wildAnimals?.tick();
     folk?.tick();
-    if (modeRules(state).island) { hidden?.tick(); bosses?.tick(); relics.tick(); }
+    if (modeRules(state).island) { hidden?.tick(); finds?.tick(); bosses?.tick(); relics.tick(); }
     hqCamping?.tick();
     police?.tick();
     businesses?.tick();
@@ -1577,5 +1592,5 @@ export function createGame(options) {
     for (const r of rooms) if (interiorDoors.some(x => x.place === r.name && !state.interiorDoors[x.id])) rebuildRoomNav(r.name);
     inventory.relink();
   }
-  return { cityAway: () => cityAway, thinksNow, decide, state, step, spawn, attackAllowed, scenery, saveState, loadState, settings: { units, civilians: civData, bandits: banditData, police: policeData, dayNight }, blockers, rooms, doors, interiorDoors, interiorDoorNear, doorNear, serviceAt, clans, nav, civilians, bandits, worldCamps, wildAnimals, folk, hidden, guarded, bosses, relics, police, businesses, contracts, vision, discovery, sightings, territory, leader, stealth, unstuck, hqCamping, areas, gate, deployment, assignments, rally, shinobiAssignments, shinobiIntelligence, sectorRecovery, diversion, shakedown, sweep, stats, inventory, itemServices, groundItems, frontier, castles, ferry, landOffice, influence, goals, lieutenant, islandRespawn, omnibus, ships, mounts, campfires, garage, stationTravel, governorNear, dayTicks };
+  return { cityAway: () => cityAway, thinksNow, decide, state, step, spawn, attackAllowed, scenery, saveState, loadState, settings: { units, civilians: civData, bandits: banditData, police: policeData, dayNight }, blockers, rooms, doors, interiorDoors, interiorDoorNear, doorNear, serviceAt, clans, nav, civilians, bandits, worldCamps, wildAnimals, folk, hidden, guarded, finds, bosses, relics, police, businesses, contracts, vision, discovery, sightings, territory, leader, stealth, unstuck, hqCamping, areas, gate, deployment, assignments, rally, shinobiAssignments, shinobiIntelligence, sectorRecovery, diversion, shakedown, sweep, stats, inventory, itemServices, groundItems, frontier, castles, ferry, landOffice, influence, goals, lieutenant, islandRespawn, omnibus, ships, mounts, campfires, garage, stationTravel, governorNear, dayTicks };
 }

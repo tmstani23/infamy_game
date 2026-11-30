@@ -546,7 +546,12 @@
     "r": 18,
     "clear": true,
     "material": "dirt_trail",
-    "materialAmount": 0.7
+    "materialAmount": 0.7,
+    "kinds": {
+     "_note": "2026-11-30 (the big dark clearings under the finds looked bad): ruin and cache spots hold a find piece (P5), which brings its own ground; only a small clearing so trees keep off it, and a light trace of earth",
+     "ruin": { "r": 9, "materialAmount": 0.25 },
+     "cache": { "r": 9, "materialAmount": 0.25 }
+    }
    },
    "passes": {
     "r": 22,

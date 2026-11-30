@@ -18,6 +18,7 @@ assert.ok(unexplored.every(i=>!['site','camp','resource'].includes(i.kind)),'ful
 for (const [kind,count] of [['bridge',9],['ford',8],['pass',20],['town',1],['capital',1],['pin',1]]) assert.equal(unexplored.filter(i=>i.kind===kind).length,count,`${kind} is available before exploration`);
 const all=atlasItems(world,state,layers,()=>true);
 for (const [key,kind] of [['sites','site'],['nodes','resource'],['camps','camp'],['passes','pass']]) for (const it of world[key]) {
+  if (kind==='camp' && it.kind!=='bandit') { assert.ok(!all.some(m=>m.id===it.id && m.kind==='camp'),'ruin and cache spots are the finds: no camp mark of their own (2026-11-30)'); continue; }
   const marker=all.find(m=>m.id===it.id && m.kind===kind); assert.ok(marker); assert.equal(marker.x,it.x);assert.equal(marker.z,it.z);
 }
 assert.equal(all.filter(i=>i.kind==='bridge').length,9);assert.equal(all.filter(i=>i.kind==='ford').length,8);

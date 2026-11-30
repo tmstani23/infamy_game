@@ -97,6 +97,13 @@ export function createDiscovery({ state, world }) {
     }
     return false;
   }
+  // Marks the cell holding (x, z) as known to the clan (a find's dispatches show a rival town, sim/finds.js). True if it was new.
+  function revealAt(clan, x, z) {
+    const w = ensure(clan), i = Math.floor(x / R.cell), j = Math.floor(z / R.cell), k = j * cols + i, grid = w.discovered[clan];
+    if (!(i >= 0 && j >= 0 && i < cols && j < rows) || grid[k] === '1') return false;
+    w.discovered[clan] = grid.slice(0, k) + '1' + grid.slice(k + 1);
+    return true;
+  }
   // Read-only helpers (never write).
   const isDiscovered = (clan, x, z) => {
     const g = state.world?.discovered?.[clan]; if (!g) return false;
@@ -113,5 +120,5 @@ export function createDiscovery({ state, world }) {
     return { discovered: w.discovered?.[clan] ?? null, scouted: [...(w.scouted?.[clan] || [])],
       lastSeen: Object.fromEntries(Object.entries(seen).map(([id, m]) => [id, { ...m }])), cell: R.cell };
   }
-  return { tick, command, isDiscovered, viewFor, siteDiscovered, worldPos, enabled: true, cols, rows, rules: R };
+  return { tick, command, isDiscovered, revealAt, viewFor, siteDiscovered, worldPos, enabled: true, cols, rows, rules: R };
 }

@@ -20,6 +20,7 @@ import { createHQFire } from './hq_fire.js';
 import { createHallChannelFx } from './hall_channel_fx.js';
 import { createCampfireFx, SIT } from './campfire_fx.js';
 import { createFolkFx } from './folk_fx.js';
+import { createFindsFx } from './finds_fx.js';
 import { createSayFx } from './say_fx.js';
 import { createFireSmokeFx } from './fire_smoke_fx.js';   // wandering folk props (world variety P2)
 import { createStructureFire } from './structure_fire.js';
@@ -52,7 +53,7 @@ import { createRelicFx } from './relic_fx.js';
 
 const DAY_SKY = new THREE.Color(0x2b2f31), NIGHT_SKY = new THREE.Color(0x06080c);
 
-export async function createView({ canvas, fxLayer, district, catalog, parts, scenery, rooms = [], doors = [], zoom = 0.72, night = false, debug = false, units = null, world = null, worldChunks = null, cutouts = null, resourceSpots = null, spotConfig = null, hallSeconds = 60, weather: weatherCfg = null, wildlife: wildlifeCfg = null, ships = null, shore = null }) {
+export async function createView({ canvas, fxLayer, district, catalog, parts, scenery, rooms = [], doors = [], zoom = 0.72, night = false, debug = false, units = null, world = null, worldChunks = null, cutouts = null, resourceSpots = null, spotConfig = null, hallSeconds = 60, weather: weatherCfg = null, wildlife: wildlifeCfg = null, ships = null, shore = null, hiddenPlaces = null }) {
   // Use one close interior camera setting without enlarging character sprites separately.
   const INDOOR_ZOOM = 1.1;
   const minZoom = place => place === 'world' ? 0.175 : 0.35;
@@ -497,7 +498,7 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
       s.setEquipment(e.type === 'hero' ? ['weapon','armor','accessory'].map(slot=>ITEMS[e.equipment?.[slot]]) : []);
       if (e.tiny || s.tinyK != null) { s.tinyK = (s.tinyK ?? 1) + ((e.tiny ? 0.45 : 1) - (s.tinyK ?? 1)) * Math.min(1, fdt * 7); if (!e.tiny && s.tinyK > 0.995) s.tinyK = null; }   // the hermit's brew shrank him (sim/wandering_folk.js)
       s.update(fdt, p.x + (e.x - p.x) * alpha, p.z + (e.z - p.z) * alpha, e.dir, anim, swingT,
-        (e.place && e.place !== 'street' && e.place !== 'world' ? INDOOR_SIZE * (roomCharacterScales[e.place] || 1) : 1) * (s.tinyK ?? 1) * (e.boss?.scale ?? 1));   // guarded place bosses drawn bigger (P4)
+        (e.place && e.place !== 'street' && e.place !== 'world' ? INDOOR_SIZE * (roomCharacterScales[e.place] || 1) : 1) * (s.tinyK ?? 1) * (e.boss?.scale ?? e.look?.scale ?? 1));   // guarded place bosses drawn bigger (P4)
       if (e.type === 'rickshaw' || drivers.has(id)) syncDriver(e, s, fdt, loaded);   // its coachman (frontier rickshaw)
       // salute cannons: no health bar; a ridden horse neither: its bar sat on the rider's and the two flickered (2026-11-16), her health shows on her Mount card
       if (e.cannon || (e.guide && !e.owner) || (e.type === 'horse' && e.rider) || (e.folk && e.type === 'civilian')) s.bar.visible = false; else s.setHealth(e.hp, e.maxHp, SIDE_BAR[teamOf(e, state.entities[followId])]);   // nor the clanless guides (2026-11-20)
@@ -508,6 +509,7 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
       // health bar stays a health bar: two bars used to show, 2026-10-18);
       // a jailed hero (sim/police.js) is greyed out and his bar counts down his time
       if (e.jailed) s.setBar((e.jailed.until - state.tick - alpha) / e.jailed.len, [0.6, 0.6, 0.65]);
+      if (e.look && !e.boss && !s.bossLook) { s.bossLook = true; const t = e.look.tint || [1, 1, 1]; s.material.uniforms.uTint.value.setRGB(...t); s.coat = t; if (e.look.grey) s.material.uniforms.uGrey.value = e.look.grey; }   // a plain guard's own colour (the hoard's archers, 2026-11-30)
       if (e.boss && !s.bossLook) { s.bossLook = true; const t = e.boss.tint || [1, 1, 1]; s.material.uniforms.uTint.value.setRGB(...t); s.coat = t; if (e.boss.grey) s.material.uniforms.uGrey.value = e.boss.grey; }   // the boss's own colour (P4)
       const grey = !!e.jailed, gu = s.material.uniforms;
       if (grey !== !!s.grey) { gu.uTint.value.setRGB(...(grey ? [0.5, 0.5, 0.55] : [1, 1, 1])); s.grey = grey; }
@@ -608,7 +610,8 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
     hallFx.update(state, cameraPlace(state.entities[followId]));   // war 8a: the fire or banner on a hall being taken
     campfireFx.update(state, (heroPlace === 'world' && !cityView) || worldView);   // made camps (sim/campfire.js)
     fireSmokeFx.update(dt, state, (heroPlace === 'world' && !cityView) || worldView);   // flames, sparks and smoke on every camp fire (2026-11-26)
-    folkFx.update(state, (heroPlace === 'world' && !cityView) || worldView, dt);   // wandering folk's logs and fires (sim/wandering_folk.js)
+    folkFx.update(state, (heroPlace === 'world' && !cityView) || worldView, dt);
+    findsFx.update(state, (heroPlace === 'world' && !cityView) || worldView, state.entities[followId]?.owner, camTarget);   // the caches this clan has found (sim/finds.js)   // wandering folk's logs and fires (sim/wandering_folk.js)
     sayFx.update(dt, state);   // speech bubbles (shakedown lines, render/say_fx.js)
     hitFx.update(fdt);
     const presentationId=watchFn&&state.entities[watchedId]?.owner===state.entities[followId]?.owner?watchedId:followId;
@@ -634,6 +637,7 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
     wildDropFx.update(fdt);
     bossFrame(state, fdt, (heroPlace === 'world' && !cityView) || worldView);   // boss sigils, rage, mend, dust, bleed (P4)
     relicFx?.update(fdt);
+    findsFx.tick(fdt);   // the finds' gold shimmer and opening burst (P5)
     tameFx.update(fdt, id => sprites.get(id), (heroPlace === 'world' && !cityView) || worldView, state);   // a wild horse caught: warm light passes over her and she is saddled (W6)
     wildEyes.end(video.wildlife !== false);
     crowFx?.update({ state, prev, show: (heroPlace === 'world' && !cityView) || worldView, on: video.wildlife !== false, dt: fdt, cam: { x: camTarget.x, z: camTarget.z, r: camera.right }, things: worldGround?.things(), hear: Math.min(140, Math.max(24, camera.right * 0.9)) });
@@ -647,7 +651,7 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
     updateBlueprintWalls(state, presentationId, sprites.get(presentationId)||hero, dt);
     mark('lights');
     // buildings, props and banners stand still, so only the units are re-checked each frame (render/draw_order.js)
-    sorter.sort([...things, ...banners.things, ...(worldGround?.things() || []), ...campfireFx.things(), ...folkFx.things()], [...[...sprites.values()].filter(Boolean).map(s => s.thing), ...(railTrack?.things() || []), ...(cityStation?.things() || []), ...(ferryShips?.things() || []), ...(mooredBoats?.things() || []), ...(crowFx?.things() || [])]);
+    sorter.sort([...things, ...banners.things, ...(worldGround?.things() || []), ...campfireFx.things(), ...folkFx.things(), ...findsFx.things()], [...[...sprites.values()].filter(Boolean).map(s => s.thing), ...(railTrack?.things() || []), ...(cityStation?.things() || []), ...(ferryShips?.things() || []), ...(mooredBoats?.things() || []), ...(crowFx?.things() || [])]);
     for (const d of drivers.values()) if (d?.cart) d.thing.mesh.renderOrder = d.cart.renderOrder + (d.behind ? -1 : 1);   // the coachman just before or after his rickshaw
     mark('sort');
     // effect particles are sized in world units: pixels per unit of each target drawn
@@ -673,6 +677,7 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
   const campfireFx = createCampfireFx({ scene, lights, artThing: p => worldGround?.artThing(p) || null, emberSeconds: () => units?.rules?.campfire?.emberSeconds ?? 20 });   // world variety P1
   const fireSmokeFx = createFireSmokeFx({ scene, emberSeconds: () => units?.rules?.campfire?.emberSeconds ?? 20 });
   const sayFx = createSayFx({ scene, spriteOf: id => sprites.get(id) || null });
+  const findsFx = createFindsFx({ scene, artThing: p => worldGround?.artThing(p) || null, places: hiddenPlaces || [], footOf: n => catalog?.items?.[n]?.foot || null });   // world variety P5
   const folkFx = createFolkFx({ scene, lights, artThing: p => worldGround?.artThing(p) || null, emberSeconds: () => units?.rules?.campfire?.emberSeconds ?? 20 });   // world variety P2
   const hitFx = createHitFx({ scene, overlay: fxLayer, unitToScreen: (x, z, h = 0.9) => { v.set(x, h + groundY(x, z), z).project(camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; } });
   let hallChannelOf = () => null;   // main.js: the running hall channel of a war (sim/frontier/war_end.js view)
@@ -704,6 +709,7 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
       if (c.kind === 'boarded') { const s = sprites.get(c.a); if (s) s.flash = 0.7; hitFx.note(c.x, c.z, `${c.n} aboard`); }   // crew popped in (sim/omnibus.js)
       // the shakedown dynamite: a small blast of the same kind (2026-11-20); shakedownfx.js keeps its flash and ring
       if (c.kind === 'dynamiteBlast' && (c.place || 'street') === heroPlace) railBlastFx.blast(c.x, c.z, 0, { scale: 0.38, shake: false });
+      if (c.kind === 'findClaimed' && heroPlace === 'world') findsFx.cast(c, castState?.entities?.[heroId]?.owner);   // a find searched: gilt dust (P5)
       if ((c.kind === 'chestCashed' || c.kind === 'hidesSold') && heroPlace === 'world') chestCashFx.cash(c);   // hides sold at a market (wildlife W5): koban coins fly into it
       if (c.kind === 'horseCaught' && heroPlace === 'world') tameFx.cast(c);
       if (c.kind === 'repairSpend' && heroPlace === 'world' && c.owner != null && c.owner === castState?.entities?.[heroId]?.owner) hitFx.spend(c.x, c.z, c.spent, c.h);   // what a repair of yours took (2026-11-24)
@@ -725,7 +731,7 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
   const bossFx = worldGround ? createBossFx({ scene }) : null;
   // relics (P4, 2026-11-28): the smoke lantern's cloud, the gourd's heal, the conch's call (render/relic_fx.js, sim/relics.js)
   const relicFx = worldGround ? createRelicFx({ scene }) : null;
-  const BOSS_COL = { keg: [.95, .5, .2], slam: [.85, .62, .3], howl: [.6, .74, .95], net: [.75, .82, 1], arrowStorm: [.95, .45, .15], flicker: [.9, .3, .3], dust: [.85, .6, .3] };
+  const BOSS_COL = { keg: [.95, .5, .2], slam: [.85, .62, .3], howl: [.6, .74, .95], net: [.75, .82, 1], arrowStorm: [.95, .45, .15], flicker: [.9, .3, .3], dust: [.85, .6, .3], charge: [.9, .88, .82] };
   function bossCast(c, st) {
     const T = n => (n || 0) / 20, a = st?.entities?.[c.a], ap = sprites.get(c.a)?.pos;
     const kick = (t, amp) => { shakeT = Math.max(shakeT, t); shakeAmp = Math.max(shakeAmp, amp); };
@@ -747,6 +753,8 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
       case 'bossStorm': bossFx.storm(c.x, c.z, { radius: c.r ?? 6, fromX: ap?.x ?? c.x - 10, fromZ: ap?.z ?? c.z - 4, arrows: Math.min(64, 12 + (c.count || 6) * 3), seconds: T(c.ticks) || 1.5 }); break;
       case 'bossFlicker': { const t = sprites.get(c.t)?.pos || st?.entities?.[c.t]; if (t) bossFx.flicker(c.fx, c.fz, t.x, t.z, { side: Math.random() < .5 ? 1 : -1 }); kick(.12, .1); break; }
       case 'bossRally': bossFx.rally(c.x, c.z, { radius: 6 }); break;
+      case 'bossChargeUp': bossFx.add(c.x, c.z, c.tx - c.x, c.tz - c.z, 2); break;   // the white boar paws the ground (dust kicked back)
+      case 'bossChargeHit': bossFx.stun(c.x, c.z, c.seconds ?? 1.5, { head: 1.6 }); kick(.15, .12); break;   // bowled over
       case 'bossDust': bossFx.dust(c.x, c.z, { radius: c.r ?? 8, seconds: T(c.ticks) || 5 }); break;
     }
   }
@@ -757,6 +765,7 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
       const s = sprites.get(e.id); if (!s?.thing?.mesh?.visible) continue;
       const p = s.pos, b = e.buffs, on = k => (b?.[k]?.until ?? -1) > state.tick;
       if (e.boss) bossFx.boss(e.id, p.x, p.z, { color: BOSS_COL[e.boss.ability?.kind] || (e.boss.bleed ? BOSS_COL.dust : [.85, .45, .2]), size: (e.boss.scale || 1.4) / 1.4 });
+      if (e.bossFx?.dash) { const d = e.bossFx.dash, l = Math.hypot(d.x1 - d.x0, d.z1 - d.z0) || 1, v = l / (d.ticks / 20); bossFx.hooves(p.x, p.z, (d.x1 - d.x0) / l * v, (d.z1 - d.z0) / l * v); }   // dust off the charging boar
       if (!b) continue;
       if (on('bossRage')) bossFx.rage(e.id, p.x, p.z, 1, e.boss ? { head: [.25, 1.9, -.25], size: e.boss.scale || 1.4 } : { head: [.35, .75, -.35], eyes: false });
       if (on('bossMend')) bossFx.mend(e.id, p.x, p.z);

@@ -27,6 +27,10 @@
   "cache": {
    "label": "Cache",
    "what": "Something hidden, waiting for whoever finds it."
+  },
+  "chest": {
+   "label": "Chest",
+   "what": "A plain chest somebody hid and never came back for."
   }
  },
  "places": [
@@ -177,7 +181,7 @@
      "title": "Bandit chief",
      "scale": 1.4,
      "tint": [
-      1.0,
+      1,
       0.82,
       0.66
      ],
@@ -260,7 +264,7 @@
      "title": "Raider chief",
      "scale": 1.4,
      "tint": [
-      1.0,
+      1,
       0.84,
       0.7
      ],
@@ -307,8 +311,8 @@
      "title": "Pack leader",
      "scale": 1.4,
      "tint": [
-      1.0,
-      1.0,
+      1,
+      1,
       1.05
      ],
      "grey": 0.85,
@@ -324,8 +328,526 @@
      }
     }
    }
+  },
+  {
+   "id": "post_station",
+   "kind": "cache",
+   "name": "Burnt post station",
+   "x": 10375,
+   "z": 1975,
+   "where": "the north road through Lantern Thaw",
+   "lines": [
+    "The post station on the Lantern Thaw road burned in the war. They say the keeper never came back for his strongbox.",
+    "There is a burnt post station on the north road, in Lantern Thaw. Nobody has dug through the ash."
+   ],
+   "find": {
+    "art": "find_post_station",
+    "what": "A post station burnt to its stones. Something iron shows under the ash.",
+    "took": "The keeper's strongbox.",
+    "reward": {
+     "ryo": 1000
+    }
+   }
+  },
+  {
+   "id": "arms_cache",
+   "kind": "cache",
+   "name": "Boshin arms cache",
+   "x": 7375,
+   "z": 2275,
+   "where": "Crane-Bone Ridge, in the snow country",
+   "lines": [
+    "When the north fell in 1869 the Aizu men buried their arms on Crane-Bone Ridge. Nobody came back for them.",
+    "An old soldier swears there are swords under the snow on Crane-Bone Ridge, wrapped in oilcloth."
+   ],
+   "find": {
+    "art": "find_arms_cache",
+    "what": "A cairn of stones under the snow, with a rotted army pack beside it.",
+    "took": "An officer's sword in oilcloth.",
+    "reward": {
+     "item": "aizu_captains_sword"
+    }
+   }
+  },
+  {
+   "id": "smugglers_cellar",
+   "kind": "cache",
+   "name": "Smugglers' cellar",
+   "x": 975,
+   "z": 3475,
+   "where": "the Ember Strand, on the west coast",
+   "lines": [
+    "Smugglers used a cellar on the Ember Strand, west coast. The customs men hanged them and never found it.",
+    "On the Ember Strand there is a trapdoor under the dune grass. Smugglers' work."
+   ],
+   "find": {
+    "art": "find_smugglers_cellar",
+    "what": "A trapdoor in the sand, half hidden by dune grass.",
+    "took": "Coin and a charm from a foreign sea chest.",
+    "reward": {
+     "ryo": 750,
+     "item": "focus_charm_green"
+    }
+   }
+  },
+  {
+   "id": "courier_satchel",
+   "kind": "cache",
+   "name": "Dead courier",
+   "x": 7775,
+   "z": 4175,
+   "where": "a ravine in the Mossbridge Hills",
+   "lines": [
+    "An army courier went into a ravine in the Mossbridge Hills, horse and all. His dispatches are still on him.",
+    "Crows keep to one ravine in the Mossbridge Hills. A rider in uniform lies at the bottom."
+   ],
+   "find": {
+    "art": "find_courier_satchel",
+    "what": "A dead army courier at the foot of a ravine, his satchel still strapped on.",
+    "took": "Army dispatches naming every town and camp in the zone.",
+    "reward": {
+     "reveal": "rivals"
+    }
+   }
+  },
+  {
+   "id": "survey_chest",
+   "kind": "cache",
+   "name": "Lost survey chest",
+   "x": 3275,
+   "z": 5475,
+   "where": "the Pale Cliff Barrens",
+   "lines": [
+    "The government surveyors lost a mule and a chest of maps in the Pale Cliff Barrens, back in 1873.",
+    "Somewhere in the Pale Cliff Barrens lies a surveyor's chest. Whoever finds it will know this country better than we do."
+   ],
+   "find": {
+    "art": "find_survey_chest",
+    "what": "A brass-bound chest and the bones of a pack mule.",
+    "took": "Survey sheets of the country around.",
+    "reward": {
+     "reveal": "places"
+    }
+   }
+  },
+  {
+   "id": "grave_offering",
+   "kind": "cache",
+   "name": "Samurai's grave",
+   "x": 10875,
+   "z": 6475,
+   "where": "the Drowned Shrine Fen",
+   "lines": [
+    "A samurai lies buried in the Drowned Shrine Fen. People still leave coin on his stone.",
+    "There is a lone grave in the Drowned Shrine Fen with years of offerings on it, and nobody left to tend it."
+   ],
+   "find": {
+    "art": "find_grave_offering",
+    "what": "A mossy grave stone with offerings left on it. Crows sit on the stone.",
+    "took": "The coins left for the dead.",
+    "reward": {
+     "ryo": 750
+    }
+   }
+  },
+  {
+   "id": "gold_poke",
+   "kind": "cache",
+   "name": "Fallen mine",
+   "x": 1675,
+   "z": 1975,
+   "where": "the Red Wall Cliffs",
+   "lines": [
+    "A miner worked a hole alone in the Red Wall Cliffs until the roof came down. His gold never came out.",
+    "There is a fallen mine in the Red Wall Cliffs. Men who went in after the gold came out running, or not at all."
+   ],
+   "find": {
+    "art": "find_gold_poke",
+    "what": "A mine mouth fallen in, timbers and a rusted pick outside.",
+    "took": "A miner's poke of gold dust.",
+    "reward": {
+     "ryo": 1500
+    }
+   },
+   "guard": {
+    "token": true,
+    "ambush": {
+     "radius": 0,
+     "notice": "Something huge bursts out of the mine!",
+     "busy": "the white boar still stands"
+    },
+    "species": "boar",
+    "members": [],
+    "boss": {
+     "type": "boss_white_boar",
+     "title": "Giant white boar",
+     "scale": 2.2,
+     "ability": {
+      "kind": "charge",
+      "every": 7,
+      "range": 20,
+      "windup": 0.7,
+      "length": 16,
+      "speed": 16,
+      "width": 1.8,
+      "damage": 55,
+      "stun": 1.5,
+      "knock": 3
+     }
+    },
+    "drop": "boar_gods_hide"
+   }
+  },
+  {
+   "id": "supply_barge",
+   "kind": "cache",
+   "name": "Wrecked barge",
+   "x": 4275,
+   "z": 7375,
+   "where": "the Wreck Lantern Shore, on the south coast",
+   "lines": [
+    "A supply barge broke her back on the Wreck Lantern Shore. Her load is still dry in the hold.",
+    "On the south coast, the Wreck Lantern Shore, a barge sits on the rocks with her cargo aboard."
+   ],
+   "find": {
+    "art": "find_supply_barge",
+    "what": "A flat cargo barge on the rocks, her hold still covered.",
+    "took": "Sacks of grain and sawn timber.",
+    "reward": {
+     "stock": {
+      "food": 600,
+      "timber": 600
+     },
+     "noTownRyo": 800
+    }
+   }
+  },
+  {
+   "id": "hoard_pit",
+   "kind": "cache",
+   "name": "Bandit hoard",
+   "x": 3575,
+   "z": 6775,
+   "where": "the Firebreak Woods",
+   "lines": [
+    "A bandit gang buried its takings in the Firebreak Woods and never seems far from them.",
+    "In the Firebreak Woods there is a pit under a fallen cedar. It looks unwatched. It is not."
+   ],
+   "find": {
+    "art": "find_hoard_pit",
+    "what": "Fresh-turned earth under a fallen cedar.",
+    "took": "A gang's buried takings.",
+    "reward": {
+     "ryo": 900,
+     "item": "reinforced_coat_green"
+    }
+   },
+   "guard": {
+    "token": true,
+    "ambush": {
+     "radius": 15,
+     "sides": 2,
+     "notice": "Ambush! Archers in the trees!",
+     "busy": "the bandits are still on you",
+     "say": "Hands off our takings!"
+    },
+    "members": [
+     [
+      "pit_archer",
+      5
+     ]
+    ],
+    "boss": {
+     "type": "boss_pit_chief",
+     "title": "Hoard chief",
+     "scale": 1.3,
+     "tint": [
+      0.62,
+      0.8,
+      0.62
+     ],
+     "grey": 0.5
+    }
+   }
+  },
+  {
+   "id": "chest_k30",
+   "kind": "chest",
+   "name": "Money box",
+   "x": 1075,
+   "z": 5675,
+   "noRumour": true,
+   "find": {
+    "piece": "chest_money_box",
+    "art": "chest_money_box",
+    "what": "An iron-bound money box, left where somebody hid it.",
+    "took": "A purse of coin.",
+    "reward": {
+     "ryo": 400
+    }
+   }
+  },
+  {
+   "id": "chest_k31",
+   "kind": "chest",
+   "name": "Buried chest",
+   "x": 4775,
+   "z": 1575,
+   "noRumour": true,
+   "find": {
+    "piece": "chest_buried",
+    "art": "chest_buried",
+    "what": "The corner of a wooden chest, half out of the ground.",
+    "took": "Sawn timber and cut stone, stacked and covered.",
+    "reward": {
+     "stock": {
+      "timber": 500,
+      "stone": 500
+     },
+     "noTownRyo": 400
+    }
+   }
+  },
+  {
+   "id": "chest_k32",
+   "kind": "chest",
+   "name": "Straw-wrapped crate",
+   "x": 13075,
+   "z": 5675,
+   "noRumour": true,
+   "find": {
+    "piece": "chest_straw_crate",
+    "art": "chest_straw_crate",
+    "what": "A crate wrapped in straw rope, weathered grey.",
+    "took": "A fine piece of gear, wrapped in cloth.",
+    "reward": {
+     "loot": "fine"
+    }
+   }
+  },
+  {
+   "id": "chest_k35",
+   "kind": "chest",
+   "name": "Money box",
+   "x": 1625,
+   "z": 825,
+   "noRumour": true,
+   "find": {
+    "piece": "chest_money_box",
+    "art": "chest_money_box",
+    "what": "An iron-bound money box, left where somebody hid it.",
+    "took": "Clean field bandages.",
+    "reward": {
+     "bandages": 3
+    }
+   }
+  },
+  {
+   "id": "chest_k36",
+   "kind": "chest",
+   "name": "Buried chest",
+   "x": 11075,
+   "z": 1675,
+   "noRumour": true,
+   "find": {
+    "piece": "chest_buried",
+    "art": "chest_buried",
+    "what": "The corner of a wooden chest, half out of the ground.",
+    "took": "A scrap of somebody's map.",
+    "reward": {
+     "reveal": "nearest"
+    }
+   }
+  },
+  {
+   "id": "chest_k37",
+   "kind": "chest",
+   "name": "Straw-wrapped crate",
+   "x": 3575,
+   "z": 4675,
+   "noRumour": true,
+   "find": {
+    "piece": "chest_straw_crate",
+    "art": "chest_straw_crate",
+    "what": "A crate wrapped in straw rope, weathered grey.",
+    "took": "A purse of coin.",
+    "reward": {
+     "ryo": 400
+    }
+   }
+  },
+  {
+   "id": "chest_k38",
+   "kind": "chest",
+   "name": "Money box",
+   "x": 3775,
+   "z": 3575,
+   "noRumour": true,
+   "find": {
+    "piece": "chest_money_box",
+    "art": "chest_money_box",
+    "what": "An iron-bound money box, left where somebody hid it.",
+    "took": "Sawn timber and cut stone, stacked and covered.",
+    "reward": {
+     "stock": {
+      "timber": 500,
+      "stone": 500
+     },
+     "noTownRyo": 400
+    }
+   }
+  },
+  {
+   "id": "chest_k39",
+   "kind": "chest",
+   "name": "Buried chest",
+   "x": 10975,
+   "z": 4075,
+   "noRumour": true,
+   "find": {
+    "piece": "chest_buried",
+    "art": "chest_buried",
+    "what": "The corner of a wooden chest, half out of the ground.",
+    "took": "A fine piece of gear, wrapped in cloth.",
+    "reward": {
+     "loot": "fine"
+    }
+   }
+  },
+  {
+   "id": "chest_k40",
+   "kind": "chest",
+   "name": "Straw-wrapped crate",
+   "x": 5175,
+   "z": 4175,
+   "noRumour": true,
+   "find": {
+    "piece": "chest_straw_crate",
+    "art": "chest_straw_crate",
+    "what": "A crate wrapped in straw rope, weathered grey.",
+    "took": "Clean field bandages.",
+    "reward": {
+     "bandages": 3
+    }
+   }
+  },
+  {
+   "id": "chest_k42",
+   "kind": "chest",
+   "name": "Money box",
+   "x": 11825,
+   "z": 875,
+   "noRumour": true,
+   "find": {
+    "piece": "chest_money_box",
+    "art": "chest_money_box",
+    "what": "An iron-bound money box, left where somebody hid it.",
+    "took": "A scrap of somebody's map.",
+    "reward": {
+     "reveal": "nearest"
+    }
+   }
+  },
+  {
+   "id": "chest_k47",
+   "kind": "chest",
+   "name": "Buried chest",
+   "x": 11675,
+   "z": 5675,
+   "noRumour": true,
+   "find": {
+    "piece": "chest_buried",
+    "art": "chest_buried",
+    "what": "The corner of a wooden chest, half out of the ground.",
+    "took": "A purse of coin.",
+    "reward": {
+     "ryo": 400
+    }
+   }
+  },
+  {
+   "id": "chest_k48",
+   "kind": "chest",
+   "name": "Straw-wrapped crate",
+   "x": 625,
+   "z": 2325,
+   "noRumour": true,
+   "find": {
+    "piece": "chest_straw_crate",
+    "art": "chest_straw_crate",
+    "what": "A crate wrapped in straw rope, weathered grey.",
+    "took": "Sawn timber and cut stone, stacked and covered.",
+    "reward": {
+     "stock": {
+      "timber": 500,
+      "stone": 500
+     },
+     "noTownRyo": 400
+    }
+   }
+  },
+  {
+   "id": "chest_k49",
+   "kind": "chest",
+   "name": "Money box",
+   "x": 9375,
+   "z": 2575,
+   "noRumour": true,
+   "find": {
+    "piece": "chest_money_box",
+    "art": "chest_money_box",
+    "what": "An iron-bound money box, left where somebody hid it.",
+    "took": "A fine piece of gear, wrapped in cloth.",
+    "reward": {
+     "loot": "fine"
+    }
+   }
+  },
+  {
+   "id": "chest_k51",
+   "kind": "chest",
+   "name": "Buried chest",
+   "x": 5975,
+   "z": 7175,
+   "noRumour": true,
+   "find": {
+    "piece": "chest_buried",
+    "art": "chest_buried",
+    "what": "The corner of a wooden chest, half out of the ground.",
+    "took": "Clean field bandages.",
+    "reward": {
+     "bandages": 3
+    }
+   }
+  },
+  {
+   "id": "chest_k52",
+   "kind": "chest",
+   "name": "Straw-wrapped crate",
+   "x": 5875,
+   "z": 6075,
+   "noRumour": true,
+   "find": {
+    "piece": "chest_straw_crate",
+    "art": "chest_straw_crate",
+    "what": "A crate wrapped in straw rope, weathered grey.",
+    "took": "A scrap of somebody's map.",
+    "reward": {
+     "reveal": "nearest"
+    }
+   }
   }
  ],
+ "finds": {
+  "_note": "World variety P5 (2026-11-29, sim/finds.js): the places with a `find` block are the unique caches. Right-click one: your hero or crew within reach search it for searchSeconds; a hit on a searcher or nobody left at it breaks the search off. Once per clan, player clans only. reward: ryo (Clan treasury), item (gear id), stock (to the nearest town of yours, or sold for noTownRyo with no town), reveal rivals (rival towns, castles and war camps of the zone, from then on) or places (hidden places of the zone pinned, at least minPins). A guard block with token: true and no boss is a token guard (sim/guarded_places.js): it pays nothing and returns like the others.",
+  "reach": 4,
+  "searchSeconds": 3,
+  "noTownRyo": 200,
+  "minPins": 3,
+  "dispatchEveryTicks": 100,
+  "noPinRyo": 400,
+  "_art": "find.art: the painted piece (data/art.json items find_<id> and the three chest pieces), cut from assets/environment/finds1.jpg and finds2.jpg (tools/finds/cut_finds.py, tools/import_finds.mjs), 2026-11-29."
+ },
  "guards": {
   "_note": "World variety P4 (2026-11-27): each guarded place has guards and a boss (sim/guarded_places.js). First clear by a clan = the place's relic (each clan once, player only); a later clear pays repeatRyo. Guards return respawnDays after a clear. Human guards fight with the bandit AI (owner bandits) within leash of the place and see sight far; animals are wild predators that start the hunt when your people come within aggro. Boss numbers and abilities (sim/boss_abilities.js) are first guesses, tuned in play.",
   "respawnDays": 5,
@@ -335,10 +857,18 @@
   "giveUp": 16,
   "aggro": 16,
   "spawnRadius": 5,
-  "patrol": [5, 12],
-  "bossPatrol": [0, 3],
+  "patrol": [
+   5,
+   12
+  ],
+  "bossPatrol": [
+   0,
+   3
+  ],
   "_patrol": "2026-11-28: the guards walk patrol points patrol[0]-patrol[1] from the place, the boss bossPatrol; one hit or spotting you = the whole band comes (sim/bandits.js rally). Ranged ones kite: bandits.json kiteNear/kiteDistance/kiteSeconds/kiteEvery (defaults 4.5, 6, 1.6, 4.5)",
-  "corpseSeconds": 60
+  "corpseSeconds": 60,
+  "_ambush": "2026-11-30 (finds): a guard block with ambush { radius, sides, notice, busy, say } keeps its guards off the map until the search starts (sim/finds.js, guarded_places.js spring). The fallen mine: one giant white boar (ability charge). The bandit hoard: 5 tinted archers and a spear chief on foot (the plain spearman sprite, tinted: 2026-11-30, the unique chiefs' sprites are not reused).",
+  "_drop": "guard.drop (2026-11-30): an item (gear_catalog.js ITEMS id) a clan takes the first time it clears a token guard band; once per clan. gold_poke: the Boar god's hide."
  },
  "types": {
   "smuggler": {
@@ -347,7 +877,7 @@
    "hp": 220,
    "damage": 10,
    "attackRange": 1.2,
-   "attackSpeed": 1.0,
+   "attackSpeed": 1,
    "critChance": 0.1,
    "critMultiplier": 2,
    "walk": 1.6,
@@ -377,7 +907,7 @@
    "hp": 220,
    "damage": 11,
    "attackRange": 1.2,
-   "attackSpeed": 1.0,
+   "attackSpeed": 1,
    "critChance": 0.1,
    "critMultiplier": 2,
    "walk": 1.6,
@@ -480,7 +1010,7 @@
    "hp": 1800,
    "damage": 30,
    "attackRange": 1.8,
-   "attackSpeed": 1.0,
+   "attackSpeed": 1,
    "critChance": 0.18,
    "critMultiplier": 2,
    "walk": 1.7,
@@ -526,6 +1056,57 @@
    "walk": 1.6,
    "run": 7.8,
    "radius": 0.55
+  },
+  "pit_archer": {
+   "sprite": "archer",
+   "name": "Hoard archer",
+   "hp": 200,
+   "damage": 14,
+   "attackRange": 8,
+   "attackSpeed": 1.3,
+   "critChance": 0.1,
+   "critMultiplier": 2,
+   "walk": 1.6,
+   "run": 5.6,
+   "radius": 0.35,
+   "projectile": {
+    "kind": "arrow",
+    "speed": 30
+   },
+   "look": {
+    "tint": [
+     0.6,
+     0.8,
+     0.62
+    ]
+   }
+  },
+  "boss_pit_chief": {
+   "sprite": "kuroda_spearman",
+   "name": "Gonroku",
+   "weapon": "Spear",
+   "hp": 1000,
+   "damage": 26,
+   "attackRange": 2.6,
+   "attackSpeed": 1.3,
+   "critChance": 0.12,
+   "critMultiplier": 2,
+   "walk": 1.6,
+   "run": 5.8,
+   "radius": 0.55
+  },
+  "boss_white_boar": {
+   "sprite": "white_boar",
+   "name": "Shirokiba",
+   "hp": 1800,
+   "damage": 30,
+   "attackRange": 1.9,
+   "attackSpeed": 1,
+   "critChance": 0.1,
+   "critMultiplier": 1.6,
+   "walk": 1.3,
+   "run": 7.2,
+   "radius": 0.9
   }
  }
 }

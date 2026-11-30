@@ -329,6 +329,9 @@ export function createSound({ base = '../assets/sounds/',storage } = {}) {
         // hidden places (world variety P3): your own only, heard wherever you are. A soft temple-bell tap when one flashes on the
         // minimap, a deeper one when it is found (stand-ins pitched up from the bell set; real chime in the ElevenLabs batch)
         if (c.kind === 'hiddenNear' || c.kind === 'hiddenFound') { if (me && c.clan === me.owner) play(c.kind === 'hiddenNear' ? 'Audio/impactBell_heavy_002' : 'Audio/impactBell_heavy_004', c.kind === 'hiddenNear' ? 0.22 : 0.3, c.kind === 'hiddenNear' ? 1.9 : 1.35); continue; }
+        // a cache searched (world variety P5, sim/finds.js): the coin sound, your own only (search and unique-find sounds to come with the ElevenLabs batch)
+        if (c.kind === 'findClaimed') { if (me && c.clan === me.owner) play(pickCustom('loot_coins_1'), 0.6); continue; }
+        if (c.kind === 'findSearch' || c.kind === 'findStop') continue;
         if (c.kind === 'wolfHowl') { farPanned('wolf_pack_howl_1', c, me, 0.6, HOWL_REACH); continue; }
         if (c.kind === 'gatlingShot' || c.kind === 'gatlingStop') { const ear = p => p && c.place === p.place ? Math.max(0, 1 - Math.hypot(c.x - p.x, c.z - p.z) / ((p.hear ?? HEAR) * 1.5)) ** 2 : 0; gatling(c, Math.max(ear(me), ear(me?.hero))); continue; }
         if (c.kind === 'shipBroadside' || c.kind === 'shipCannon') {   // ships S4: a broadside rolls (four booms), the bow cannon one
@@ -359,6 +362,8 @@ export function createSound({ base = '../assets/sounds/',storage } = {}) {
         if (c.kind === 'relicClimb') { variant('katana_draw_1', .35 * v, .7); variant('club_thud_1', .4 * v, .8); }
         if (c.kind === 'relicConch') farPanned('ability_war_shout_1', c, me, .5, (me?.hear ?? HEAR) * 4);
         if (c.kind?.startsWith?.('boss')) switch (c.kind) {
+          case 'bossChargeUp': variant('boar_charge_1', .8 * v, .7); break;   // the white boar: the stock boar's squeal, lower
+          case 'bossChargeHit': play('knockdown_thud_1', .6 * v, .9); break;
           case 'bossKeg': variant('ability_cast_1', .45 * v, .8); break;   // the keg lit and thrown
           case 'bossKegBlast': variant('dynamite_1', v, .85); variant('dynamite_1', .8 * v, .55); break;
           case 'bossRear': farPanned('bear_roar_1', c, me, .85, (me?.hear ?? HEAR) * 3); break;
@@ -389,7 +394,8 @@ export function createSound({ base = '../assets/sounds/',storage } = {}) {
         if (c.kind === 'folkShove') variant('club_thud_1', 0.22 * v, 1.2);
         if (c.kind === 'folkPop') play(pickCustom('dynamite_1'), (c.big ? 0.3 : 0.18) * v, c.big ? 1.9 : 2.4);   // the hermit's brew: a small sharp pop (stand-in)
         if (c.kind === 'folkRobbed') play(pickCustom('loot_coins_1'), 0.35 * v, 0.9);
-        if (c.kind === 'wildCharge') variant('boar_charge_1', 0.6 * v);   // a hit boar charges
+        if (c.kind === 'wildCharge') variant('boar_charge_1', 0.6 * v);
+        if (c.kind === 'guardAmbush' && !c.species) variant('ability_war_shout_1', 0.45 * v, 1.1);   // the hoard's bandits come out of the trees (stand-in shout)   // a hit boar charges
         if (c.kind === 'wildHunt') { if (c.species === 'bear') farPanned('bear_roar_1', c, me, 0.75, (me?.hear ?? HEAR) * 3); else variant('wolf_attack_1', 0.55 * v); }   // W4: a bear roars as it comes for you (heard a little farther), wolves snarl as they close in
         if (c.kind === 'horseWhistle') play(pickCustom('horse_whistle_1'), 0.7 * v);
         if (c.kind === 'horseCaught') variant('horse_whinny_1', 0.6 * v);   // a caught wild horse settles (W6): one of two soft whinnies

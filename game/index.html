@@ -506,6 +506,7 @@
   .channel.robbing { background: #251206; border-color: #6b3a1c; }
   .channel.robbing i { background: linear-gradient(#ffb070, #b8561e); }
   .channel.robbing span { color: #ffd9b0; text-shadow: 0 0 5px #b8401c, 0 1px 2px #000; }
+  .channel.searching span { letter-spacing: .08em; }   /* searching a cache (sim/finds.js): the catching bar's amber */
   .channel.catching { background: #1d1407; border-color: #6b4a1c; } .channel.catching i { background: linear-gradient(#f2c27a, #a8702a); } .channel.catching span { color: #f6dcae; text-shadow: 0 0 5px #a8702a, 0 1px 2px #000; }   /* catching a wild horse (sim/wild_animals.js catchHorse) */
   .channel.arrest i { background: linear-gradient(#7aa6ff, #1f3f9c); }
   .channel.arrest span { color: #cfe2ff; text-shadow: 0 0 6px #3a78ff, 0 1px 2px #000; }
@@ -784,8 +785,8 @@
 <link rel="stylesheet" href="src/command_ui.css">
 <link rel="stylesheet" href="src/menu_shell.css">
 <link rel="stylesheet" href="src/lantern.css">
-</head>
 <link rel="stylesheet" href="src/character_sheet.css">
+</head>
 <body class="prematch">
 <section id="startscreen" aria-label="Start a new game" hidden></section>
 <canvas id="view"></canvas>
@@ -812,8 +813,8 @@
   <button id="goalbtn" type="button" hidden title="Show or hide the Goal card">Goals</button>
   <button id="ctlbtn">Controls (?)</button>
   <button id="fieldguidebtn" type="button">Field guide (Shift + G)</button>
-  <button id="daynight">Night (N)</button>
   <button id="combatlogbtn" type="button">Combat log (Shift + L)</button>
+  <button id="daynight">Night (N)</button>
 </div>
 <button id="snap" hidden>Back to hero (Home)</button>
 <div id="prompt" hidden></div>

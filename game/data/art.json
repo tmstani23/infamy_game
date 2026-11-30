@@ -452,6 +452,18 @@
 "marsh_stranded_wooden_boat": {"kind":"props","scale":0.609493,"foot":[4,4],"solid":0,"artAnchor":[210,302]},
 "marsh_collapsed_fishing_platform": {"kind":"props","scale":0.655867,"foot":[4,4],"solid":0,"artAnchor":[271,344]},
 "marsh_drowned_grove": {"kind":"props","scale":0.811019,"foot":[5,5],"solid":0,"artAnchor":[262,484]},
-"marsh_old_stone_sluice": {"kind":"props","scale":0.675849,"foot":[5,5],"solid":0,"artAnchor":[220,334]}
-}
+"marsh_old_stone_sluice": {"kind":"props","scale":0.675849,"foot":[5,5],"solid":0,"artAnchor":[220,334]},
+    "find_post_station": {"kind":"props","scale":0.96912,"foot":[5.95,5.1],"solid":0,"artAnchor":[214,268],"_note":"Find piece (world variety P5), art only; does not change navigation."},
+    "find_arms_cache": {"kind":"props","scale":0.695082,"foot":[3.82,3.4],"solid":0,"artAnchor":[195,265],"_note":"Find piece (world variety P5), art only; does not change navigation."},
+    "find_smugglers_cellar": {"kind":"props","scale":0.770955,"foot":[4.25,3.82],"solid":0,"artAnchor":[197,264],"_note":"Find piece (world variety P5), art only; does not change navigation."},
+    "find_courier_satchel": {"kind":"props","scale":0.728534,"foot":[4.25,3.82],"solid":0,"artAnchor":[209,248],"_note":"Find piece (world variety P5), art only; does not change navigation."},
+    "find_survey_chest": {"kind":"props","scale":0.661339,"foot":[3.82,3.4],"solid":0,"artAnchor":[205,251],"_note":"Find piece (world variety P5), art only; does not change navigation."},
+    "find_grave_offering": {"kind":"props","scale":0.698646,"foot":[3.82,3.4],"solid":0,"artAnchor":[194,276],"_note":"Find piece (world variety P5), art only; does not change navigation."},
+    "find_gold_poke": {"kind":"props","scale":1.016394,"foot":[5.95,5.1],"solid":0,"artAnchor":[204,227],"_note":"Find piece (world variety P5), art only; does not change navigation."},
+    "find_supply_barge": {"kind":"props","scale":1.073819,"foot":[6.8,4.67],"solid":0,"artAnchor":[201,305],"_note":"Find piece (world variety P5), art only; does not change navigation."},
+    "find_hoard_pit": {"kind":"props","scale":0.864242,"foot":[5.1,4.25],"solid":0,"artAnchor":[203,291],"_note":"Find piece (world variety P5), art only; does not change navigation."},
+    "chest_money_box": {"kind":"props","scale":0.424015,"foot":[2.21,2.04],"solid":0,"artAnchor":[188,224],"_note":"Find piece (world variety P5), art only; does not change navigation."},
+    "chest_buried": {"kind":"props","scale":0.396726,"foot":[2.21,2.04],"solid":0,"artAnchor":[201,217],"_note":"Find piece (world variety P5), art only; does not change navigation."},
+    "chest_straw_crate": {"kind":"props","scale":0.440323,"foot":[2.21,2.04],"solid":0,"artAnchor":[181,257],"_note":"Find piece (world variety P5), art only; does not change navigation."}
+  }
 }

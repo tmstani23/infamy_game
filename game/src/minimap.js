@@ -293,6 +293,7 @@ export function createMinimap({ canvas, game, district, view, fog, heroId, clan 
       drawMapSymbol(ctx, 'pass', u, v, { scale: 0.9 });
     }
     for (const c of near(world.camps || [])) {
+      if (c.kind !== 'bandit') continue;   // ruin and cache spots are the finds: hidden_marks.js draws those
       const [u, v] = at(c.x, c.z), done = camps[c.id]?.cleared; islandHits.push([u, v, 9, 'camp', c, tipCtx]);
       drawMapSymbol(ctx, ['ruin', 'cache'].includes(c.kind) ? c.kind : 'bandit', u, v, { scale: 0.95, faded: !!done });
     }

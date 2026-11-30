@@ -34,7 +34,7 @@ export function createHiddenPlaces({ state, data, say = () => {}, speak = () => 
   const rec = (clan, id) => (book(clan)[id] ||= {});
   const players = () => Object.entries(state.clans || {}).filter(([, c]) => c && !c.bot).map(([id]) => id);
   const open = (clan, p) => !state.world?.hidden?.[clan]?.[p.id]?.found;
-  const untold = (clan, p) => open(clan, p) && !state.world?.hidden?.[clan]?.[p.id]?.rumour;
+  const untold = (clan, p) => !p.noRumour && open(clan, p) && !state.world?.hidden?.[clan]?.[p.id]?.rumour;   // nobody talks about a plain chest (P5: noRumour)
 
   // the rumour: an area round the place (never centred on it), the words over the teller's head and in the notice line
   function tell(clan, place, teller, from) {
@@ -122,12 +122,18 @@ export function createHiddenPlaces({ state, data, say = () => {}, speak = () => 
     const out = [];
     for (const p of places) {
       const r = b[p.id]; if (!r) continue;
-      const k = kindOf(p), base = { id: p.id, kind: p.kind, label: k.label, what: k.what || '' };
+      const k = kindOf(p), base = { id: p.id, kind: p.kind, label: k.label, what: k.what || '', ...(p.find ? { find: true, taken: state.world?.finds?.places?.[p.id]?.claimed?.[clan] != null } : {}) };   // taken: this clan has searched the cache (sim/finds.js)
       if (r.found != null) out.push({ ...base, name: p.name, state: 'found', x: p.x, z: p.z, foundTick: r.found });
       else if (r.near != null) out.push({ ...base, name: p.name, state: 'near', x: p.x, z: p.z, ...(r.rumour ? { smudge: { x: r.rumour.x, z: r.rumour.z, r: r.rumour.r }, where: p.where } : {}) });
       else if (r.rumour) out.push({ ...base, name: p.name, state: 'rumour', smudge: { x: r.rumour.x, z: r.rumour.z, r: r.rumour.r }, where: p.where });
     }
     return out;
+  }
+  // pinned without going there (the lost survey chest, sim/finds.js): found on both maps, no notice of its own. True if it was new.
+  function pin(clan, id) {
+    const p = byId[id]; if (!p || !open(clan, p)) return false;
+    const r = rec(clan, id); r.found = state.tick; r.near ??= state.tick; r.pinned = true; delete r.rumour;
+    return true;
   }
   const found = clan => places.filter(p => state.world?.hidden?.[clan]?.[p.id]?.found != null).length;
   // for the goal card: the open place the clan knows best (rumoured or seen) nearest to (x, z), else null
@@ -142,5 +148,5 @@ export function createHiddenPlaces({ state, data, say = () => {}, speak = () => 
   }
   // every place, for Show everything (test) on the World map only: drawn unstamped where the clan has not been
   const all = () => places.map(p => { const k = kindOf(p); return { id: p.id, kind: p.kind, label: k.label, what: k.what || '', name: p.name, x: p.x, z: p.z }; });
-  return { tick, viewFor, all, found, nearestOpen, total: places.length, rules: R, place: id => byId[id] || null, enabled: true };
+  return { tick, viewFor, all, found, nearestOpen, pin, isOpen: (clan, id) => !!byId[id] && open(clan, byId[id]), places, total: places.length, rules: R, place: id => byId[id] || null, enabled: true };
 }

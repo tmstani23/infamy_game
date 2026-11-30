@@ -215,6 +215,16 @@ export function createCrewInput({ game, view, heroId, send, box }) {
       const p = view.unitToScreen(b.x, b.z, 0.35), d = Math.hypot(p.x - px, p.y - py); if (d < bd) { bd = d; best = b; } }
     return best;
   }
+  // a cache your clan has found and not yet searched, under the pointer (sim/finds.js): within 44 px of its piece on screen
+  function findAt(px, py) {
+    const h = hero(); if (!h || h.place !== 'world' || !game.finds?.enabled) return null;
+    const book = game.state.world?.hidden?.[h.owner]; if (!book) return null;
+    let best = null, bd = 44;
+    for (const p of game.finds.places) { if (book[p.id]?.found == null || game.state.world?.finds?.places?.[p.id]?.claimed?.[h.owner] != null) continue;
+      if (Math.abs(p.x - h.x) > 120 || Math.abs(p.z - h.z) > 120) continue;
+      const s = view.unitToScreen(p.x, p.z, 0.6), d = Math.hypot(s.x - px, s.y - py); if (d < bd) { bd = d; best = p; } }
+    return best;
+  }
   // your own camp fire under the pointer (sim/campfire.js): within 34 px of it on screen
   function fireAt(px, py) {
     const h = hero(); if (!h || h.place !== 'world') return null;
@@ -258,6 +268,8 @@ export function createCrewInput({ game, view, heroId, send, box }) {
     if (e.button === 2 && !e.ctrlKey && pointed) { heroAt(e.clientX, e.clientY); return; }
     // right-click a dropped bundle (2026-11-26): the hero walks over and picks it up
     { const b = e.button === 2 && !e.ctrlKey && bundleAt(e.clientX, e.clientY); if (b) { send({ id: heroId, type: 'groundItem', action: 'fetch', bundle: b.id }); return; } }
+    // right-click a cache (2026-11-29): the hero walks over and searches it; with him or crew already at it the search starts at once
+    { const p = e.button === 2 && !e.ctrlKey && findAt(e.clientX, e.clientY); if (p) { send({ id: heroId, type: 'find', action: 'search', place: p.id }); return; } }
     // right-click your camp fire (2026-11-26): the hero walks back, sits down, and the fire keeps going
     { const f = e.button === 2 && !e.ctrlKey && fireAt(e.clientX, e.clientY); if (f) { send({ id: heroId, type: 'campfire', action: 'back', fire: f.id }); return; } }
     // right-click your omnibus (2026-11-06): everyone steps out, or a parked one takes the hero and the selected crew in

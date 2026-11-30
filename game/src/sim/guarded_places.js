@@ -11,6 +11,10 @@ import { modeRules } from './modes/index.js';
 // A clear: every guard and the boss down. The clan that landed the last blow (a player clan, never a bot) gets the
 // place's relic the first time (each clan once), later clears pay repeatRyo. Boss looks and abilities: the `boss`
 // field on the boss entity, read by render/view.js and sim/boss_abilities.js.
+// Ambush (a find's guards, 2026-11-30): a guard block with `ambush` keeps everybody off the map until sim/finds.js
+// springs it for the clan that started to search (spring()). Then they are put out in the trees on `sides` sides,
+// `radius` from the place (0: out of the place itself, the white boar in the mine mouth) and come at that clan at once.
+// A unit type's `look` ({ tint, grey, scale }) rides on a plain guard as e.look, like the boss's on e.boss.
 export const GUARD_DEN = id => `hp_${id}`;
 export function withGuardTypes(units, hidden) {
   if (!units || !hidden?.types) return units;
@@ -32,7 +36,7 @@ export function createGuardedPlaces({ state, data, areas, spawn, remove, ai, sta
   function createRecord(p, old = null) {
     const g = p.guard, members = [];
     for (const [type, n] of g.members || []) for (let i = 0; i < n; i++) members.push({ type, entity: null, dead: false, saved: null });
-    members.push({ type: g.boss.type, boss: true, entity: null, dead: false, saved: null });
+    if (g.boss) members.push({ type: g.boss.type, boss: true, entity: null, dead: false, saved: null });   // a find's token guard has no boss (sim/finds.js, P5)
     return { version: 1, cleared: false, clearedAt: null, generation: old ? old.generation + 1 : 0, claimed: old?.claimed || {}, clears: old?.clears || 0, members, lastClan: null };
   }
   function bossOf(p) {
@@ -60,13 +64,18 @@ export function createGuardedPlaces({ state, data, areas, spawn, remove, ai, sta
     }
   }
   function put(p, rec, slot, index) {
-    const n = rec.members.length, a = (index + rec.generation * 0.3) * Math.PI * 2 / n;
-    const r = slot.boss ? 0 : (G.spawnRadius ?? 5) * (0.6 + 0.4 * ((index * 7) % 3) / 2);
+    const n = rec.members.length, A = p.guard.ambush;
+    let a = (index + rec.generation * 0.3) * Math.PI * 2 / n, r = slot.boss ? 0 : (G.spawnRadius ?? 5) * (0.6 + 0.4 * ((index * 7) % 3) / 2);
+    if (A) {   // an ambush: a knot on each side, the boss with the last one
+      const sides = A.sides || 1, row = Math.floor(index / sides);
+      a = 0.6 + rec.generation * 1.3 + (index % sides) * Math.PI * 2 / sides + (row - (Math.ceil(n / sides) - 1) / 2) * 0.2;
+      r = A.radius ?? 0;
+    }
     const x = slot.saved?.x ?? p.x + Math.cos(a) * r, z = slot.saved?.z ?? p.z + Math.sin(a) * r;
     const at = areas.nav.nearestFree(x, z);
     if (!at || Math.hypot(at[0] - p.x, at[1] - p.z) > (G.leash ?? 26)) return null;
     const st = statsOf(slot.type), base = { ...(slot.saved || {}), x: at[0], z: at[1], place: 'world', area: 'world', guarded: p.id, name: st.name };
-    if (slot.boss) base.boss = bossOf(p);
+    if (slot.boss) base.boss = bossOf(p); else if (st.look) base.look = st.look;
     let id;
     if (animal(p)) {
       id = spawn(slot.type, st.sprite || slot.type, at[0], at[1], { ...base, owner: wildOwner, wild: true, wildlife: true, species: p.guard.species,
@@ -90,6 +99,15 @@ export function createGuardedPlaces({ state, data, areas, spawn, remove, ai, sta
     const clan = rec.lastClan, c = state.clans?.[clan];
     rec.clears++;
     if (!c || c.bot) return;
+    if (p.guard.token) {   // a find's guards pay nothing, the find itself is the prize (sim/finds.js); but a named beast may leave something: guard.drop, once per clan
+      const drop = p.guard.drop;
+      if (!drop || rec.claimed[clan]) return;
+      rec.claimed[clan] = true;
+      const ok = grant(clan, drop), text = `${itemName(drop)}${ok ? '' : ' (waiting at the shop)'}`;
+      say(clan, `${p.guard.boss ? statsOf(p.guard.boss.type).name : p.name} is dead. You took the ${text}.`);
+      (state.news ||= []).push({ kind: 'guardedCleared', clan, place: p.id, x: p.x, z: p.z, relic: ok ? drop : null, drop, ryo: 0, text });
+      return;
+    }
     const relic = p.guard.relic, first = !rec.claimed[clan];
     rec.claimed[clan] = true;
     if (first && relic) {
@@ -98,10 +116,10 @@ export function createGuardedPlaces({ state, data, areas, spawn, remove, ai, sta
     } else {
       const amount = G.repeatRyo ?? 350;
       c.ryo += amount;
-      (state.ryoGains ||= []).push({ clan, amount, reason: 'Guarded place cleared', place: p.id });
+      (state.ryoGains ||= []).push({ clan, amount, reason: 'Guarded place cleared', place: p.id, fly: true, from: { x: p.x, z: p.z } });   // the coins fly into the ryo badge (ryo_badge.js)
       say(clan, `${p.name} cleared again: ${amount} ryo. Guards return in ${G.respawnDays ?? 5} days.`);
     }
-    (state.news ||= []).push({ kind: 'guardedCleared', clan, place: p.id, relic: first ? relic : null, ryo: first ? 0 : G.repeatRyo ?? 350 });
+    (state.news ||= []).push({ kind: 'guardedCleared', clan, place: p.id, x: p.x, z: p.z, relic: first ? relic : null, ryo: first ? 0 : G.repeatRyo ?? 350 });   // x, z: where the relic flies from (news_callouts.js)
     state.casts?.push({ kind: 'guardedCleared', clan, place: p.id, x: p.x, z: p.z, first, relic: first ? relic : null });
   }
   function tick() {
@@ -124,7 +142,7 @@ export function createGuardedPlaces({ state, data, areas, spawn, remove, ai, sta
       rec.members.forEach((slot, i) => {
         const e = state.entities[slot.entity];
         if (slot.dead) { if (e?.dead && e.diedAt != null && state.tick - e.diedAt > secs(G.corpseSeconds ?? 60)) despawn(e); return; }
-        if (!e) put(p, rec, slot, i);
+        if (!e && !(p.guard.ambush && rec.sprung == null)) put(p, rec, slot, i);   // an ambush stays off the map until it is sprung
       });
       if (animal(p) && wild && state.tick % 10 === 0) watchAnimals(p, rec, crowd);
     }
@@ -139,6 +157,34 @@ export function createGuardedPlaces({ state, data, areas, spawn, remove, ai, sta
       if (near.length && !e.angry) { e.hitBy ||= { id: near[0].id, tick: state.tick }; wild.provoke(e, near[0].owner); }
     }
   }
+  // Spring an ambush for a clan (sim/finds.js, as its search starts): everybody is put on the map and goes for that clan.
+  // Returns how many came (0: no ambush here, already sprung or cleared, or nowhere to stand).
+  function spring(id, clan, who = null) {
+    const p = byId[id];
+    if (!p?.guard.ambush || !ready()) return 0;
+    const rec = records()[id] ||= createRecord(p);
+    if (rec.cleared || rec.sprung != null) return 0;
+    rec.sprung = state.tick;
+    const until = state.tick + secs(p.guard.ambush.seconds ?? 20), out = [];
+    rec.members.forEach((slot, i) => { if (slot.dead || state.entities[slot.entity]) return; const eid = put(p, rec, slot, i); if (eid != null) out.push(state.entities[eid]); });
+    if (!out.length) { rec.sprung = null; return 0; }
+    for (const e of out) {
+      if (e.wm) { if (who) e.hitBy = { id: who.id, tick: state.tick }; wild?.provoke(e, clan); if (e.boss?.ability) e.bossFx = { next: state.tick + secs(0.3) }; }   // the boar comes out charging
+      else { e.angry = { [clan]: until }; e.rally = { x: p.x, z: p.z, until }; }
+    }
+    const lead = out.find(e => e.boss) || out[0];
+    if (p.guard.ambush.say && !lead.wm) state.casts?.push({ kind: 'folkSay', a: lead.id, x: lead.x, z: lead.z, text: p.guard.ambush.say, place: 'world' });
+    state.casts?.push({ kind: 'guardAmbush', clan, place: p.id, x: p.x, z: p.z, species: p.guard.species || null });
+    return out.length;
+  }
+  // an ambush place as the search sees it: null (no ambush here, or its guards are down), else is it sprung and how many still stand
+  function ambushAt(id) {
+    const p = byId[id];
+    if (!p?.guard.ambush || !ready()) return null;
+    const rec = records()[id];
+    if (rec?.cleared) return null;
+    return { sprung: rec?.sprung != null, left: rec?.sprung != null ? rec.members.filter(m => !m.dead).length : 0 };
+  }
   function campFor(id) {
     const p = byId[id];
     return ready() && p ? { id, x: p.x, z: p.z, leash: G.leash ?? 26, sight: G.sight, giveUp: G.giveUp, patrol: G.patrol || [5, 12], bossPatrol: G.bossPatrol || [0, 3] } : null;
@@ -148,8 +194,9 @@ export function createGuardedPlaces({ state, data, areas, spawn, remove, ai, sta
     const p = byId[id], rec = records()[id];
     if (!p) return null;
     const left = rec?.cleared ? backIn(rec) : null;
+    if (!p.guard.boss || p.guard.token) return null;   // a find's guards: no place card of their own
     return { id, relic: p.guard.relic, boss: statsOf(p.guard.boss.type).name, bossTitle: p.guard.boss.title, cleared: !!rec?.cleared, backInTicks: left, dayTicks,
       held: !!rec?.claimed?.[clan], clears: rec?.clears || 0 };
   }
-  return { tick, campFor, viewFor, enabled, places: defs, rules: G, records };
+  return { tick, campFor, viewFor, spring, ambushAt, enabled, places: defs, rules: G, records };
 }

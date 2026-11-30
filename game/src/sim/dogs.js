@@ -12,6 +12,7 @@
 import { alive, dist } from './util.js';
 import { dirIndex } from './geometry.js';
 import { castWanted, autoOn } from './special_cast.js';
+import { gearMultiplier } from './inventory.js';
 export function createDogs({ state, units, vision, spawn, hit, hostile = () => false, allowed = () => true, reveal = () => {} }) {
   const rulesOf = e => units.types[e?.type]?.dogs || null;
   const ranged = t => { const u = units.types[t.type]; return !!(u?.projectile || u?.rifle || t.type === 'shinobi_geisha'); };
@@ -64,7 +65,7 @@ export function createDogs({ state, units, vision, spawn, hit, hostile = () => f
       if (p.lead) {
         const hp = t.hp;
         if (a && allowed(a, t)) hit(a, t, p.damage, false, 'dogs');
-        if (!t.dead && !t.downed && p.knockdownTicks) { (t.buffs ||= {}).stunned = { until: Math.max(t.buffs?.stunned?.until || 0, now + p.knockdownTicks), dogs: true }; delete t.swing; }
+        if (!t.dead && !t.downed && p.knockdownTicks) { (t.buffs ||= {}).stunned = { until: Math.max(t.buffs?.stunned?.until || 0, now + Math.round(p.knockdownTicks * gearMultiplier(t, 'controlTime'))), dogs: true }; delete t.swing; }
         state.casts.push({ kind: 'dogsBite', a: p.a, t: t.id, x: t.x, z: t.z, place: t.place, hurt: t.hp < hp });
       }
       gone(dog); return;

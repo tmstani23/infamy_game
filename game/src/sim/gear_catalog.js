@@ -72,9 +72,10 @@ function toModifiers(b){
   if(b.maxHpFlat)modifiers.maxHpFlat=b.maxHpFlat;
   if(b.dodgeChanceFlat)modifiers.dodgeChanceFlat=b.dodgeChanceFlat;
   if(b.damageReduction)modifiers.damageTaken=1-b.damageReduction;
+  if(b.stunCut)modifiers.controlTime=1-b.stunCut;   // stuns and knock-downs on the wearer last this much shorter (sim/game.js addBuff, sim/dogs.js)
   return modifiers;
 }
-const aboutOf=b=>Object.entries(b).map(([k,v])=>({normalDamage:`+${percent(v)} normal-hit damage`,normalAttackRate:`+${percent(v)} attack speed`,movement:`+${percent(v)} movement`,cooldownReduction:`−${percent(v)} ability cooldown`,maxHpFlat:`+${v} maximum HP`,dodgeChanceFlat:`+${percent(v)} dodge`,damageReduction:`−${percent(v)} incoming damage`})[k]).join('; ');
+const aboutOf=b=>Object.entries(b).map(([k,v])=>({normalDamage:`+${percent(v)} normal-hit damage`,normalAttackRate:`+${percent(v)} attack speed`,movement:`+${percent(v)} movement`,cooldownReduction:`−${percent(v)} ability cooldown`,maxHpFlat:`+${v} maximum HP`,dodgeChanceFlat:`+${percent(v)} dodge`,damageReduction:`−${percent(v)} incoming damage`,stunCut:`stuns, knock-downs and rifle staggers on you last ${percent(v)} shorter`})[k]).join('; ');
 for (const id of SHOP_ITEM_IDS) for (const rarity of ['common','green']) {
   const source=GEAR[id], scale=RARITIES[rarity].bonusScale, b=Object.fromEntries(Object.entries(source.bonuses).map(([k,v])=>[k,v*scale]));
   const modifiers=toModifiers(b), about=aboutOf(b);
@@ -91,13 +92,14 @@ for (const id of SHOP_ITEM_IDS) for (const rarity of ['common','green']) {
 // slot; a stat no shop item or drop gives, such as less incoming damage, starts from the starter gear) plus FRONTIER_PLUS
 // points (a flat stat such as maximum HP: plus that share). Heirloom: the best shop weapon for its stat plus HEIRLOOM_PLUS points.
 // 2026-11-24 (hero frontier thread): raised from 2 and 5 so they are felt, in the city too.
-export const FRONTIER_PLUS = 0.10, HEIRLOOM_PLUS = 0.25;
+export const FRONTIER_PLUS = 0.10, HEIRLOOM_PLUS = 0.25, BOAR_HIDE_CUT = 0.4;
 // `fixed` keeps a drawback as it is (none now: 2026-11-24 took the bear coat's slower running off). Wolves and bears drop them (sim/wild_animals.js
 // killed, data/wildlife.json species gear); a castle's heirloom goes to whoever takes it (sim/item_services.js).
 export const FRONTIER_GEAR = {
   wolf_fur_cloak: { name: 'Wolf fur cloak', slot: 'armor', stats: ['maxHpFlat', 'movement'], sell: 90, icon: 'lightweight_wraps', visual: { kind: 'movementWisps', color: [.78,.8,.84] } },
   bear_hide_coat: { name: 'Bear hide coat', slot: 'armor', stats: ['damageReduction'], sell: 120, icon: 'reinforced_coat', visual: { kind: 'armorShimmer', color: [.62,.46,.3] } },
   wolf_fang_charm: { name: 'Wolf fang charm', slot: 'accessory', stats: ['dodgeChanceFlat'], sell: 90, icon: 'travelers_charm', visual: { kind: 'fangDodge', color: [.72,.78,.86] } },
+  aizu_captains_sword: { name: 'Aizu captain’s sword', slot: 'weapon', stats: ['normalDamage'], sell: 150, icon: 'honed_weapon', visual: { kind: 'weaponGlint', color: [.86,.9,1] } },   // the Boshin War arms cache (data/hidden_places.json, P5 finds)
   bear_claw_charm: { name: 'Bear claw charm', slot: 'accessory', stats: ['normalDamage'], sell: 120, icon: 'focus_charm', visual: { kind: 'clawStrike', color: [.7,.4,.2] } },
 };
 // one per castle clan, by faction; never sold (a keepsake). Each swing leaves its own arc (render/gear_fx.js heirloomArc, 2026-11-25).
@@ -124,6 +126,15 @@ export const heirloomFor = clan => clan ? `heirloom_${HEIRLOOMS[clan.faction] ? 
     const modifiers = { ...toModifiers(b), ...(g.fixed || {}) };
     const about = [aboutOf(b), g.fixed?.run ? `${Math.round((1 - g.fixed.run) * 100)}% slower running` : ''].filter(Boolean).join('; ');
     ITEMS[id] = { ...g, id, rarity: 'frontier', bonuses: b, modifiers, about, visual: { ...g.visual, strength: RARITIES.frontier.visualStrength } };
+  }
+  // The Boar god's hide (2026-11-30): the white boar Shirokiba's hide, taken the first time a clan kills him at the
+  // fallen mine (data/hidden_places.json gold_poke guard.drop). Heirloom tier armor, a keepsake: stuns and knock-downs on
+  // the hero wearing it are BOAR_HIDE_CUT shorter, against everyone (giving up your other armor is the price), and it
+  // carries the best shop armor's health so it is not bare. Slows and roots are not shortened.
+  {
+    const b = { maxHpFlat: Math.round(best('maxHpFlat', 'armor', tiered) || 0), stunCut: BOAR_HIDE_CUT };
+    ITEMS.boar_gods_hide = { name: 'Boar god’s hide', slot: 'armor', id: 'boar_gods_hide', icon: 'reinforced_coat' /* stand-in until assets/items/boar_gods_hide.png is painted */, rarity: 'heirloom', keepsake: true, bonuses: b, modifiers: toModifiers(b),
+      about: `${aboutOf(b)}. The hide of Shirokiba, the white boar of the fallen mine.`, visual: { kind: 'armorShimmer', color: [.93,.91,.86], strength: RARITIES.heirloom.visualStrength } };
   }
   for (const [f, h] of Object.entries(HEIRLOOMS)) {
     const b = { [h.stat]: +(best(h.stat, 'weapon', SHOP_ITEM_IDS) + HEIRLOOM_PLUS).toFixed(4) };

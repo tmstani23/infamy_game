@@ -107,7 +107,7 @@ export function createRyoBadge({ root, game, heroId, toScreen = null }) {
 
   // one notice per gain; several at once stack upward instead of overlapping
   function notify(g) {
-    if (g.pot === 'chest' && g.amount > 0) return chestGain(g);
+    if ((g.pot === 'chest' || g.fly) && g.amount > 0) return chestGain(g);   // a stolen chest cashed, or a find searched (P5): coins fly in
     live = live.filter(p => p.isConnected);
     const pop = document.createElement('div');
     pop.className = `heatgain ryogain${g.amount < 0 ? ' loss' : ''}`;
@@ -158,7 +158,7 @@ export function createRyoBadge({ root, game, heroId, toScreen = null }) {
     observe();
     const gains = pending; pending = [];
     for (const g of gains) notify(g);
-    if (gains.some(g => (g.amount > 0 && g.pot !== 'chest') || g.renown > 0)) { root.classList.remove('flare'); void root.offsetWidth; root.classList.add('flare'); }
+    if (gains.some(g => (g.amount > 0 && g.pot !== 'chest' && !g.fly) || g.renown > 0)) { root.classList.remove('flare'); void root.offsetWidth; root.classList.add('flare'); }
     const pot = potAt(game, heroId), me = game.state.entities[heroId]?.owner, F = game.state.frontier || {};
     // the hover: all three pots, the ryo on the train, then the treasury's recent spending
     const near = pot.town || Object.values(F.settlements || {}).filter(t => t.owner === me && !t.capital).sort((a, b) => (b.stock?.ryo || 0) - (a.stock?.ryo || 0))[0];

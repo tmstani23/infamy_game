@@ -60,7 +60,8 @@ for(const p of markers){const c=world.camps.find(c=>c.id===p.feature);assert.equ
 
 {
   const finds=[];for(let z=0;z<world.size.h;z+=250)for(let x=0;x<world.size.w;x+=250)finds.push(...findPropsInChunk(world,x,z,250));
-  assert.equal(finds.length,24,'every ruin and cache has a landmark');assert.ok(finds.every(p=>data('art').items[p.art]),'landmark art exists');
+  assert.equal(finds.length,0,'no stand-in landmark on ruin and cache spots: each holds a find with its own piece (P5, 2026-11-30)');
+  const HP=data('hidden_places');for(const c of world.camps.filter(c=>c.kind!=='bandit')){const p=HP.places.find(p=>p.find&&p.x===c.x&&p.z===c.z);assert.ok(p&&data('art').items[p.find.art],`${c.id}: a find with its own art`);}
 }
 
 {

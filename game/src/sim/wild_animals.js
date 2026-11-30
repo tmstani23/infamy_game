@@ -250,6 +250,7 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
   function flee(e, fx, fz, herd = true) {
     const m = e.wm;
     if (!m || (m.mode === 'flee' && state.tick < m.until - secs(1))) return;
+    if (e.guarded && !predator(e)) return;   // a place's own beast (the white boar at the fallen mine) never runs
     if (m.spent > state.tick) return;   // run down: it stands, spent, for a few seconds
     const T = R.tire || {};
     if (!predator(e) && (m.flights || 0) + 1 >= (T.spentAt ?? 4) && state.tick - (m.lastFlee ?? -1e9) < secs(T.window ?? 30) && state.tick - (m.spentFrom ?? -1e9) > secs(T.spentGap ?? 10)) {
@@ -300,8 +301,10 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
       return;
     }
     if (sp?.charge && clan) {
-      (t.angry ||= {})[clan] = state.tick + secs(sp.charge.seconds ?? 6);
-      if (t.wm.mode !== 'charge') { t.wm.mode = 'charge'; t.wm.chargeEnd = state.tick + secs(sp.charge.seconds ?? 6); state.casts.push({ kind: 'wildCharge', species: t.species, a: t.id, x: t.x, z: t.z, place: t.place }); }
+      const span = secs(t.guarded ? 600 : sp.charge.seconds ?? 6);   // a guarded place's boar keeps at it until nobody is left near
+      (t.angry ||= {})[clan] = state.tick + span;
+      if (t.guarded) t.wm.chargeEnd = state.tick + span;
+      if (t.wm.mode !== 'charge') { t.wm.mode = 'charge'; t.wm.chargeEnd = state.tick + span; state.casts.push({ kind: 'wildCharge', species: t.species, a: t.id, x: t.x, z: t.z, place: t.place }); }
       return;
     }
     flee(t, by?.x ?? t.x - 1, by?.z ?? t.z);
@@ -422,10 +425,11 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
     if (m.mode === 'charge') {
       for (const [clan, until] of Object.entries(e.angry || {})) if (state.tick >= until) delete e.angry[clan];
       if (e.angry && !Object.keys(e.angry).length) delete e.angry;
-      const giveUp = speciesOf(e)?.charge?.giveUp ?? 10;
+      const giveUp = e.guarded ? 20 : speciesOf(e)?.charge?.giveUp ?? 10;
       if (e.angry && state.tick < m.chargeEnd && fightStep(e, giveUp)) return;
       if (e.swing) { fightStep(e, giveUp); return; }   // finish the bite it started
       delete e.angry; m.mode = 'idle';
+      if (e.guarded) { Object.assign(m, { mode: 'walk', x: m.home[0], z: m.home[1], until: state.tick + secs(12) }); return; }   // nobody left: back to its place
       const near = people.filter(p => Math.hypot(p.x - e.x, p.z - e.z) < giveUp * 2).sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z))[0];
       flee(e, near?.x ?? e.x - 1, near?.z ?? e.z, false);
     }

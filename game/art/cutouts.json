@@ -6403,5 +6403,17 @@
   "right": 229,
   "bottomX": 112,
   "bottomY": 364
- }
+ },
+ "props/find_post_station": {"w":430,"h":337,"left":0,"right":429,"bottomX":214,"bottomY":268,"glows":[]},
+ "props/find_arms_cache": {"w":392,"h":333,"left":0,"right":391,"bottomX":195,"bottomY":265,"glows":[]},
+ "props/find_smugglers_cellar": {"w":395,"h":332,"left":0,"right":394,"bottomX":197,"bottomY":264,"glows":[]},
+ "props/find_courier_satchel": {"w":418,"h":313,"left":0,"right":417,"bottomX":209,"bottomY":248,"glows":[]},
+ "props/find_survey_chest": {"w":412,"h":315,"left":0,"right":411,"bottomX":205,"bottomY":251,"glows":[]},
+ "props/find_grave_offering": {"w":390,"h":347,"left":0,"right":389,"bottomX":194,"bottomY":276,"glows":[]},
+ "props/find_gold_poke": {"w":410,"h":285,"left":0,"right":409,"bottomX":204,"bottomY":227,"glows":[]},
+ "props/find_supply_barge": {"w":403,"h":383,"left":0,"right":402,"bottomX":201,"bottomY":305,"glows":[]},
+ "props/find_hoard_pit": {"w":408,"h":366,"left":0,"right":407,"bottomX":203,"bottomY":291,"glows":[]},
+ "props/chest_money_box": {"w":378,"h":282,"left":0,"right":377,"bottomX":188,"bottomY":224,"glows":[]},
+ "props/chest_buried": {"w":404,"h":274,"left":0,"right":403,"bottomX":201,"bottomY":217,"glows":[]},
+ "props/chest_straw_crate": {"w":364,"h":324,"left":0,"right":363,"bottomX":181,"bottomY":257,"glows":[]}
 }

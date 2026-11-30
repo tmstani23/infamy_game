@@ -10,7 +10,10 @@
 //   flicker     the ronin master blinks to one person in each of your groups (up to `targets`) for a crit slash, then a
 //               rally cry heals his band `heal` of their health over healSeconds
 //   dust        a dust cloud round the raider chief: your people inside miss `miss` of their hits and see `sight` as far
+//   charge      the white boar paws the ground for `windup` s, then runs `length` in a straight line through your biggest
+//               bunch at `speed`: everyone within `width` of it is hit, knocked aside and stunned (knocked down) for `stun` s
 //   bleed       (passive, the raider chief's flaming spear) each of his hits bleeds `share` of max health a second for `seconds`
+import { dirIndex } from './geometry.js';
 export function createBossAbilities({ state, hit, addBuff, statsOf, spawn, remove = () => {}, nav, hostile = () => true, wildOwner = 'wildlife' }) {
   const secs = s => Math.round(s * 20);
   const alive = e => e && !e.dead && !e.downed;
@@ -127,6 +130,24 @@ export function createBossAbilities({ state, hit, addBuff, statsOf, spawn, remov
         for (const w of Object.values(state.entities)) if (alive(w) && w.guarded === e.guarded && w.maxHp)
           addBuff(w, 'bossMend', A.healSeconds, { perTick: w.maxHp * (A.heal ?? 0.3) / secs(A.healSeconds ?? 6) });
       });
+    } else if (A.kind === 'charge') {
+      const b = bunch(close, 5), far = close.slice().sort((x, y) => Math.hypot(y.x - e.x, y.z - e.z) - Math.hypot(x.x - e.x, x.z - e.z))[0];
+      const aim = b && Math.hypot(b.x - e.x, b.z - e.z) > 2.5 ? b : far;
+      const dx = aim.x - e.x, dz = aim.z - e.z, l = Math.hypot(dx, dz);
+      if (l < 1.5) return false;
+      // through them and out the other side, as far as the ground is clear
+      let len = Math.max(A.length ?? 16, l + 4), end = null;
+      for (; len >= 4 && !end; len -= 2) { const p = nav?.nearestFree(e.x + dx / l * len, e.z + dz / l * len); if (p && Math.hypot(p[0] - (e.x + dx / l * len), p[1] - (e.z + dz / l * len)) < 1.5 && (!nav.clearLine || nav.clearLine(e.x, e.z, p[0], p[1]))) end = p; }
+      if (!end) return false;
+      const run = Math.max(4, Math.round(Math.hypot(end[0] - e.x, end[1] - e.z) / (A.speed ?? 16) * 20));
+      m.busyUntil = state.tick + secs(A.windup) + run; m.hold = { x: e.x, z: e.z }; delete e.swing; e.anim = 'idle'; e.dir = dirIndex(dx, dz);
+      cast({ kind: 'bossChargeUp', a: e.id, x: e.x, z: e.z, tx: end[0], tz: end[1], ticks: secs(A.windup) });
+      later(secs(A.windup), () => {
+        delete m.hold;
+        if (!alive(e)) return;
+        m.dash = { x0: e.x, z0: e.z, x1: end[0], z1: end[1], start: state.tick, ticks: run, hit: [] };
+        cast({ kind: 'bossCharge', a: e.id, x: e.x, z: e.z, tx: end[0], tz: end[1], ticks: run });
+      });
     } else if (A.kind === 'dust') {
       m.dust = { x: e.x, z: e.z, r: A.radius, until: state.tick + secs(A.seconds), miss: A.miss, sight: A.sight };
       cast({ kind: 'bossDust', a: e.id, x: e.x, z: e.z, r: A.radius, ticks: secs(A.seconds) });
@@ -134,6 +155,20 @@ export function createBossAbilities({ state, hit, addBuff, statsOf, spawn, remov
     return true;
   }
 
+  // the boar's run: carried along its line each tick, bowling over whoever is in the way (each of them once a run)
+  function dashStep(e, A, m) {
+    const d = m.dash, k = Math.min(1, (state.tick - d.start) / d.ticks);
+    if (!alive(e)) { delete m.dash; return; }
+    e.x = d.x0 + (d.x1 - d.x0) * k; e.z = d.z0 + (d.z1 - d.z0) * k; delete e.path; delete e.swing; e.anim = 'run'; e.dir = dirIndex(d.x1 - d.x0, d.z1 - d.z0);
+    for (const u of near(foes(e), e.x, e.z, A.width ?? 1.8)) {
+      if (d.hit.includes(u.id)) continue;
+      d.hit.push(u.id);
+      hit(e, u, A.damage ?? 50, false, 'bossCharge'); delete u.swing;
+      if (alive(u)) { knock(u, e.x, e.z, A.knock ?? 3); addBuff(u, 'stunned', A.stun ?? 1.5); }
+      cast({ kind: 'bossChargeHit', a: e.id, t: u.id, x: u.x, z: u.z, seconds: A.stun ?? 1.5 });
+    }
+    if (k >= 1) delete m.dash;
+  }
   function tick() {
     // timed steps
     for (let i = pending.length - 1; i >= 0; i--) if (pending[i].at <= state.tick) { const p = pending.splice(i, 1)[0]; p.fn(); }
@@ -152,6 +187,7 @@ export function createBossAbilities({ state, hit, addBuff, statsOf, spawn, remov
       if (e.boss.bleed) for (const h of state.hits || []) if (h.a === e.id && !h.kind) {
         const t = state.entities[h.t]; if (alive(t)) addBuff(t, 'bleed', e.boss.bleed.seconds, { share: e.boss.bleed.share, by: e.id, from: state.tick });
       }
+      if (m.dash) dashStep(e, A || {}, m);
       if (!A || !alive(e)) continue;
       if (m.hold && (m.busyUntil ?? -1) > state.tick) { e.x = m.hold.x; e.z = m.hold.z; delete e.path; delete e.swing; e.anim = 'idle'; } else delete m.hold;
       if (!inFight(e)) { m.next = null; m.uses = 0; continue; }
