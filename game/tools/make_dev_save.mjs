@@ -376,7 +376,9 @@ function bossTest(game, heroId, placeId, want = 6) {
   let k = 0;
   for (const u of Object.values(S.entities)) if (u.owner === hero.owner && ['thug', 'ninja', 'swordsman', 'archer'].includes(u.type) && !u.dead && k < want) {   // his crew (readyClans), wherever they wandered off to
     const f = nav.nearestFree(spot.x + (k % 5 - 2) * 1.4, spot.z + 1.5 + Math.floor(k / 5) * 1.4) || [spot.x, spot.z];
-    Object.assign(u, { place: 'world', area: 'world', x: f[0], z: f[1], order: { kind: 'follow', target: hero.id } }); delete u.aboard; delete u.room; k++;
+    Object.assign(u, { place: 'world', area: 'world', x: f[0], z: f[1], order: { kind: 'follow', target: hero.id } }); delete u.aboard; delete u.room;
+    // the hero stepping onto the island first sent his city crew home to HQ (deployment: boss out on the island); they are with him now
+    if (u.deployment) { delete u.deployment.transfer; delete u.deployment.automatic; u.deployment.group = 'hero'; } k++;
   }
   game.areas.update(Object.values(S.entities));
   for (let i = 0; i < 20; i++) game.step([]);
@@ -403,6 +405,8 @@ function robTest(game, heroId) {
     const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
     const c = wd.sites.filter(s => s !== a && s !== b && clear(s, 700) && dist(s, a) >= 900 && dist(s, b) >= 900).sort((p, q) => dist(p, mid) - dist(q, mid))[0];
     if (!c) continue;
+  const gone = Object.values(S.entities).filter(u => u.owner === hero.owner && u.order?.target === hero.id && (u.deployment?.transfer || u.place !== 'world'));
+  if (gone.length) throw new Error('boss_test: ' + gone.length + ' crew are leaving the hero');
     const score = d + dist(c, mid);
     if (!best || score < best.score) best = { a, b, c, score };
   }
