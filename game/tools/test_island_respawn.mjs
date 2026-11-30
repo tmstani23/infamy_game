@@ -53,8 +53,8 @@ const back = Object.values(g.state.entities).find(e => e.owner === 'player' && e
 assert.ok(back, 'back on the island');
 assert.ok(Math.hypot(back.x - near.x, back.z - near.z) < 40, 'at the hall');
 assert.equal(back.hp, Math.round(U.types.thug.hp * R.hpShare), 'low health');
-assert.equal(back.deployment.group, 'hero');
-assert.equal(back.order?.kind, 'follow'); assert.equal(back.order.target, hero.id);
+assert.equal(back.deployment.group, 'home', 'waits at the town (2026-11-30: no auto-follow)');
+assert.notEqual(back.order?.kind, 'follow');
 
 // --- city crew still use the city rules -------------------------------------------------------------
 const cid = g.spawn('thug', 'thug', 0, 0, { owner: 'player', place: 'street', hp: 100 });

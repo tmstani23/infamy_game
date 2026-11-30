@@ -84,7 +84,7 @@ export function createIslandRespawn({ state, areas, gate, rules = {}, cellSize =
         clan.respawning.splice(clan.respawning.indexOf(r), 1);
         const t = types[r.unit] || {}, maxHp = t.hp || 100;
         const boss = Object.values(state.entities).find(u => u.owner === clan.id && u.type === 'hero');
-        const follow = r.hero && boss && boss.place === 'world' && !boss.dead && !boss.downed;
+        const follow = false;   // 2026-11-30: downed crew wait at the town, they no longer run back to the hero on their own
         const w = atCamp ? { spot: campFront(cw), share: R.hpShare, where: 'war camp hall' } : wakeAt(s), [hx, hz] = w.spot;
         const [ox, oz] = followOffset ? followOffset(clan.respawning.length % 36) : [0, 0];
         const [x, z] = spotNear(hx + ox * 0.8, hz + oz * 0.8);

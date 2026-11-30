@@ -186,6 +186,12 @@ export function createClans(state, units, opts = {}) {
     // sectorRespawnSeconds and run back to their sector; hero-group crew still go to the clinic (2026-10-27)
     const saved = storedDeployment(e);
     if (opts.islandCarry?.(e, saved)) return true;   // on the island with a town: comes round at its hall (2026-11-06)
+    // down on the island with no town (2026-11-30): back to the capital, free, in the Home group for the lieutenant to assign
+    if (e.place === 'world' && hideoutOf(clan.id)) {
+      (clan.respawning ||= []).push({ unit: e.type, model: e.model, deployment: saved && { ...saved, savedGroup: null }, left: (rules.sectorRespawnSeconds ?? 30) * (opts.respawnFactor?.(e.owner) ?? 1) });
+      say(clan, `Your ${e.type} was carried back to the capital and comes round at your HQ in ${rules.sectorRespawnSeconds ?? 30} s`);
+      return true;
+    }
     if (state.deployment?.restrictionsEnabled && saved && saved.savedGroup !== 'hero' && hideoutOf(clan.id)) {
       (clan.respawning ||= []).push({ unit: e.type, model: e.model, deployment: saved, left: (rules.sectorRespawnSeconds ?? 30) * (opts.respawnFactor?.(e.owner) ?? 1) });
       say(clan, `Your ${e.type} will come round at your HQ in ${rules.sectorRespawnSeconds ?? 30} s`);

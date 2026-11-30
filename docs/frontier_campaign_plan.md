@@ -497,7 +497,7 @@ While the hero is on the island the lieutenant runs the city. Only major capital
 
 ## Knocked out on the island (2026-11-06)
 
-The hero comes round after `heroRespawnSeconds` at his clan's nearest founded town hall with 30% health, or at the island side of the city gate if he has no town. Crew downed on the island come round at the nearest hall after 30 s with 30% health; Hero-group crew follow the hero again. City crew keep the clinic/HQ rules. Settings: `units.json` `rules.islandRespawn` `{ hpShare, crewSeconds }`. Code: `sim/island_respawn.js`. Test: `tools/test_island_respawn.mjs`.
+The hero comes round after `heroRespawnSeconds` at his clan's nearest founded town hall with 30% health, or at the island side of the city gate if he has no town. Crew downed on the island come round at the nearest hall after 30 s with 30% health; They wait there in the Home group and no longer follow the hero on their own (2026-11-30). Crew downed on the frontier with no town are carried back to the capital and come round free at the HQ after `sectorRespawnSeconds`, in the Home group for the lieutenant to assign, instead of the paid clinic (sim/clans.js carryOff, 2026-11-30). City crew keep the clinic/HQ rules. Settings: `units.json` `rules.islandRespawn` `{ hpShare, crewSeconds }`. Code: `sim/island_respawn.js`. Test: `tools/test_island_respawn.mjs`.
 
 ## Lieutenant fairness (2026-11-06)
 
