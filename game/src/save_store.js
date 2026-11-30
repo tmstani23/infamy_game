@@ -21,6 +21,7 @@ export function makeFile(save, meta = {}) {
     savedAt: meta.savedAt ?? new Date().toISOString(), mode: meta.mode ?? 'classic',
     clan: meta.clan ?? 'player', day, label: String(meta.label ?? (day != null ? `Day ${day}, ${meta.clan ?? 'player'}` : 'Save')).slice(0, 80),
     tick: save.tick, state: save.state, private: save.private,
+    ...(meta.combatLog ? { combatLog: meta.combatLog } : {}),   // the player's combat log (combat_log.js), last so headers stay quick to read
   };
 }
 const HEADER_KEYS = ['format', 'version', 'gameVersion', 'savedAt', 'mode', 'clan', 'day', 'label', 'tick'];

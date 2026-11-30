@@ -380,6 +380,14 @@ Replaces the 2026-11-13 fixed reach of 6. On the island a unit standing, holding
 
 A group sent by attack-move gets spread room for its widest body (cannons, Gatlings) and, once there, holds the spot it was pushed to (same as a move).
 
+## Combat log (built 2026-11-30)
+- Player-centred, separate from the general's and governor's logs.
+- Types and colours: Combat red, Effects indigo, Money gold, Notices green, News bronze.
+- Keeps the last 20,000 lines, oldest dropped; saved in the save file (field `combatLog`, written last, about 1.5 MB when full).
+- Troop against troop hits within 2 seconds, same troop type on the same target type, are one line with count, total and kills; hits by or on a hero are always their own line.
+- Each hit carries a damage breakdown (`state.hits[].why`: weapon base, gear, frontier hero, war bonus, armory, buffs, critical or ability, ambush, target armor, formation, bulwark, armory). Read-only: outcome fingerprint unchanged (92058245).
+- Code: `game/src/combat_log.js` (collector, pure), `game/src/combat_log_ui.js` (window), test `game/tools/test_combat_log.mjs`.
+
 ## Balance
 
 - Heroes on the frontier (2026-11-24): heroes, the player's and rivals', deal double damage on the frontier (the island), abilities, buildings and animals included (units.json types.hero.frontierDamage 2, sim/stats.js). City and crew damage are unchanged. The stats sheet shows it as "Frontier x2". Test: game/tools/test_frontier_damage.mjs.

@@ -20,7 +20,7 @@ export async function createSimWorkerClient({game,options,match,save=null,onErro
         map=m.packet.map;diagnostics=m.diagnostics;
         // Same-tick packets (urgent commands) must not restart interpolation, or moving units jump.
         if(newTick){span=lastTick==null?1:Math.max(1,Math.min(4,m.packet.tick-lastTick));lastTick=m.packet.tick;receivedAt=performance.now();}
-        onSnapshot('after');
+        onSnapshot('after',newTick);   // newTick here too: the dawn autosave in main.js checks it (2026-11-30)
         worker.postMessage({type:'ack',sequence:m.packet.sequence});
         if(!ready){ready=true;clearTimeout(timeout);resolve();}
       }catch(error){fail(error);}

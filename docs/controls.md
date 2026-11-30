@@ -386,6 +386,8 @@ Menu look (2026-11-11, lantern style 2026-11-23):
 - Field guide: Shift+G, or the book button in the utility menu beside Ryo. Esc closes it.
 - Field guide page (src/field_guide.js): a notebook page with weapons down the side (Cannons, Swords and hero, Arrows and rifles, Gatling, Fire-bombs, Torch) and targets across the top (Troops, Wood, Stone, Ships). Each box shows the % of a hit the target takes (100% = normal). Every number is read live from the data: war.structures.damage and war.structures.stone (buildings), war.ships.hullDamage (ships), the cannons' unitShare (troops), war.structures.fire.damage (fire), war.armory.step and the hero's frontierDamage (the notes). Hits over 100% are circled in red, hits under 100% are in faded ink, and Fire is stamped.
 - Field guide Bosses tab (2026-11-28): each guarded-place boss with health, hit, DPS, band and ability, read live from hidden_places.json.
+- Combat log (2026-11-30): Shift+L, or the scroll button in the utility menu beside Ryo. Every hit, dodge, ability, ryo and heat change, notice and callout for your hero and troops, newest first, 12 lines a page. Type plaques filter (click one to show only it, more to add, All for everything); Mine only keeps fights your hero is in. Point at a line for its detail (how a hit was made). Later, Newest, 5 min back, Earlier. Drag by its title; Esc closes.
+- Dawn autosaves now run (2026-11-30): 3 rotating slots, listed with the saved games.
 - A damage kind added to either table later still shows as a plain row named by its key. tools/test_field_guide.mjs fails until the kind gets a proper name and icon in field_guide.js.
 
 War camp (2026-11-10, campaign):

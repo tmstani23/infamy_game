@@ -67,7 +67,7 @@ import { createCrewInput, bodyDistance } from './crew_input.js';
 import { shoreWanted } from './landing_shore.js';   // ships S6b
 import { createActionBar } from './action_bar.js';
 import { createCrewBar } from './crew_bar.js';
-import { createSelectionPanel, unitWhere } from './selection_panel.js';
+import { createSelectionPanel, unitWhere, unitName } from './selection_panel.js';
 import { createUnitFrames, frameTarget } from './unit_frames.js';
 import { createBuildingPanel } from './building_panel.js';
 import { createInteriorInfo } from './interior_info.js';
@@ -95,6 +95,8 @@ import { createNewsCallouts } from './news_callouts.js';
 import { createTopBar } from './top_bar.js';
 import { createStandingsPanel } from './standings_panel.js';
 import { refreshKeyHints } from './key_hints.js';
+import { createCombatLog } from './combat_log.js';
+import { createCombatLogWindow } from './combat_log_ui.js';
 
 const $ = id => document.getElementById(id);
 bindFullscreen($('fullscreenbtn'));
@@ -130,6 +132,7 @@ async function start() {
   // Lean Classic (2026-11-05): the mode is fixed once here (start screen or the save), and a match
   // without the island never builds the island, its camps or the frontier, in the sim or the view.
   const bootFile = selected.loadSave ? await startSaves.read(selected.loadSave) : null;
+  const combatLog = createCombatLog(); combatLog.load(bootFile?.combatLog);   // combat log (2026-11-30): kept in the save, read-only view of the sim's events
   const island = modeRules(bootFile ? decode(bootFile.state) : { match: selected }).island;
   const islandOnly = v => island ? v : null;
   const railways = await getJSON('data/railways.json').catch(() => null);   // train plan: railway rules
@@ -163,7 +166,7 @@ async function start() {
   let view;
   try {
     view = await createView({
-      canvas: $('view'), fxLayer: $('fx'), district, catalog, parts, scenery: game.scenery, rooms: game.rooms, world: simOptions.world, worldChunks: simOptions.worldChunks, cutouts, resourceSpots: simOptions.resourceSpots, spotConfig: frontier?.townArt?._spots, hallSeconds: frontier?.war?.channel?.seconds ?? 60, weather: weatherCfg, wildlife: wildlifeCfg,
+      canvas: $('view'), fxLayer: $('fx'), district, catalog, parts, scenery: game.scenery, rooms: game.rooms, world: simOptions.world, worldChunks: simOptions.worldChunks, cutouts, resourceSpots: simOptions.resourceSpots, spotConfig: frontier?.townArt?._spots, hallSeconds: frontier?.war?.channel?.seconds ?? 60, hiddenPlaces: simOptions.hidden?.places || null, weather: weatherCfg, wildlife: wildlifeCfg,
       doors: game.doors.filter(d => (!d.ninja || game.state.clans.player.kind === 'ninja') && (!d.gate || modeRules(game.state).island)), units, ships: campaignZones?.ship && castleBlueprint ? { bp: castleBlueprint, rules: campaignZones } : null, shore: () => shoreWanted(game, game.state.entities[heroId]?.owner),   // back windows: Shinobi only; the island gate: campaign only (W3.5)
     });
   } catch (e) {
@@ -255,7 +258,7 @@ async function start() {
   const callouts = [];
   let calloutBusy = false;
   function callout(text, kind, ms = 2700) {   // ms: how long it stays (contract results linger 5 s, 2026-10-21)
-    callouts.push({ text, kind, ms });
+    callouts.push({ text, kind, ms }); combatLog.note(game.state, text, 'w');   // every callout is kept in the combat log as News
     if (calloutBusy) return;
     const next = () => {
       const c = callouts.shift(), el = $('callout');
@@ -541,7 +544,7 @@ async function start() {
   // opening it counts for the Learn what beats what goal
   const fieldGuide = createFieldGuide({ frontierData: simOptions.frontier, unitsFile: simOptions.units, hidden: simOptions.hidden, animals: simOptions.animals,
     onOpen: () => { const o = game.state.entities[heroId]?.owner; if (o && game.goals?.current(o)?.key === 'fieldguide') pending.push({ id: heroId, type: 'guide', read: 'fieldGuide' }); } });
-  onKey('Escape', () => { fieldGuide.close(); warOutcome.close(); crewInput.cancelTarget(); crewInput.endAttackMode(); closeTown(); hireMenu.close(); clinicMenu.close(); policeMenu.close(); landOfficeMenu.close(); lieutenantTalk.close(); surveyorTalk.close(); stationMenu.close(); stableMenu.close(); vehiclesPanel?.close(); standingsPanel.close(); siteMenu.close(); contractMenu.close(); deploymentPanel.close(); crewInput.cancelAction(); crewInput.clear(); $('controls').hidden = true; controlTips.hide(); gameMap.close(); unitFrames.clearKnown(); });
+  onKey('Escape', () => { fieldGuide.close(); combatLogWindow?.close(); warOutcome.close(); crewInput.cancelTarget(); crewInput.endAttackMode(); closeTown(); hireMenu.close(); clinicMenu.close(); policeMenu.close(); landOfficeMenu.close(); lieutenantTalk.close(); surveyorTalk.close(); stationMenu.close(); stableMenu.close(); vehiclesPanel?.close(); standingsPanel.close(); siteMenu.close(); contractMenu.close(); deploymentPanel.close(); crewInput.cancelAction(); crewInput.clear(); $('controls').hidden = true; controlTips.hide(); gameMap.close(); unitFrames.clearKnown(); });
   let abilityRows = null;   // war checkpoint 7: made after the action bar
   // left-click a quest figure (the old surveyor, your lieutenant, a town governor) or the Land Office to open its talk or
   // menu, as Space there does (2026-11-20). Out of reach: a callout to walk up first. Capture phase, so the
@@ -570,8 +573,9 @@ async function start() {
   // rebuilding faction/mode-specific UI, doors, hero bindings and the authoritative worker.
   const saveStore=createSaveStore(serverBackend('/saves'));
   const saveMeta=()=>({day:game.state.clock?.day??null,clan:game.state.clans.player?.kind??'player',mode:game.state.match?.mode??'classic'});
+  const saveMetaLog=()=>({...saveMeta(),combatLog:combatLog.toSave()});   // the combat log rides along in every save
   const saves={meta:saveMeta,list:()=>saveStore.list(),remove:n=>saveStore.remove(n),
-    async save(name,label){await saveStore.write(name,await simClient.save(),{...saveMeta(),label});},
+    async save(name,label){await saveStore.write(name,await simClient.save(),{...saveMetaLog(),label});},
     async load(name){const file=await saveStore.read(name);
       const hero=Object.values(file.state?.entities||{}).find(e=>e.type==='hero'&&e.owner==='player')?.id;
       const check=usableSave(file);if(!check.ok)throw new Error(check.message);
@@ -599,6 +603,9 @@ async function start() {
   const toggleControls = () => { controlTips.hide(); $('controls').hidden = !$('controls').hidden; };
   onAction('controls', toggleControls);
   onAction('fieldGuide', () => fieldGuide.toggle());
+  const combatLogWindow = createCombatLogWindow({ root: $('combatlog'), log: combatLog, game });   // Shift+L (2026-11-30)
+  onAction('combatLog', () => combatLogWindow.toggle());
+  $('combatlogbtn').addEventListener('click', e => { combatLogWindow.toggle(); e.currentTarget.blur(); });
   $('fieldguidebtn').addEventListener('click', e => { fieldGuide.toggle(); e.currentTarget.blur(); });
   // key text on buttons and in the Controls panel follows rebinding (2026-11-12)
   const refreshKeys = () => { refreshKeyHints(); updateMute(sound.getSettings()); $('pausebtn').textContent = (paused ? 'Resume' : 'Pause') + keybinds.hint('pause'); };
@@ -653,7 +660,7 @@ async function start() {
   const warTerms=createWarTermsPanel({game,heroId,send:c=>pending.push(c),blocked:warBlocked,onStart:()=>{frontierBuildUI?.cancel();warCamp.close();townWar.close();warOutcome.close();}});   // war 8c-3: the surrender terms window
   const warOutcome=createWarOutcomeMenu({game,heroId,send:c=>pending.push(c),blocked:warBlocked});   // war 8a-3: Use at a ruined hall takes it (the outcome picker for a town)
   const warBanner=createWarBanner({button:warBannerButton,game,heroId,view,catalog,send:c=>pending.push(c),onStart:()=>{frontierBuildUI?.cancel();crewInput.clear();foundButton.cancel();warCamp.cancel();},blocked:warBlocked,openCamp:id=>warCamp.show(id),defending:()=>townWar.defendingHere(),openDefense:id=>townWar.show(id)});
-  const utilityMenu=createUtilityMenu({root:$('utilitymenu'),anchor:$('ryo'),buttons:['deploymentbtn','characterbtn','inventorybtn','settingsbtn','unstuckbtn','pausebtn','mutebtn','fullscreenbtn','townbtn','townsbtn','vehiclesbtn','goalbtn','ctlbtn','fieldguidebtn','daynight'].map($)});
+  const utilityMenu=createUtilityMenu({root:$('utilitymenu'),anchor:$('ryo'),buttons:['deploymentbtn','characterbtn','inventorybtn','settingsbtn','unstuckbtn','pausebtn','mutebtn','fullscreenbtn','townbtn','townsbtn','vehiclesbtn','goalbtn','ctlbtn','fieldguidebtn','combatlogbtn','daynight'].map($)});
   const crewCommands=document.createElement('div');crewCommands.id='crewcommands';document.body.appendChild(crewCommands);
   const crewBar = createCrewBar({ root: crewCommands, game, heroId, crewInput, catalog, jump, send: c => pending.push(c) });   // send: the Mount panel's Stay here / Send to stable
   // a lone left-clicked enemy or townsperson shows in the target frame (top left), not the unit card
@@ -820,10 +827,19 @@ async function start() {
     const mine = Object.values(game.state.attacks || {}).find(r => r.clan === game.state.entities[heroId]?.owner && r.knock);
     if (mine) { const key = `knock:${mine.business}:${mine.opensAt}`; if (!alarmSeen.has(key)) { alarmSeen.add(key); sound.bell(); } }
   }
+  // combat log names (combat_log.js): your side as "Your ...", bosses and named folk by name, rivals by clan
+  const abilityNames={};for(const m of Object.values(unitsFile.models||{}))for(const a of Object.values(m?.abilities||{}))if(a?.kind&&a.name)abilityNames[a.kind]=a.name;
+  const combatNames={
+    of(e){const me=game.state.entities[heroId]?.owner,u=unitName(unitsFile,e.type==='hero'?(e.model||'hero'):(e.civ||e.type));
+      if(e.id===heroId)return 'Your hero';if(e.owner===me)return (e.name&&(e.worker||e.cannon))?e.name:`Your ${u}`;
+      if(e.boss||(e.type==='hero'&&e.name))return e.name||u;const c=game.state.clans?.[e.owner]?.name;return c?`${c} ${u}`:u;},
+    many(e){const n=this.of(e);return /man$/.test(n)?n.replace(/man$/,'men'):/s$/.test(n)?n:n+'s';},
+    ability:k=>abilityNames[k]||String(k||'an ability').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/^./,c=>c.toUpperCase())};
   simClient.observe((stage,newTick)=>{
     if(stage==='before'){if(!presentation.map&&newTick)prev=snapshot(game.state);return;}
     gameMap.observe();observeRaidAlarms();
-    if(newTick&&game.state.dawn&&!game.state.test)simClient.save().then(sv=>saveStore.autosave(sv,saveMeta())).catch(()=>{});   // 3 rotating dawn autosaves
+    combatLog.ingest({state:game.state,heroId,me:game.state.entities[heroId]?.owner,names:combatNames});   // every packet: its events are fresh each time ('after' carries no newTick)
+    if(newTick&&game.state.dawn&&!game.state.test)simClient.save().then(sv=>saveStore.autosave(sv,saveMetaLog())).catch(()=>{});   // 3 rotating dawn autosaves
     if(game.state.policeNews.some(n=>n.kind==='lost'&&n.clan===game.state.entities[heroId]?.owner))lostCops=true;
     newsCallouts.update();
     if(!presentation.map){

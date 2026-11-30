@@ -348,12 +348,23 @@ export function createCombat({ options, decide=(k,e,search)=>search(), BACKUP_RA
     }
   }
 
+  // how a hit's number was made, for the combat log (src/combat_log.js): weapon base, the attacker's factors, then what the
+  // blow itself added (a critical or an ability's multiplier) as the rest of the number that arrived here
+  function hitWhy(a, t, damage, crit, kind) {
+    if (!a || !stats.damageParts) return null;
+    const p = stats.damageParts(a), full = p.base * p.mods.reduce((m, [, f]) => m * f, 1), mods = p.mods.slice();
+    if (!(p.base > 0)) return { base: damage, mods };
+    const rest = Math.round(damage / full * 100) / 100;
+    if (Math.abs(rest - 1) > 0.01) mods.push([crit ? 'Critical' : kind ? String(kind).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase() : 'This blow', rest]);
+    return { base: p.base, mods };
+  }
   function hit(a, t, damage, crit = false, kind = null) {
     if(t.shopkeeper||t.animal||t.untouchable||charmProtected(a,t,state))return;   // town dogs can't be hit either (sim/civilians.js); nor a rail repair crew (train robbery R1)
     if ((t.garrison || t.aboard || t.ship) && shelter(t, damage, a)) return;   // ships S4: a hit on a ship goes to its hull (sim/frontier/ships.js)   // inside a stockade, an omnibus or a rickshaw: it takes the hit (2026-11-06; vehicles fixed 2026-11-09)
     // Assassinate's explicit current-health rule stays exact inside a formation.
-    { const amb = stealth.ambush?.(a, t); if (amb) damage = Math.round(damage * amb); }   // a kunoichi's first hit from hiding (war checkpoint 7-5)
-    if (kind !== 'assassinate') damage = Math.round(damage * stats.damageTaken(t));
+    const why = hitWhy(a, t, damage, crit, kind);   // the combat log's breakdown; read-only, changes no number
+    { const amb = stealth.ambush?.(a, t); if (amb) { damage = Math.round(damage * amb); why?.mods.push(['Ambush', amb]); } }   // a kunoichi's first hit from hiding (war checkpoint 7-5)
+    if (kind !== 'assassinate') { damage = Math.round(damage * stats.damageTaken(t)); if (why) why.mods.push(...stats.takenParts(t)); }
     stealth.reveal(a, true); stealth.reveal(t);   // outgoing hits consume the smoke veil; incoming hits cannot reveal it
     t.hp = Math.max(0, t.hp - damage);
     t.hitAt = state.tick; a.struckAt = state.tick;   // struckAt: Unstuck waits after a fight (sim/unstuck.js)
@@ -364,7 +375,7 @@ export function createCombat({ options, decide=(k,e,search)=>search(), BACKUP_RA
     if (damage > 0) kuroda.damaged(t, a);
     delete t.execute;                // a hit breaks an execute channel
     // this tick's hits, for damage numbers and effects (cleared every tick)
-    state.hits.push({ a: a.id, t: t.id, damage, crit, kill: t.hp <= 0, x: t.x, z: t.z, dir: a.dir, weapon: a.model, ...(kind ? { kind } : {}) });
+    state.hits.push({ a: a.id, t: t.id, damage, crit, kill: t.hp <= 0, x: t.x, z: t.z, dir: a.dir, weapon: a.model, ...(kind ? { kind } : {}), ...(why ? { why: { base: why.base, mods: why.mods.filter(m => m[1] !== 1) } } : {}) });
     // Red Lantern: heal part of the damage dealt
     const steal = stats.lifesteal(a);
     if (steal && !a.dead && a.maxHp) a.hp = Math.min(a.maxHp, a.hp + damage * steal);

@@ -102,5 +102,10 @@ export function createStats({ state, units, roamers, territory, atHome, formatio
       faction: clan?.faction, kind: clan?.kind, hp: e.hp, maxHp: e.maxHp, tick: state.tick, rows, passives: passives(e),
       abilities: Object.entries(b.abilities || {}).map(([key, a]) => ({ key, ...a, cooldown:a.cooldown*gearMultiplier(e,'cooldown'), remaining: Math.max(0, ((e.cooldowns?.[key] || 0) - state.tick) / 20) })) };
   }
-  return { base, effective, damage, damageMultiplier, attackInterval, criticalChance, dodgeChance, missChance, evade, damageTaken, lifesteal, movement, regeneration, passives, snapshot };
+  // the combat log's damage breakdown (2026-11-30, src/combat_log.js): the same factors as damage() and damageTaken(), named
+  const f2 = n => Math.round(n * 100) / 100;
+  const damageParts = e => ({ base: base(e).damage || 0, mods: [['Gear', f2(gearMultiplier(e, 'damage'))], ['Frontier hero', frontierDamage(e)], ['War bonus', e.warDamage || 1], ['Armory', e.warUp?.damage || 1],
+    ['Buffs', f2((buff(e, 'bossRage')?.damage || 1) * (buff(e, 'lantern')?.damage || 1) * (buff(e, 'intimidated')?.damage || 1) * (buff(e, 'ambush')?.damage || 1))]] });
+  const takenParts = e => [['Armor', f2(gearMultiplier(e, 'damageTaken'))], ['Formation', f2(Math.min(formationMultiplier(e), buff(e, 'sweep')?.taken || 1))], ['Bulwark', buff(e, 'bulwark')?.taken || 1], ['Armory', e.warUp?.taken || 1]];
+  return { damageParts, takenParts, base, effective, damage, damageMultiplier, attackInterval, criticalChance, dodgeChance, missChance, evade, damageTaken, lifesteal, movement, regeneration, passives, snapshot };
 }
