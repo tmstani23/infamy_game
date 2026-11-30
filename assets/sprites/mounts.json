@@ -483,5 +483,53 @@
     "fps": 12,
     "cellWorld": 6,
     "feetUp": 1.131
+  },
+  "white_boar_attack": {
+    "size": 256,
+    "dirs": 8,
+    "frames": 10,
+    "fps": 12,
+    "cellWorld": 2.4,
+    "feetUp": 0.329
+  },
+  "white_boar_death": {
+    "size": 256,
+    "dirs": 8,
+    "frames": 11,
+    "fps": 12,
+    "cellWorld": 2.4,
+    "feetUp": 0.329
+  },
+  "white_boar_graze": {
+    "size": 256,
+    "dirs": 8,
+    "frames": 15,
+    "fps": 12,
+    "cellWorld": 2.4,
+    "feetUp": 0.329
+  },
+  "white_boar_idle": {
+    "size": 256,
+    "dirs": 8,
+    "frames": 12,
+    "fps": 12,
+    "cellWorld": 2.4,
+    "feetUp": 0.329
+  },
+  "white_boar_run": {
+    "size": 256,
+    "dirs": 8,
+    "frames": 11,
+    "fps": 12,
+    "cellWorld": 2.4,
+    "feetUp": 0.329
+  },
+  "white_boar_walk": {
+    "size": 256,
+    "dirs": 8,
+    "frames": 21,
+    "fps": 12,
+    "cellWorld": 2.4,
+    "feetUp": 0.329
   }
 }

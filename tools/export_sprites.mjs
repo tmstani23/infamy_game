@@ -229,6 +229,9 @@ const MOUNTS = {
   wolf: { file: 'wolf.glb', length: 1.85 },
   bear: { file: 'bear.glb', length: 3.4 },
   boar: { file: 'boar.glb', length: 1.5 },
+  // the fallen mine's giant white boar (finds boss, 2026-11-30): the boar rig with a white coat and a red gash on both flanks painted
+  // into its texture (assets/models/source/white_boar/paint_white_boar.py); twice the boar's pixels because the game draws him much bigger
+  white_boar: { file: 'white_boar.glb', length: 1.5, pxPerUnit: 160 / 3 * 2 },
   stag: { file: 'stag.glb', length: 1.85 },
   doe: { file: 'doe.glb', length: 1.4 },
 };
