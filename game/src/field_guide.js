@@ -60,7 +60,7 @@ export function bossGuideData(hidden, animals) {
   return (hidden?.places || []).filter(p => p.guard?.boss).map(p => {
     const g = p.guard, b = T[g.boss.type] || {}, band = (g.members || []).map(([t, n]) => ({ n, u: T[t] || {} }));
     const [ab, abLong] = (ABILITY[g.boss.ability?.kind] || (() => ['', '']))(g.boss.ability || {});
-    return { id: p.id, title: g.boss.title, name: b.name, place: p.name, hp: b.hp, hit: b.damage, every: b.attackSpeed, dps: Math.round(dps(b)),
+    return { id: p.id, title: g.boss.title, name: b.name, weapon: b.weapon, place: p.name, hp: b.hp, hit: b.damage, every: b.attackSpeed, dps: Math.round(dps(b)),
       band: band.map(({ n, u }) => `${n} ${u.name || ''}`).join(', ') || 'Alone', bandTip: band.map(({ n, u }) => `${n} ${u.name}: ${u.hp} health, ${Math.round(dps(u))} a second`).join('; '),
       total: (b.hp || 0) + band.reduce((t, { n, u }) => t + n * (u.hp || 0), 0), groupDps: Math.round(dps(b) + band.reduce((t, { n, u }) => t + n * dps(u), 0)),
       ability: ab, abilityTip: abLong + (g.boss.bleed ? `. His hits bleed ${pct(g.boss.bleed.share)}% of health a second for ${g.boss.bleed.seconds} s` : '') };
@@ -70,7 +70,7 @@ function bossGuideHtml(rows, repeatRyo) {
   const e = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   return `<div class="fg-sub">Guarded places: the boss, his band and his trick. First clear gives the relic; again later pays ${repeatRyo} ryo.</div>
 <table class="fg-boss"><colgroup><col class="w"><col><col><col><col><col class="ab"></colgroup><thead><tr><td>Boss</td><td>Health<small>boss, with band</small></td><td>Hit<small>per second</small></td><td>Band</td><td>Damage<small>all together</small></td><td>Trick</td></tr></thead>
-<tbody>${rows.map(r => `<tr><th><div><span>${e(r.title)}</span><small>${e(r.name)}, ${e(r.place)}</small></div></th><td><b>${r.hp}</b><small>${r.total}</small></td><td title="${r.hit} every ${r.every} s, crits counted"><b>${r.dps}</b><small>${r.hit} each</small></td><td title="${e(r.bandTip)}"><small>${e(r.band)}</small></td><td><b>${r.groupDps}</b><small>a second</small></td><td class="ab" title="${e(r.abilityTip)}"><small>${e(r.ability)}</small></td></tr>`).join('')}</tbody></table>`;
+<tbody>${rows.map(r => `<tr><th><div><span>${e(r.title)}</span><small>${e(r.name)}, ${e(r.place)}</small>${r.weapon ? `<small>${e(r.weapon)}</small>` : ''}</div></th><td><b>${r.hp}</b><small>${r.total}</small></td><td title="${r.hit} every ${r.every} s, crits counted"><b>${r.dps}</b><small>${r.hit} each</small></td><td title="${e(r.bandTip)}"><small>${e(r.band)}</small></td><td><b>${r.groupDps}</b><small>a second</small></td><td class="ab" title="${e(r.abilityTip)}"><small>${e(r.ability)}</small></td></tr>`).join('')}</tbody></table>`;
 }
 
 const RING = (w, cls) => `<svg class="${cls}" preserveAspectRatio="none" viewBox="0 0 ${w} 60" aria-hidden="true"><path d="${w > 100

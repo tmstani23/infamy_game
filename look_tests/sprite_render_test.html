@@ -376,40 +376,44 @@ function buildHammer() {
   return g;
 }
 
-function buildKatana() {
+// o: the nodachi's look (Master Kagehisa, 2026-11-30): its own wrap, fittings, blade colours and proportions
+function buildKatana(o = {}) {
   const g = new THREE.Group();
-  const gold = std({ color: 0xb08a40, roughness: 0.35, metalness: 0.7, emissive: 0x120d04 }, [0xffe2a0, 0.8]);
+  const gold = std({ color: o.fitting ?? 0xb08a40, roughness: 0.35, metalness: 0.7, emissive: 0x120d04 }, [o.fittingRim ?? 0xffe2a0, 0.8]);
   const darkIron = std({ color: 0x1f2126, roughness: 0.45, metalness: 0.7 }, [0xa9c4ff, 0.9]);
   const cyl = (rx, ry, z0, z1, mat, seg = 16) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, z1 - z0, seg), mat); m.scale.set(rx, 1, ry); m.rotation.x = Math.PI / 2; m.position.z = (z0 + z1) / 2; g.add(m); return m; };
   // Handle: indigo cord in a diamond wrap over pale ray-skin
   const wrap = canvasTex(64, 128, (c, w, h) => {
-    c.fillStyle = '#d8d2c2'; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#1b2440';
+    c.fillStyle = o.skin ?? '#d8d2c2'; c.fillRect(0, 0, w, h);
+    c.fillStyle = o.cord ?? '#1b2440';
     for (let y = -h; y < h * 2; y += 32) { c.beginPath(); c.moveTo(0, y); c.lineTo(w / 2, y + 16); c.lineTo(w, y); c.lineTo(w, y + 9); c.lineTo(w / 2, y + 25); c.lineTo(0, y + 9); c.fill(); c.beginPath(); c.moveTo(0, y + 16); c.lineTo(w / 2, y + 32); c.lineTo(w, y + 16); c.lineTo(w, y + 25); c.lineTo(w / 2, y + 41); c.lineTo(0, y + 25); c.fill(); }
   });
   wrap.repeat.set(1, 2);
-  const tsuka = cyl(0.032, 0.024, 0.02, 0.27, std({ map: wrap, roughness: 0.8, metalness: 0 }, [0x8fb4ff, 0.5]));
+  const H = o.handle ?? 0.27;   // handle end along the item
+  const tsuka = cyl(0.032, 0.024, 0.02, H, std({ map: wrap, roughness: 0.8, metalness: 0 }, [o.wrapRim ?? 0x8fb4ff, 0.5]));
   cyl(0.036, 0.028, 0, 0.022, gold);                       // kashira (pommel cap)
-  cyl(0.037, 0.029, 0.27, 0.29, gold);                     // fuchi (collar)
-  cyl(0.085, 0.062, 0.29, 0.3, darkIron, 20);           // tsuba (guard)
-  cyl(0.088, 0.065, 0.2915, 0.2985, gold, 20);             // gold rim
+  cyl(0.037, 0.029, H, H + 0.02, gold);                     // fuchi (collar)
+  const T = o.tsuba ?? 1;   // guard size
+  cyl(0.085 * T, 0.062 * T, H + 0.02, H + 0.03, darkIron, 20);           // tsuba (guard)
+  cyl(0.088 * T, 0.065 * T, H + 0.0215, H + 0.0285, gold, 20);             // gold rim
   // Blade swept along z with a ridge line: flat-shaded facets catch the key light, vertex colours fake the hamon
-  const z0 = 0.31, z1 = 1.0, steps = 28, W0 = 0.075, T0 = 0.011, SORI = 0.1, TIP = 0.07;
+  const z0 = H + 0.04, z1 = 1.0, steps = 28, W0 = o.width ?? 0.075, T0 = 0.011, SORI = o.sori ?? 0.1, TIP = 0.07;
+  const [cEdge, cHamon, cRidge, cSpine] = o.steel ?? [[0.95, 0.97, 1.0], [0.8, 0.86, 0.94], [0.52, 0.58, 0.67], [0.3, 0.34, 0.42]];
   const rings = [];
   for (let i = 0; i <= steps; i++) {
     const s = i / steps, z = z0 + (z1 - z0) * s;
     const taper = s > 1 - TIP / (z1 - z0) ? Math.max(0, 1 - (s - (1 - TIP / (z1 - z0))) / (TIP / (z1 - z0))) : 1;
     const w = W0 * (1 - 0.3 * s) * taper, t = T0 * (1 - 0.4 * s) * (0.15 + 0.85 * taper);
-    const spine = -SORI * s * s;                     // tip curves toward the spine side (+y); edge faces -y (down)
+    const spine = -SORI * Math.pow(s, o.soriPow ?? 2);                     // tip curves toward the spine side (+y); edge faces -y (down)
     // ring points: [y (width axis, edge at -y), x (thickness), colour]
     rings.push({ z, p: [
-      [-spine - w, 0, [0.95, 0.97, 1.0]],            // edge
-      [-spine - w * 0.65, t, [0.8, 0.86, 0.94]],     // hamon line
-      [-spine - w * 0.3, t * 1.05, [0.52, 0.58, 0.67]],   // shinogi ridge
-      [-spine, t * 0.8, [0.3, 0.34, 0.42]],          // spine
-      [-spine, -t * 0.8, [0.3, 0.34, 0.42]],
-      [-spine - w * 0.3, -t * 1.05, [0.52, 0.58, 0.67]],
-      [-spine - w * 0.65, -t, [0.8, 0.86, 0.94]],
+      [-spine - w, 0, cEdge],            // edge
+      [-spine - w * 0.65, t, cHamon],     // hamon line
+      [-spine - w * 0.3, t * 1.05, cRidge],   // shinogi ridge
+      [-spine, t * 0.8, cSpine],          // spine
+      [-spine, -t * 0.8, cSpine],
+      [-spine - w * 0.3, -t * 1.05, cRidge],
+      [-spine - w * 0.65, -t, cHamon],
     ] });
   }
   const pos = [], col = [];
@@ -431,10 +435,14 @@ function buildKatana() {
     if (n.dot(cen.sub(mid)) < 0) { for (const A of [P, C]) { const sz = A.itemSize; for (let c = 0; c < sz; c++) { const t = A.array[(f + 1) * sz + c]; A.array[(f + 1) * sz + c] = A.array[(f + 2) * sz + c]; A.array[(f + 2) * sz + c] = t; } } }
   }
   bg.computeVertexNormals();
-  g.add(new THREE.Mesh(bg, std({ vertexColors: true, roughness: 0.28, metalness: 0.45, emissive: 0x0c1218 }, [0xbad2ff, 1.1, 2.0])));
-  cyl(0.045, 0.018, 0.3, 0.34, gold);                  // habaki (blade collar)
+  g.add(new THREE.Mesh(bg, std({ vertexColors: true, roughness: 0.28, metalness: 0.45, emissive: 0x0c1218 }, [o.bladeRimColor ?? 0xbad2ff, o.bladeRim ?? 1.1, 2.0])));
+  cyl(0.045, 0.018, H + 0.03, H + 0.07, gold);                  // habaki (blade collar)
   return g;
 }
+// Master Kagehisa's nodachi: a long field sword with a long handle, a dark-blued blade with a pale edge, blood-red cord
+// over black ray-skin and blackened iron fittings, so it reads apart from the captain's katana (2026-11-30)
+const buildNodachi = () => buildKatana({ handle: 0.25, width: 0.055, sori: 0.08, soriPow: 1.6, tsuba: 0.7, wrapRim: 0xd08070, bladeRimColor: 0xe0d4c0, skin: '#1a1614', cord: '#4e1416',
+  fitting: 0x2a2624, fittingRim: 0x9a8c80, bladeRim: 0.7, steel: [[0.86, 0.88, 0.9], [0.55, 0.58, 0.64], [0.24, 0.26, 0.3], [0.11, 0.12, 0.14]] });
 // Police jitte: iron truncheon with a side hook (kagi) above a cord-wrapped handle
 function buildJitte() {
   const g = new THREE.Group();
@@ -459,19 +467,27 @@ function buildJitte() {
 // The ferry house boss's revolver (P4, 2026-11-28): built in code, not the flat picture card in items/revolver.glb, which
 // vanished edge-on and showed its back side as an upside-down gun. Barrel along +z, sights up (+y), the grip down and
 // back; hand dir [0, 1, 0] lays +y on the thumb side so the barrel sits over the fist.
-function buildRevolver() {
+// brass: Sabu the Ferryman's own gun (2026-11-30): brass frame and drum, pale bone grip, so it reads on his dark clothes
+function buildRevolver(brass = false) {
   const g = new THREE.Group();
-  const iron = std({ color: 0x3a3d44, roughness: 0.32, metalness: 0.8, emissive: 0x0c0e12 }, [0xc8d6ff, 1.1]);
-  const wood = std({ color: 0x5a3420, roughness: 0.7, metalness: 0.05 }, [0xd59a6a, 0.6]);
+  const iron = std({ color: 0x3a3d44, roughness: 0.32, metalness: 0.8, emissive: 0x0c0e12 }, [0xc8d6ff, brass ? 0.6 : 1.1]);
+  const wood = brass ? std({ color: 0x6a4a30, roughness: 0.6, metalness: 0.05, emissive: 0x100804 }, [0xe0b090, 0.7])
+    : std({ color: 0x5a3420, roughness: 0.7, metalness: 0.05 }, [0xd59a6a, 0.6]);
+  const frameMat = brass ? std({ color: 0x6e5836, roughness: 0.45, metalness: 0.75, emissive: 0x0c0804 }, [0xd8c090, 0.6]) : iron;
   const add = (geo, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; g.add(m); return m; };
-  add(new THREE.CylinderGeometry(0.032, 0.036, 0.6, 12), iron, 0, 0.09, 0.69, Math.PI / 2);            // barrel
-  add(new THREE.BoxGeometry(0.018, 0.03, 0.05), iron, 0, 0.135, 0.95);                                  // front sight
-  add(new THREE.CylinderGeometry(0.075, 0.075, 0.2, 12), iron, 0, 0.075, 0.3, Math.PI / 2);             // the drum
-  add(new THREE.BoxGeometry(0.06, 0.14, 0.34), iron, 0, 0.05, 0.22);                                    // frame
+  const bl = brass ? 0.28 : 0.6, dr = brass ? 0.11 : 0.075;   // the ferryman's: a short heavy barrel, a fat drum
+  add(new THREE.CylinderGeometry(0.032 * (brass ? 1.4 : 1), 0.036 * (brass ? 1.4 : 1), bl, brass ? 8 : 12), iron, 0, 0.09, 0.36 + bl / 2, Math.PI / 2);            // barrel
+  add(new THREE.BoxGeometry(0.018, 0.03, 0.05), iron, 0, 0.135, 0.36 + bl);                                  // front sight
+  add(new THREE.CylinderGeometry(dr, dr, 0.2, 12), frameMat, 0, 0.075, 0.3, Math.PI / 2);             // the drum
+  add(new THREE.BoxGeometry(0.06, 0.14, 0.34), frameMat, 0, 0.05, 0.22);                                    // frame
   add(new THREE.BoxGeometry(0.03, 0.07, 0.06), iron, 0, 0.14, 0.04, -0.6);                              // hammer
   add(new THREE.TorusGeometry(0.055, 0.012, 6, 14, Math.PI), iron, 0, -0.04, 0.2, 0).rotation.set(0, Math.PI / 2, Math.PI);   // trigger guard
   add(new THREE.BoxGeometry(0.07, 0.34, 0.13), wood, 0, -0.14, -0.01, 0.38);                            // grip, raked back
-  add(new THREE.BoxGeometry(0.075, 0.03, 0.14), iron, 0, -0.3, -0.07, 0.38);                            // butt cap
+  if (brass) {   // flutes on the drum, a tall hammer spur: the revolver outline at sprite size
+    for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; add(new THREE.BoxGeometry(0.012, 0.012, 0.18), iron, Math.cos(a) * 0.11, 0.075 + Math.sin(a) * 0.11, 0.3); }
+    add(new THREE.BoxGeometry(0.03, 0.1, 0.05), iron, 0, 0.19, 0.02, -0.9);
+  }
+  add(new THREE.BoxGeometry(0.075, 0.03, 0.14), frameMat, 0, -0.3, -0.07, 0.38);                            // butt cap
   return g;
 }
 // Dog handler's iron knuckles (tekko, 2026-11-10): four chunky finger rings on a bar with studs,
@@ -490,7 +506,7 @@ function buildKnuckles() {
   }
   return g;
 }
-const PROC_ITEMS = { club: buildClub, hammer: buildHammer, katana: buildKatana, jitte: buildJitte, knuckles: buildKnuckles, spear: () => buildSpear(std), spear_hero: () => buildSpear(std, true), revolver: buildRevolver, glaive: () => buildGlaive(std) };
+const PROC_ITEMS = { club: buildClub, hammer: buildHammer, katana: () => buildKatana(), nodachi: buildNodachi, jitte: buildJitte, knuckles: buildKnuckles, spear: () => buildSpear(std), spear_hero: () => buildSpear(std, true), revolver: () => buildRevolver(), revolver_brass: () => buildRevolver(true), glaive: () => buildGlaive(std) };
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _s = new THREE.Vector3();
 // Hand distance (in character heights / 2) below which both hands hold the

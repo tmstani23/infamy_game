@@ -42,6 +42,8 @@ All of them load three.js from a CDN, so they need an internet connection.
 
 Riding sheets (2026-11-14): the RIDE_ATTACK table in tools/export_sprites.mjs (swordsman, kuroda_spearman, ninja_grunt) exports <model>_ride_saddle (riding seat, thighs out and down by RIDE_STRADDLE degrees) and <model>_ride_attack (that seat with the model's attack clip above the hips), blended by the sprite page (spriteTest.addBlend). Export one clip with --clip=ride_attack --clip=ride_saddle. art.json characters.<model>.ride and .rideAttack name the sheets. Rider placement: render/view.js RIDE_SEAT per facing, in horse-sheet pixels from the horse cell centre; art.json rideBack per model moves the rider further back (geisha and shinobi_geisha 7, koruda_enforcer 4).
 
+Renamed models (2026-11-30): the RENAME table in tools/export_sprites.mjs maps model files whose names differ from the sprite name (Ronin_chiefobj1.fbx to ronin_master). Procedural items nodachi and revolver_brass are built in look_tests/sprite_render_test.html.
+
 This is the process for new characters and items and for updates to existing ones.
 
 One-time setup in the `infamy_game` root: `npm install` (sharp, playwright, ktx2-encoder).

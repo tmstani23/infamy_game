@@ -5,7 +5,7 @@
     "thug": "club", "brute": "club", "enforcer": "club_burning",
     "police": "jitte", "koruda_enforcer": "kusarigama", "shinobi_enforcer": "tonfa",
     "ninja_leader": "ninjato_hero", "ninja_grunt": "ninjato", "ninja_tanto": "tanto",
-    "smuggler_captain": "katana", "raider_chief": "spear_flaming"
+    "smuggler_captain": "katana", "raider_chief": "spear_flaming", "ronin_master": "nodachi"
   },
   "weapons": {
     "tonfa": { "color": [0.57, 0.32, 0.82], "strength": 0.25, "attack": 0.2 },
@@ -15,6 +15,7 @@
     "spear": { "color": [0.85, 0.12, 0.24], "strength": 0.65, "attack": 0.45, "_note": "Crimson spearhead halo with a fine warm-gold physical cutting edge; shaft and shield excluded from the glow mask" },
     "spear_hero": { "color": [0.7, 0.02, 0.055], "strength": 0.38, "attack": 0.5, "coreColor": [0.9, 0.15, 0.12], "coreStrength": 0.18, "pulse": 0.06, "pulseRate": 2.6, "hero": true, "lightning": true, "runTrail": "static", "_note": "Branching crimson discharges tracked to each blade frame, pale hot cores and rapid return strokes; stronger on thrusts, replacing the hero shimmer/trail (2026-10-28)" },
     "spear_flaming": { "color": [1.0, 0.45, 0.12], "strength": 0.6, "attack": 0.45, "coreColor": [1, 0.8, 0.45], "coreStrength": 0.3, "pulse": 0.2, "pulseRate": 3.4, "_note": "the caravan raider chief's burning spear (P4 boss)" },
+    "nodachi": { "color": [0.86, 0.3, 0.26], "strength": 0.35, "attack": 0.4, "_note": "Master Kagehisa's long field sword (P4 boss, 2026-11-30): faint warm-red edge, brighter on the swing" },
     "spear_recruit": { "color": [0.72, 0.025, 0.09], "strength": 0.66, "attack": 0.35, "coreColor": [0.8, 0.31, 0.36], "coreStrength": 0.16, "pulse": 0.055, "pulseRate": 1.8 },
     "club": { "color": [1.0, 0.56, 0.22], "strength": 0.3, "attack": 0.3 },
     "club_burning": { "color": [1.0, 0.45, 0.15], "strength": 0.45, "attack": 0.4, "coreColor": [1, 0.8, 0.5], "coreStrength": 0.3, "pulse": 0.2, "pulseRate": 3.4, "_note": "Yakuza enforcer: hotter club, embers in render/abilityfx.js (2026-10-28)" },

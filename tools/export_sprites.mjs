@@ -90,6 +90,7 @@ const MODEL_SETS = {
   bandit_chief: ['archer'],
   raider_chief: ['combat'],
   ferryman: ['pistol'],
+  ronin_master: ['combat'],   // Master Kagehisa, the abandoned manor's boss (own model 2026-11-30)
 };
 const DEFAULT_SETS = ['civilian'];
 const VARIANTS = { brute: 'mutant' };
@@ -127,7 +128,8 @@ const ITEMS = {
   smuggler_captain: { file: 'katana', proc: 'katana', mode: 'both', length: 1.15, grip: 0.2, flip: true, hang: true, runBack: { drop: 12, roll: 180 } },
   bandit_chief: { file: 'bow', mode: 'left', length: 1.3, grip: 0.5 },
   raider_chief: { ...KURODA_SPRITES.kuroda_spearman.item, proc: 'glaive', length: 2.4 },   // a war glaive, hot orange edge (kuroda_sprite_items.js buildGlaive)
-  ferryman: { file: 'revolver', proc: 'revolver', mode: 'right', length: 0.42, grip: 0.1, dir: [0, 1, 0], roll: 90 },   // built in code (sprite_render_test.html buildRevolver); roll is applied twice there, 90 = grip down
+  ronin_master: { file: 'katana', proc: 'nodachi', mode: 'both', length: 1.85, grip: 0.2, flip: true, hang: true, runBack: { drop: 12, roll: 180 } },   // Kagehisa's long field sword (sprite_render_test.html buildNodachi)
+  ferryman: { file: 'revolver', proc: 'revolver_brass', mode: 'right', length: 0.62, grip: 0.1, dir: [0, 1, 0], roll: 90 },   // built in code (sprite_render_test.html buildRevolver, brass frame since his own model 2026-11-30); roll is applied twice there, 90 = grip down
 };
 // Single clips borrowed from another set (path inside assets/animations)
 const EXTRA = {
@@ -141,6 +143,7 @@ const EXTRA = {
   lieutenant1: ['Yelling Out.fbx'],   // talk clip for the gate dialogue (OK 2026-11-06)
   smuggler_captain: ['brawler/Walking.fbx'],
   ferryman: ['gunner/Death From The Front.fbx'],   // the pistol set has no death
+  ronin_master: ['brawler/Walking.fbx'],
 };
 // Dedicated borrowed clips stay out of the root combat set.
 // RIDE: the heroes' riding pose, for now the coachman's omnibus sitting clip (2026-11-06); art.json characters.<hero>.ride
@@ -261,7 +264,9 @@ const setOf = f => {
 const clipOf = f => safe(base(f)).replace(new RegExp(`^(${SETS.join('|')})_`), '').replace(/_no_?skin$/, '');
 const safe = s => s.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '').toLowerCase();
 
-let models = fbx(path.join(root, 'assets', 'models')).map(file => ({ file, name: safe(base(file)) }));
+// Model files whose names differ from the sprite name (Tencent exports keep their own file names)
+const RENAME = { ronin_chiefobj1: 'ronin_master' };
+let models = fbx(path.join(root, 'assets', 'models')).map(file => ({ file, name: RENAME[safe(base(file))] || safe(base(file)) }));
 // A second weapon variant reuses the same rig, with independent sheet names.
 const grunt = models.find(m => m.name === 'ninja_grunt');
 if (grunt) models.push({ file: grunt.file, name: 'ninja_tanto' });
@@ -270,7 +275,7 @@ if (swordsman) models.push({ file: swordsman.file, name: 'kuroda_spearman' });
 const laborerM = models.find(m => m.name === 'laborer');
 if (laborerM) models.push({ file: laborerM.file, name: 'rail_worker' });   // laborer body + sledge for the rail gang
 const mercM = models.find(m => m.name === 'mercenary');
-if (mercM) models.push({ file: mercM.file, name: 'ferryman' });   // the ferry house boss: mercenary body + revolver (P4)
+if (mercM && !models.some(m => m.name === 'ferryman')) models.push({ file: mercM.file, name: 'ferryman' });   // stand-in body only while models/ferryman.fbx is missing (his own model since 2026-11-30)
 if (only.length) models = models.filter(m => only.includes(m.name));
 const animDir = path.join(root, 'assets', 'animations');
 const anims = [...fbx(animDir), ...SETS.flatMap(s => fbx(path.join(animDir, s)))].filter(a => !EXTRA_ONLY.has(path.basename(a)));

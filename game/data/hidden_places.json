@@ -136,11 +136,6 @@
      "type": "boss_ferryman",
      "title": "River robber boss",
      "scale": 1.4,
-     "tint": [
-      0.8,
-      0.88,
-      1.0
-     ],
      "ability": {
       "kind": "net",
       "every": 16,
@@ -225,11 +220,6 @@
      "type": "boss_ronin_master",
      "title": "Ronin master",
      "scale": 1.4,
-     "tint": [
-      1.0,
-      0.74,
-      0.72
-     ],
      "ability": {
       "kind": "flicker",
       "every": 18,
@@ -436,6 +426,7 @@
   "boss_captain": {
    "sprite": "smuggler_captain",
    "name": "Captain Isogai",
+   "weapon": "Katana",
    "hp": 1600,
    "damage": 24,
    "attackRange": 1.4,
@@ -449,6 +440,7 @@
   "boss_ferryman": {
    "sprite": "ferryman",
    "name": "Sabu the Ferryman",
+   "weapon": "Brass revolver",
    "hp": 1300,
    "damage": 20,
    "attackRange": 10,
@@ -466,6 +458,7 @@
   "boss_bandit_chief": {
    "sprite": "bandit_chief",
    "name": "Chief Onibi",
+   "weapon": "War bow",
    "hp": 1500,
    "damage": 20,
    "attackRange": 10,
@@ -481,8 +474,9 @@
    }
   },
   "boss_ronin_master": {
-   "sprite": "swordsman",
+   "sprite": "ronin_master",
    "name": "Master Kagehisa",
+   "weapon": "Nodachi",
    "hp": 1800,
    "damage": 30,
    "attackRange": 1.8,
@@ -496,6 +490,7 @@
   "boss_raider_chief": {
    "sprite": "raider_chief",
    "name": "Raider chief Sunagawa",
+   "weapon": "Burning glaive",
    "hp": 2000,
    "damage": 28,
    "attackRange": 2.9,
