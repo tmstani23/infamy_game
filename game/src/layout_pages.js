@@ -1,6 +1,6 @@
 // Presentation-only paging for growing UI lists. No hidden records or selection are removed.
 export function createLayoutPages(root,id){
- const selectors={partyframes:'.crew .mate',controls:'.cols > section',characterpage:'.character-stats > div',hire:'.row',clinic:'.row',police:'.row',contracts:'.row'};
+ const selectors={partyframes:'.crew .mate',controls:'.cols > section',hire:'.row',clinic:'.row',police:'.row',contracts:'.row'};
  const selector=selectors[id];if(!selector)return null;
  const nav=document.createElement('nav');nav.className='layout-pages';nav.setAttribute('aria-label','Panel pages');
  const previous=document.createElement('button'),label=document.createElement('span'),next=document.createElement('button');

@@ -9,12 +9,38 @@ import { GROUND_ITEMS } from './sim/gear_catalog.js';
 import { formatStat, modifierDisplay } from './character_stat_format.js';
 import { sharedKeybinds, SLOT_ACTION } from './keybinds.js';
 const keybinds = sharedKeybinds();
-const MAIN_ROWS = ['normalHit', 'attackInterval', 'damageTaken', 'run'];   // the rest sit under More attributes   // J / I (or their new keys) close the page
+// Character sheet (2026-11-30): one fixed-size window, no scrolling. Every attribute shows on a two-column ledger with
+// fixed-height rows, so the hover preview only changes the numbers (it used to grow the rows and shake the bag).
+const FIGHT_ROWS = ['normalHit', 'attackInterval', 'range', 'critChance', 'critMultiplier', 'lifesteal'];   // left column; every other row goes in Body
+const STAT_ICONS = {   // small drawn marks beside each attribute (svg paths, no text glyphs)
+  normalHit: '<path d="M3 17 15 5l2-3-3 2L2 16z"/>', attackInterval: '<circle cx="10" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 11V6" stroke="currentColor" stroke-width="2"/>',
+  range: '<path d="M2 10h16M14 6l4 4-4 4" stroke="currentColor" stroke-width="2" fill="none"/>', critChance: '<path d="M10 1l2.5 6.5L19 10l-6.5 2.5L10 19l-2.5-6.5L1 10l6.5-2.5z"/>',
+  critMultiplier: '<path d="M2 18 9 11M11 9l7-7M4 4l12 12" stroke="currentColor" stroke-width="2.4"/>', lifesteal: '<path d="M10 2c3 5 6 8 6 11a6 6 0 0 1-12 0c0-3 3-6 6-11z"/>',
+  health: '<path d="M10 18 2.5 10.5A4.5 4.5 0 0 1 10 5a4.5 4.5 0 0 1 7.5 5.5z"/>', regen: '<path d="M8 3h4v5h5v4h-5v5H8v-5H3V8h5z"/>', damageTaken: '<path d="M10 1 17 4v6c0 4-3 7-7 9-4-2-7-5-7-9V4z"/>',
+  dodge: '<path d="M3 15c5 0 9-4 10-11 2 4 3 8 1 11-2 3-7 3-11 0z"/>', walk: '<ellipse cx="7" cy="12" rx="3" ry="5"/><ellipse cx="14" cy="8" rx="3" ry="5"/>',
+  run: '<path d="M2 6h9M1 10h8M3 14h7" stroke="currentColor" stroke-width="2"/><ellipse cx="15" cy="10" rx="3" ry="5"/>',
+};
+const LOW_HP = 0.4;   // same as the action bar's low health warning: the bar turns red and pulses under 40%
 export { formatStat, modifierDisplay };
 
 export function createCharacterPanel({ game, heroId, catalog, button, send, onOpen = () => {}, onClose = () => {} }) {
   const root = document.createElement('section'); root.id = 'characterpage'; root.hidden = true; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'Hero character');
-  root.innerHTML = '<div class="character-window"><header><div><span class="character-eyebrow">CLAN RECORD</span><h2>Character</h2></div><button type="button" class="character-close" aria-label="Close character page" title="Close (Esc)">Esc</button></header><div class="character-layout"><aside><div class="hero-art"><canvas class="hero-preview" aria-label="Hero preview with equipped effects"></canvas></div><span class="hero-clan"></span><h3 class="hero-name"></h3><div class="character-health"><div></div></div><span class="character-hp"></span><div class="character-equipment"><h3>Equipped</h3><div class="equipment-grid"></div></div><div class="character-passives"></div></aside><main><div class="stat-heading"><h3>Attributes</h3><span>Base</span><span>Modifier</span><span>Current</span></div><div class="character-stats"></div><details class="extra-attributes"><summary>More attributes</summary><div class="character-extra-stats"></div></details><section class="character-inventory"><h3>Inventory <span class="inventory-count"></span></h3><div class="gear-grid"></div><div class="stolen-chest" hidden tabindex="0"><span class="chest-art"><img src="art/props/iron_chest.png" alt=""><i></i><i></i><i></i><i></i></span><span><b>Stolen chest</b><small class="chest-loot"></small></span></div><div class="stolen-chest hide-stock" hidden tabindex="0"><span><b>Hides</b><small class="hide-list"></small></span></div></section><section class="character-supplies"><h3>Field supplies</h3><button class="use-bandage"></button><button class="use-lantern"></button><p class="supplies-hint"></p></section><details class="character-abilities"><summary>Abilities</summary><div></div></details></main></div><footer>Click an item to wear it, Right-click for Drop, Drag it out to drop it, Right-click worn gear to remove, I / J close<div class="inventory-notice" role="status"></div></footer></div>';
+  root.classList.add('sheet');
+  root.innerHTML = '<div class="character-window"><header><span class="sheet-crest"></span><h2>Character</h2><button type="button" class="character-close" aria-label="Close character page" title="Close (Esc)">Esc</button></header>'
+    + '<div class="character-layout"><aside><div class="hero-art"><canvas class="hero-preview" aria-label="Hero preview with equipped effects"></canvas></div><span class="hero-clan"></span><h3 class="hero-name"></h3>'
+    + '<div class="hp-row"><div class="character-health"><div></div></div><span class="character-hp"></span></div>'
+    + '<div class="character-equipment"><h3>Worn</h3><div class="equipment-grid"></div></div><div class="character-passives"></div></aside>'
+    + '<main><div class="sheet-tabs" role="tablist"><button type="button" role="tab" class="sheet-tab on" data-page="gear" aria-selected="true">Gear</button><button type="button" role="tab" class="sheet-tab" data-page="abilities" aria-selected="false">Abilities</button></div>'
+    + '<div class="sheet-page page-gear"><div class="stat-ledger"><div class="stat-col"><h4>Fighting</h4><div class="character-stats fight-stats"></div></div><div class="stat-col"><h4>Body</h4><div class="character-stats body-stats"></div></div></div>'
+    + '<section class="character-inventory"><h3>Bag <span class="inventory-count"></span></h3><div class="gear-grid"></div></section>'
+    + '<section class="character-supplies"><h3>Field supplies</h3><div class="supply-row">'
+    + '<button type="button" class="sup use-bandage"><img src="../assets/items/bandage.png" alt=""><span><b>Bandage</b><small class="sup-line"></small></span><kbd class="sup-key"></kbd></button>'
+    + '<button type="button" class="sup use-lantern"><img src="art/props/war_lantern.png" alt=""><span><b class="sup-name">War Lantern</b><small class="sup-line"></small></span></button>'
+    + '<div class="sup stolen-chest" hidden tabindex="0"><span class="chest-art"><img src="art/props/iron_chest.png" alt=""><i></i><i></i><i></i><i></i></span><span><b>Stolen chest</b><small class="chest-loot"></small></span></div>'
+    + '<div class="sup hide-stock" hidden tabindex="0"><svg viewBox="4 6 48 44" aria-hidden="true"><path d="M12 13c5-5 27-5 32 0l5 9-6 5 3 15c-9 4-27 4-36 0l3-15-6-5z" fill="#8a6440" stroke="#2b1a0c" stroke-width="2"/><path d="M16 20c7 3 17 3 24 0M20 34c5 2 11 2 16 0" stroke="#5b3f24" stroke-width="2" fill="none"/></svg><span><b class="hide-head">Hides</b><small class="hide-list"></small></span></div>'
+    + '</div></section></div>'
+    + '<div class="sheet-page page-abilities" hidden><div class="character-abilities"></div></div></main></div>'
+    + '<footer><span class="foot-hints"><span><b>Click</b> wear</span><span><b>Right-click</b> wear or drop</span><span><b>Drag out</b> drop</span><span><b>Right-click worn gear</b> take off</span></span><span class="inventory-notice" role="status"></span><span class="foot-close"></span></footer></div>';
   document.body.appendChild(root);
   const $ = s => root.querySelector(s), rows = new Map(), abilities = new Map(), passiveRows = new Map();
   const command = (action, detail) => send({id:heroId, type:'inventory', action, ...detail});
@@ -54,6 +80,14 @@ export function createCharacterPanel({ game, heroId, catalog, button, send, onOp
     button.addEventListener('mouseenter', () => preview.focus(i)); button.addEventListener('mouseleave', () => preview.focus(null));
     button.addEventListener('focus', () => preview.focus(i)); button.addEventListener('blur', () => preview.focus(null));
   });
+  // Gear / Abilities tabs: two pages in the same fixed window (no scrolling)
+  let page = 'gear';
+  function showPage(name) {
+    page = name; root.querySelectorAll('.sheet-tab').forEach(t => { const on = t.dataset.page === name; t.classList.toggle('on', on); t.setAttribute('aria-selected', String(on)); });
+    $('.page-gear').hidden = name !== 'gear'; $('.page-abilities').hidden = name !== 'abilities';
+    if (name !== 'gear') { hovered = null; card.hide(); closeSlip(); }
+  }
+  root.querySelectorAll('.sheet-tab').forEach(t => t.addEventListener('click', () => showPage(t.dataset.page)));
   $('.use-bandage').addEventListener('click',()=>{send({id:heroId,type:'item',action:'bandage'});setOpen(false);});
   // horse whistles were taken out (2026-11-08): H calls your mount from anywhere, the Vehicles panel's Call picks another
   let raidTarget;$('.use-lantern').addEventListener('click',()=>{if(raidTarget){send({id:heroId,type:'business',action:'raid',business:raidTarget});setOpen(false);}});
@@ -82,12 +116,17 @@ export function createCharacterPanel({ game, heroId, catalog, button, send, onOp
     const hero = game.state.entities[heroId], snapshot = game.stats.snapshot(hero); if (!snapshot) return;
     const inv = game.inventory.status(hero);
     const supply=game.state.clans[hero.owner],cooldown=Math.max(0,Math.ceil(((inv.bandageReadyAt||0)-game.state.tick)/20));
-    $('.use-bandage').textContent=`Bandage, ${inv.bandages||0}/2${hero.bandaging?', Healing...':cooldown?', '+cooldown+'s':''}`;
+    { const b = $('.use-bandage'), line = `${inv.bandages||0} of 2${hero.bandaging?', healing':cooldown?', ready in '+cooldown+' s':', stand still 6 s'}`;
+      if (b.querySelector('.sup-line').textContent !== line) b.querySelector('.sup-line').textContent = line;
+      const key = keybinds.badge('useItem'); if (b.querySelector('.sup-key').textContent !== key) b.querySelector('.sup-key').textContent = key;
+      b.title = 'Bandage: heals over 6 s while you stand still. Moving, attacking or taking damage interrupts it.'; }
     $('.use-bandage').disabled=!inv.available||!(inv.bandages>0)||cooldown>0||!!hero.bandaging||hero.hp>=hero.maxHp;
     raidTarget=Object.values(game.state.businesses).find(b=>game.businesses.canRaid(heroId,b.id).ok)?.id;
-    $('.use-lantern').textContent=`War Lantern, ${supply.lanterns||0}${raidTarget?', Raid '+(game.state.businesses[raidTarget].name||'this business'):''}`;
+    { const l = $('.use-lantern'), name = `War Lantern, ${supply.lanterns||0}`, line = raidTarget ? `Raid ${game.state.businesses[raidTarget].name||'this business'}` : 'Night only, no rival near';
+      if (l.querySelector('.sup-name').textContent !== name) l.querySelector('.sup-name').textContent = name;
+      if (l.querySelector('.sup-line').textContent !== line) l.querySelector('.sup-line').textContent = line;
+      l.title = 'War Lantern: approach a rival business at night, then click here to raid it.'; }
     $('.use-lantern').disabled=!raidTarget;
-    $('.supplies-hint').textContent='Bandage: stand still for 6s; damage and actions interrupt. War Lantern: approach a rival business at night.';
     bag(inv.bag, inv.available); equipment(inv.equipment, inv.available && inv.bag?.includes(null), 'Remove to inventory');
     // train robbery (2026-11-21): the stolen chest the hero carries, with what is inside (hover for the rules)
     { const el = $('.stolen-chest'), loot = hero.chest?.loot, text = loot ? Object.entries(loot).filter(([, n]) => n >= 1).map(([r, n]) => `${Math.round(n)} ${r}`).join(', ') || 'Empty' : '';
@@ -99,15 +138,17 @@ export function createCharacterPanel({ game, heroId, catalog, button, send, onOp
       const prices = game.wildAnimals?.prices?.() || {}, worth = Math.round(have.reduce((v, [k, n]) => v + n * (prices[k] || 0), 0));
       const text = have.map(([k, n]) => `${n} ${k.replace(/_/g, ' ')}${n > 1 ? 's' : ''}`).join(', ');
       el.hidden = !have.length;
-      if (have.length && el.dataset.list !== text) { el.dataset.list = text; el.querySelector('.hide-list').textContent = text;
+      if (have.length && el.dataset.list !== text) { el.dataset.list = text; el.querySelector('.hide-list').textContent = `${text}, ${worth} ryo`;
         el.title = `Hides: ${text}, worth ${worth} ryo. Take them to a built market in one of your towns and press Space to sell them.`; el.setAttribute('aria-label', el.title); } }
-    $('.inventory-count').textContent = `${inv.bag?.filter(Boolean).length || 0} / 12`;
+    { const t = `${inv.bag?.filter(Boolean).length || 0} of 12`; if ($('.inventory-count').textContent !== t) $('.inventory-count').textContent = t; }
+    { const t = `${keybinds.badge('inventory')} or ${keybinds.badge('character')} close`; if ($('.foot-close').textContent !== t) $('.foot-close').textContent = t; }
     const notice = game.state.clans[hero.owner]?.notice;
     $('.inventory-notice').textContent = notice && game.state.tick - notice.tick < 100 ? notice.text : '';
     root.dataset.clan = snapshot.faction || snapshot.kind;
     $('.hero-name').textContent = snapshot.name; $('.hero-clan').textContent = snapshot.clan;
-    $('.character-hp').textContent = `${Math.ceil(snapshot.hp)} / ${snapshot.maxHp} HP`;
-    $('.character-health div').style.width = `${Math.max(0, Math.min(100, snapshot.hp / snapshot.maxHp * 100))}%`;
+    { const k = snapshot.maxHp ? snapshot.hp / snapshot.maxHp : 0, t = `${Math.ceil(snapshot.hp)} of ${snapshot.maxHp}`;
+      if ($('.character-hp').textContent !== t) $('.character-hp').textContent = t;
+      $('.character-health div').style.width = `${Math.max(0, Math.min(100, k * 100))}%`; $('.hp-row').classList.toggle('low', k < LOW_HP); }
     preview.draw(hero);
     [...$('.equipment-grid').children].forEach((button, i) => {
       const fx = effectOf(ITEMS[inv.equipment?.[EQUIPMENT_SLOTS[i]]]), el = button.querySelector('.slot-effect'), text = fx ? fx.short : '';
@@ -127,41 +168,37 @@ export function createCharacterPanel({ game, heroId, catalog, button, send, onOp
     }
     for (const row of snapshot.rows) {
       let record = rows.get(row.key);
-      if (!record) {
+      if (!record) {   // icon, name, dot leader, value: one fixed-height line
         const el = document.createElement('div'); el.className = 'character-stat'; el.tabIndex = 0;
-        const label = document.createElement('span'), base = document.createElement('span'), modifier = document.createElement('span'), current = document.createElement('strong');
-        modifier.className = 'stat-modifier'; el.append(label, base, modifier, current); $(MAIN_ROWS.includes(row.key) ? '.character-stats' : '.character-extra-stats').appendChild(el);
-        record = { el, label, base, modifier, current }; rows.set(row.key, record);
+        const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); icon.setAttribute('viewBox', '0 0 20 20'); icon.setAttribute('aria-hidden', 'true'); icon.innerHTML = STAT_ICONS[row.key] || '<circle cx="10" cy="10" r="3"/>';
+        const label = document.createElement('span'), dots = document.createElement('span'), current = document.createElement('strong');
+        label.className = 'stat-label'; dots.className = 'stat-dots'; el.append(icon, label, dots, current); $(FIGHT_ROWS.includes(row.key) ? '.fight-stats' : '.body-stats').appendChild(el);
+        record = { el, label, current, shown: '' }; rows.set(row.key, record);
       }
-      const change = modifierDisplay(row);
-      record.label.textContent = row.label; record.base.textContent = formatStat(row, row.base); record.modifier.textContent = change.text; record.current.textContent = formatStat(row, row.value);
-      record.el.dataset.group = row.group; record.modifier.className = `stat-modifier ${change.kind}`;
-      record.current.className = change.changed ? `modified ${change.kind}` : '';
-      const next = changes.get(row.key); record.el.classList.toggle('item-preview', !!next);
-      record.el.classList.toggle('item-worse', next?.kind === 'bad');   // stats under More attributes preview there (the card lists every change)
-      if (next) {   // the row as it would read wearing the item, and the change it makes beside the new value
-        record.modifier.textContent = modifierDisplay(next.row).text; record.modifier.className = `stat-modifier preview ${next.kind}`;   // the new total, so Base plus Modifier still gives Current
-        record.current.textContent = next.to; record.current.className = `preview ${next.kind}`;
-        const was = document.createElement('small'); was.className = 'stat-was'; was.textContent = next.from; record.current.prepend(was, document.createElement('i'));
-      }
-      const detail = [...row.sources, row.note].filter(Boolean).join(', ') || 'Base value; no active modifiers.';
-      record.el.title = detail; record.modifier.title = detail;
-      record.el.setAttribute('aria-label', `${row.label}: base ${formatStat(row, row.base)}, modifier ${change.text}, current ${formatStat(row, row.value)}. ${detail}`);
+      const change = modifierDisplay(row), next = changes.get(row.key);
+      if (record.label.textContent !== row.label) record.label.textContent = row.label;
+      record.el.classList.toggle('item-preview', !!next); record.el.classList.toggle('item-worse', next?.kind === 'bad');
+      // the hovered item: old value, arrow, new value and the change, in the same line (nothing grows)
+      const html = next ? `<small class="stat-was">${next.from}</small><i></i><u>${next.to}</u> <em>${next.delta}</em>` : formatStat(row, row.value);
+      if (record.shown !== html) { record.shown = html; if (next) record.current.innerHTML = html; else record.current.textContent = html; }
+      record.current.className = next ? `preview ${next.kind}` : change.changed ? `modified ${change.kind}` : '';
+      const detail = `Base ${formatStat(row, row.base)}, change ${change.text}, now ${formatStat(row, row.value)}. ${[...row.sources, row.note].filter(Boolean).join(', ') || 'No active modifiers.'}`;
+      if (record.el.title !== detail) { record.el.title = detail; record.el.setAttribute('aria-label', `${row.label}: ${detail}`); }
     }
     for (const passive of snapshot.passives) {
       let el = passiveRows.get(passive.id);
-      if (!el) { el = document.createElement('div'); el.className = 'character-passive'; el.innerHTML = '<b></b><small></small><p></p>'; $('.character-passives').appendChild(el); passiveRows.set(passive.id, el); }
-      el.querySelector('b').textContent = passive.name; el.querySelector('small').textContent = passive.status; el.querySelector('p').textContent = passive.description; el.classList.toggle('active', passive.active);
+      if (!el) { el = document.createElement('div'); el.className = 'character-passive'; el.tabIndex = 0; el.innerHTML = '<span class="passive-seal" aria-hidden="true"><svg viewBox="0 0 30 30"><g fill="none" stroke="currentColor" stroke-width="2.6"><path d="M4 22a6 6 0 0 1 12 0M14 22a6 6 0 0 1 12 0M9 15a6 6 0 0 1 12 0"/><path d="M7 22a3 3 0 0 1 6 0M17 22a3 3 0 0 1 6 0M12 15a3 3 0 0 1 6 0"/></g></svg></span><span><b></b><small></small></span>'; $('.character-passives').appendChild(el); passiveRows.set(passive.id, el); }
+      el.querySelector('b').textContent = passive.name; el.querySelector('small').textContent = passive.status; el.title = passive.description; el.classList.toggle('active', passive.active);   // long text in the hover
     }
-    for (const a of snapshot.abilities) {
+    for (const a of snapshot.abilities) {   // the Abilities page keeps every ability open
       let el = abilities.get(a.key);
-      if (!el) { el = document.createElement('details'); el.innerHTML = '<summary><i class="ab-ico"></i><kbd></kbd><b></b><span></span></summary><p></p>'; el.querySelector('.ab-ico').innerHTML = hudIcon(a.kind); $('.character-abilities > div').appendChild(el); abilities.set(a.key, el); }
+      if (!el) { el = document.createElement('details'); el.innerHTML = '<summary><i class="ab-ico"></i><kbd></kbd><b></b><span></span></summary><p></p>'; el.querySelector('.ab-ico').innerHTML = hudIcon(a.kind); el.open = true; el.querySelector('summary').addEventListener('click', e => e.preventDefault()); $('.character-abilities').appendChild(el); abilities.set(a.key, el); }
       { const kb = el.querySelector('kbd'), t = SLOT_ACTION[a.key] ? keybinds.badge(SLOT_ACTION[a.key]) : a.key; kb.textContent = t; kb.classList.toggle('unbound', t === 'Unbound'); } el.querySelector('b').textContent = a.name;
       el.querySelector('span').textContent = a.remaining > 0 ? `${Math.ceil(a.remaining)}s remaining` : `${a.cooldown}s cooldown`;
       el.querySelector('p').textContent = a.about;
     }
   }
   // I / Inventory button: open at the bag (closes if it is already open)
-  function showInventory() { if (open) return setOpen(false); setOpen(true); $('.character-inventory').scrollIntoView({ block: 'nearest' }); }
+  function showInventory() { if (open) return setOpen(false); setOpen(true); showPage('gear'); }
   return { update, showInventory, toggle: () => setOpen(!open), close: () => { if (open) setOpen(false); }, isOpen: () => open };
 }

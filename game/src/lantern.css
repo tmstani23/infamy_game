@@ -1463,6 +1463,7 @@ body .garrisonbadge.shelterbadge.attack { animation: shelterbadgepulse 1.6s ease
 #characterpage .bag-slip button { all: unset; cursor: pointer; padding: 6px 8px; border-radius: 1px; color: var(--ln-text); }
 #characterpage .bag-slip button:hover:not(:disabled), #characterpage .bag-slip button:focus-visible { background: rgba(201,162,74,.16); color: #f4e2b8; }
 #characterpage .bag-slip button:disabled { cursor: default; color: var(--ln-dim); opacity: .6; }
+#characterpage .bag-slip[hidden] { display: none; }   /* display:flex above would otherwise beat the hidden attribute, so the slip never closed (2026-11-30) */
 #characterpage .bag-slip .slip-why:empty { display: none; }
 #characterpage .bag-slip .slip-why { padding: 2px 8px 0; color: #c46a52; font-size: 12px; }
 #characterpage .inventory-slot img { -webkit-user-drag: none; user-select: none; }

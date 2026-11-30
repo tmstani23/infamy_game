@@ -1,0 +1,168 @@
+/* Character sheet (2026-11-30, mock /mnt/project-files/character_panel/character_panel_mock_v5.png).
+   Loaded after lantern.css. One fixed-size window that never scrolls or changes size: hero and worn gear on the left,
+   Gear / Abilities tabs on the right, all attributes on a paper ledger with fixed-height rows, bag 6 by 2, field supplies in one row.
+   Everything is scoped to #characterpage.sheet so it wins over the older character_panel.css, inventory.css and lantern.css rules. */
+
+#characterpage.sheet [hidden] { display: none !important; }
+#characterpage.sheet .character-window { box-sizing: border-box; width: min(1240px, calc(100vw - 32px)); height: min(860px, calc(100vh - 32px)); max-height: none; overflow: hidden;
+  display: grid; grid-template-rows: 62px minmax(0, 1fr) 34px; padding: 0;
+  background-image: radial-gradient(ellipse 40% 55% at 14% 28%, rgba(255,150,60,.26), transparent 70%), radial-gradient(ellipse 35% 30% at 62% 30%, rgba(255,170,80,.07), transparent 70%),
+    linear-gradient(rgba(20,13,9,.5), rgba(20,13,9,.5)), radial-gradient(ellipse 110% 95% at 45% 40%, transparent 45%, rgba(0,0,0,.7)), var(--ln-grain); }
+
+/* header: lacquer strip, clan crest, title, Esc */
+#characterpage.sheet header { display: flex; align-items: center; gap: 14px; margin: 0; padding: 2px 18px 0;
+  background: radial-gradient(ellipse 35% 160% at 6% 60%, rgba(255,170,80,.34), transparent 70%), repeating-linear-gradient(0deg, rgba(0,0,0,.10) 0 2px, transparent 2px 7px), linear-gradient(180deg, #3a160f, #1c0b07);
+  box-shadow: inset 0 -4px 0 #0a0604, inset 0 -6px 0 rgba(201,154,82,.4); }
+#characterpage.sheet header::after { display: none; }
+#characterpage.sheet .sheet-crest { width: 44px; height: 44px; flex: none; background: var(--ln-crest) center / contain no-repeat; filter: drop-shadow(0 2px 2px #000); }
+#characterpage.sheet header h2 { margin: 0 auto 0 0; font: 800 30px/1 var(--ln-font); }
+#characterpage.sheet header > button { order: 0; }
+
+#characterpage.sheet .character-layout { display: grid; grid-template-columns: 318px minmax(0, 1fr); min-height: 0; }
+
+/* left column: hero, health, worn gear, clan passive */
+#characterpage.sheet aside { display: flex; flex-direction: column; gap: 7px; min-height: 0; padding: 12px 18px 12px; background: linear-gradient(180deg, rgba(0,0,0,.05), rgba(0,0,0,.35)); box-shadow: inset -10px 0 12px -10px #000; }
+#characterpage.sheet .hero-art { flex: 1 1 auto; min-height: 110px; aspect-ratio: auto; max-width: none; margin: 0; display: grid; place-items: center; overflow: hidden;
+  background: radial-gradient(ellipse 55% 50% at 50% 42%, rgba(255,170,80,.42), rgba(140,60,20,.14) 55%, transparent 80%), repeating-linear-gradient(90deg, rgba(0,0,0,.25) 0 2px, transparent 2px 46px), linear-gradient(180deg, #2a180e, #120a06);
+  box-shadow: inset 0 0 0 2px #0a0604, inset 0 0 0 4px rgba(150,112,62,.4), inset 0 0 30px #000; border-radius: 0; }
+#characterpage.sheet .hero-preview { width: 100%; height: 100%; max-width: none; }
+#characterpage.sheet .hero-clan { margin: 4px 0 0; font: 700 14px var(--ln-font); color: var(--ln-gold); }
+#characterpage.sheet .hero-name { margin: -2px 0 0; font: 800 23px/1.1 var(--ln-font); white-space: nowrap; overflow: hidden; }
+#characterpage.sheet .hp-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+#characterpage.sheet .character-health { height: 14px; border-radius: 2px; background: #0e0906; box-shadow: inset 0 1px 3px #000, 0 0 0 1px #6a4c2b, 0 0 0 2px #0a0604; overflow: hidden; }
+#characterpage.sheet .character-health div { height: 100%; transition: width .2s; background-image: linear-gradient(180deg, #b6cf7c 0 1px, #7fa04a 1px, #3f5e22); }
+#characterpage.sheet .hp-row.low .character-health div { background-image: linear-gradient(180deg, #f08070 0 1px, #c2402e 1px, #7a1a10); animation: hp-low-fill 1s ease-in-out infinite alternate; }
+#characterpage.sheet .hp-row.low .character-health { animation: hp-low-bar 1s ease-in-out infinite alternate; }
+#characterpage.sheet .character-hp { margin: 0; font: 800 15px var(--ln-font); color: var(--ln-num); white-space: nowrap; }
+#characterpage.sheet .character-equipment { margin: 4px 0 0; }
+#characterpage.sheet h3 { margin: 0 0 7px; display: flex; align-items: baseline; gap: 12px; font: 800 18px/1 var(--ln-font); color: #efdcb5; text-shadow: 0 2px 0 #000; }
+#characterpage.sheet .equipment-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#characterpage.sheet .equipment-grid .inventory-slot { display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; align-items: center; height: clamp(92px, 13.5vh, 118px); min-height: 0; padding: 20px 6px 6px; gap: 2px; border-radius: 0; }
+#characterpage.sheet .equipment-grid .inventory-slot small { left: 7px; top: 4px; font: 700 13px var(--ln-font); color: #b89c72; }
+#characterpage.sheet .equipment-grid .item-icon { height: 100%; max-height: 52px; width: 56px; min-height: 0; }
+#characterpage.sheet .equipment-grid .item-icon img { width: 100%; height: 100%; object-fit: contain; }
+#characterpage.sheet .equipment-grid .item-name { font: 700 12.5px/1.1 var(--ln-font); height: 2.2em; display: grid; align-items: end; overflow: hidden; text-align: center; }
+#characterpage.sheet .equipment-grid .inventory-slot:not(.occupied) .item-name { visibility: hidden; }
+#characterpage.sheet .equipment-grid .slot-effect { display: none; }   /* the item card names the effect */
+#characterpage.sheet .equipment-grid .inventory-slot:not(.occupied) .empty-slot { width: 52px; height: 52px; border: 0; border-radius: 0; box-shadow: none; background: center / contain no-repeat; opacity: .26; filter: grayscale(1) brightness(1.4); }
+#characterpage.sheet .equipment-grid .inventory-slot:nth-child(1):not(.occupied) .empty-slot { background-image: url(../../assets/items/honed_weapon.png); }
+#characterpage.sheet .equipment-grid .inventory-slot:nth-child(2):not(.occupied) .empty-slot { background-image: url(../../assets/items/reinforced_coat.png); }
+#characterpage.sheet .equipment-grid .inventory-slot:nth-child(3):not(.occupied) .empty-slot { background-image: url(../../assets/items/travelers_charm.png); }
+#characterpage.sheet .equipment-grid .relic-empty { opacity: .4 !important; filter: none !important; }
+#characterpage.sheet .equipment-grid .relic-empty img { width: 100%; height: 100%; object-fit: contain; }
+#characterpage.sheet .character-passives { margin-top: auto; display: grid; gap: 6px; }
+#characterpage.sheet .character-passive { display: grid; grid-template-columns: 44px 1fr; gap: 11px; align-items: center; margin: 0; padding: 8px 10px; border-radius: 2px; background: linear-gradient(180deg, rgba(0,0,0,.25), rgba(0,0,0,.4)); box-shadow: inset 0 2px 8px rgba(0,0,0,.6); }
+#characterpage.sheet .passive-seal { width: 44px; height: 44px; display: grid; place-items: center; color: #b8402a; border: 3px solid #b8402a; border-radius: 2px; box-shadow: inset 0 0 0 2px rgba(184,64,42,.35); background: rgba(184,64,42,.08); transform: rotate(-5deg); }
+#characterpage.sheet .passive-seal svg { width: 28px; height: 28px; }
+#characterpage.sheet .character-passive b { display: block; font: 800 15px var(--ln-font); color: var(--ln-gold); }
+#characterpage.sheet .character-passive small { color: var(--ln-dim); font-size: 13px; }
+#characterpage.sheet .character-passive.active .passive-seal { color: #e8603e; border-color: #e8603e; box-shadow: inset 0 0 0 2px rgba(232,96,62,.4), 0 0 10px rgba(232,96,62,.45); }
+
+/* right column: tabs and pages */
+#characterpage.sheet main { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; padding: 10px 20px 10px; }
+#characterpage.sheet .sheet-tabs { display: flex; gap: 6px; padding-left: 12px; margin-bottom: -2px; position: relative; z-index: 1; }
+#characterpage.sheet .sheet-tab { font: 800 16px var(--ln-font); padding: 8px 26px 9px; color: var(--ln-dim); border-radius: 0; clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%, 0 8px);
+  background: linear-gradient(180deg, #2c1e13, #180f09); box-shadow: inset 0 1px 0 rgba(255,220,170,.1); }
+#characterpage.sheet .sheet-tab:hover:not(.on) { color: #ffe6b8; background: linear-gradient(180deg, #4a3322, #24170f); }
+#characterpage.sheet .sheet-tab.on { color: #2b1a0e; text-shadow: none; background: linear-gradient(180deg, #c9b68a, #b39c70); box-shadow: inset 0 2px 0 #b8402a; }
+#characterpage.sheet .sheet-page { min-height: 0; }
+#characterpage.sheet .page-gear { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 9px; }
+
+/* attribute ledger: tea-stained paper, two columns of six fixed rows */
+#characterpage.sheet .stat-ledger { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 46px; padding: 10px 26px 8px; color: #2b1a0e;
+  background: radial-gradient(ellipse 60% 85% at 30% 30%, #bba778, #9c855c 70%, #6f5a3c), var(--ln-fiber); background-blend-mode: multiply;
+  box-shadow: inset 0 0 40px rgba(60,30,10,.65), inset 0 0 6px rgba(40,18,6,.8), 0 0 0 2px #0a0604, 0 6px 14px rgba(0,0,0,.6); }
+#characterpage.sheet .stat-col h4 { margin: 0; height: 24px; font: 800 16px var(--ln-font); color: #9a2e1c; }
+#characterpage.sheet .character-stats { display: grid; grid-auto-rows: 31px; padding: 0; background: none; box-shadow: none; border-radius: 0; }
+#characterpage.sheet .character-stat { display: grid; grid-template-columns: 22px auto minmax(12px, 1fr) auto; gap: 8px; align-items: center; height: 31px; padding: 0 4px; margin: 0;
+  white-space: nowrap; overflow: hidden; border: 0; box-shadow: none; background: none !important; font-variant-numeric: tabular-nums; }
+#characterpage.sheet .character-stat svg { width: 18px; height: 18px; fill: #6b4a2a; color: #6b4a2a; }
+#characterpage.sheet .character-stat .stat-label { color: #2b1a0e; font: 700 15px var(--ln-font); overflow: hidden; text-align: left; }
+#characterpage.sheet .character-stat .stat-dots { align-self: end; margin-bottom: 9px; height: 2px; background: radial-gradient(circle, rgba(50,28,10,.6) 1px, transparent 1.4px) 0 0 / 7px 2px repeat-x; }
+#characterpage.sheet .character-stat strong { font: 800 18px var(--ln-font); color: #1c0f07; text-align: right; text-shadow: none; }
+#characterpage.sheet .character-stat strong.modified.positive { color: #2f5a14; }
+#characterpage.sheet .character-stat strong.modified.negative { color: #8a2414; }
+#characterpage.sheet .character-stat:focus-visible { outline: 2px solid #9a2e1c; outline-offset: -2px; }
+/* hovering an item: old value, drawn arrow, new value underlined in ink, the change after it; the row keeps its height */
+#characterpage.sheet .character-stat strong.preview .stat-was { font: 600 14px var(--ln-font); color: #6a5a42; }
+#characterpage.sheet .character-stat strong.preview i { display: inline-block; width: 0; height: 0; margin: 0 6px 2px; border-left: 7px solid #9a2e1c; border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
+#characterpage.sheet .character-stat strong.preview u { position: relative; text-decoration: none; }
+#characterpage.sheet .character-stat strong.preview u::before { content: ''; position: absolute; left: -8px; right: -8px; bottom: -4px; height: 6px; border-radius: 50%; background: linear-gradient(90deg, transparent, rgba(154,46,28,.85) 25%, rgba(154,46,28,.9) 80%, transparent); }
+#characterpage.sheet .character-stat strong.preview em { font: 700 13px var(--ln-font); font-style: normal; }
+#characterpage.sheet .character-stat strong.preview.good u, #characterpage.sheet .character-stat strong.preview.good em { color: #24460f; }
+#characterpage.sheet .character-stat strong.preview.bad u, #characterpage.sheet .character-stat strong.preview.bad em { color: #8a2414; }
+
+/* bag: a wooden tray of 6 by 2 recesses */
+#characterpage.sheet .character-inventory { margin: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+#characterpage.sheet .inventory-count { font: 700 14px var(--ln-font); color: var(--ln-dim); text-shadow: none; }
+#characterpage.sheet .gear-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 8px; min-height: 0;
+  background: linear-gradient(180deg, #3b2716, #24170d); box-shadow: 0 0 0 2px #0a0604, inset 0 1px 0 rgba(255,220,170,.15), 0 6px 14px rgba(0,0,0,.6); }
+#characterpage.sheet .gear-grid .inventory-slot { display: grid; grid-template-rows: minmax(0, 1fr) 18px; justify-items: center; align-items: center; min-height: 0; height: auto; padding: 16px 6px 6px; gap: 2px; border-radius: 0; }
+#characterpage.sheet .gear-grid .inventory-slot.occupied { box-shadow: inset 0 4px 12px #000, 0 0 0 2px #070403; }
+#characterpage.sheet .gear-grid .inventory-slot:not(:disabled):hover, #characterpage.sheet .gear-grid .inventory-slot:focus-visible { box-shadow: inset 0 0 22px rgba(255,150,50,.45), inset 0 3px 10px #000, 0 0 0 2px #070403, 0 0 0 3px rgba(233,180,100,.7); outline: none; }
+#characterpage.sheet .gear-grid .inventory-slot small { left: 8px; top: 4px; }
+#characterpage.sheet .gear-grid .item-icon { height: 100%; max-height: 64px; width: 64px; min-height: 0; }
+#characterpage.sheet .gear-grid .item-name { font: 700 13px/18px var(--ln-font); white-space: nowrap; overflow: hidden; max-width: 100%; }
+#characterpage.sheet .gear-grid .empty-slot { width: 30px; height: 30px; border: 0; border-radius: 3px; transform: rotate(45deg); background: none; box-shadow: inset 0 0 0 1px rgba(150,112,62,.22), inset 0 2px 6px rgba(0,0,0,.6); }
+
+/* field supplies: one strap of plates */
+#characterpage.sheet .character-supplies { margin: 0; }
+#characterpage.sheet .supply-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; padding: 8px;
+  background: linear-gradient(180deg, #3b2716, #24170d); box-shadow: 0 0 0 2px #0a0604, inset 0 1px 0 rgba(255,220,170,.15), 0 6px 14px rgba(0,0,0,.6); }
+#characterpage.sheet .sup { position: relative; height: 64px; margin: 0; display: grid; grid-template-columns: 54px minmax(0, 1fr); column-gap: 10px; align-items: center; padding: 0 12px 0 8px; text-align: left;
+  border: 0; border-radius: 0; color: var(--ln-text); cursor: default;
+  background: radial-gradient(ellipse 30% 80% at 12% 50%, rgba(255,170,80,.18), transparent 70%), linear-gradient(180deg, #0a0605, #1c120b 80%); box-shadow: inset 0 4px 12px #000, 0 0 0 2px #070403; }
+#characterpage.sheet button.sup { cursor: pointer; font: inherit; }
+#characterpage.sheet button.sup:hover:not(:disabled) { background: radial-gradient(ellipse 40% 100% at 12% 50%, rgba(255,170,80,.32), transparent 70%), linear-gradient(180deg, #0a0605, #241710 80%); box-shadow: inset 0 0 18px rgba(255,150,50,.3), inset 0 4px 12px #000, 0 0 0 2px #070403, 0 0 0 3px rgba(233,180,100,.6); }
+#characterpage.sheet button.sup:disabled { opacity: 1; background: linear-gradient(180deg, #0a0605, #130c07 80%); }
+#characterpage.sheet button.sup:disabled img { filter: grayscale(.7) brightness(.55) drop-shadow(0 2px 3px #000); }
+#characterpage.sheet button.sup:disabled b { color: #a58d68; }
+#characterpage.sheet .sup img, #characterpage.sheet .sup > svg { width: 50px; height: 50px; object-fit: contain; filter: drop-shadow(0 2px 3px #000); }
+#characterpage.sheet .sup > span:last-of-type, #characterpage.sheet .sup > span:nth-child(2) { min-width: 0; overflow: hidden; }
+#characterpage.sheet .sup b { display: block; font: 800 15px/1.2 var(--ln-font); color: var(--ln-gold); white-space: nowrap; overflow: hidden; text-shadow: 0 1px 0 #000; }
+#characterpage.sheet .sup small { display: block; font: 500 14px/1.2 var(--ln-font); color: rgba(236,220,188,.78); white-space: nowrap; overflow: hidden; }
+#characterpage.sheet .sup-key { position: absolute; right: 8px; top: 7px; width: auto; height: auto; padding: 1px 6px; font: 800 12px var(--ln-font); }
+#characterpage.sheet .sup-key:empty { display: none; }
+#characterpage.sheet .stolen-chest .chest-art { width: 50px; height: 50px; }
+
+/* abilities page: every ability open, two columns */
+#characterpage.sheet .page-abilities { padding-top: 12px; }
+#characterpage.sheet .character-abilities { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-content: start; }
+#characterpage.sheet .character-abilities details { margin: 0; padding: 12px 14px; border: 0; background: linear-gradient(180deg, rgba(0,0,0,.25), rgba(0,0,0,.4)); box-shadow: inset 0 2px 8px rgba(0,0,0,.6), 0 0 0 2px #0a0604; }
+#characterpage.sheet .character-abilities summary { cursor: default; list-style: none; }
+#characterpage.sheet .character-abilities summary::-webkit-details-marker { display: none; }
+#characterpage.sheet .character-abilities details p { margin: 8px 0 0 0; font-size: 14px; color: var(--ln-text); }
+
+/* footer: control hints, notices, close keys */
+#characterpage.sheet footer { display: flex; align-items: center; gap: 22px; padding: 0 22px; font: 500 14px var(--ln-font); color: var(--ln-dim); background: rgba(0,0,0,.3); white-space: nowrap; overflow: hidden; }
+#characterpage.sheet .foot-hints { display: flex; gap: 22px; }
+#characterpage.sheet footer b { color: var(--ln-gold); font-weight: 700; }
+#characterpage.sheet .inventory-notice { min-height: 0; flex: 1; text-align: right; overflow: hidden; text-overflow: ellipsis; color: #e6bc86; }
+#characterpage.sheet .foot-close { flex: none; color: var(--ln-gold); }
+#characterpage.sheet .inventory-notice:not(:empty) ~ .foot-close { display: none; }
+
+/* short screens: shrink the paper rows and supplies so it still fits without scrolling */
+@media (max-height: 830px) {
+  #characterpage.sheet .character-stats { grid-auto-rows: 26px; }
+  #characterpage.sheet .character-stat { height: 26px; }
+  #characterpage.sheet .sup { height: 52px; }
+  #characterpage.sheet .sup img, #characterpage.sheet .sup > svg { width: 40px; height: 40px; }
+  #characterpage.sheet .gear-grid .item-name { font-size: 12px; }
+  #characterpage.sheet .stat-col h4 { height: 20px; }
+  #characterpage.sheet .stat-ledger { padding: 6px 26px 4px; }
+  #characterpage.sheet .character-stat .stat-dots { margin-bottom: 7px; }
+  #characterpage.sheet .sheet-tab { padding: 6px 24px 7px; }
+}
+@media (max-width: 980px) {
+  #characterpage.sheet .character-layout { grid-template-columns: 240px minmax(0, 1fr); }
+  #characterpage.sheet .foot-hints span:nth-child(n+3) { display: none; }
+}
+#characterpage.sheet .inventory-slot .item-icon { display: grid; place-items: center; justify-self: center; }
+#characterpage.sheet .equipment-grid .inventory-slot:not(.occupied) .empty-slot { margin: 0 auto; transform: none; }
+#characterpage.sheet .equipment-grid .inventory-slot, #characterpage.sheet .gear-grid .inventory-slot { grid-template-columns: minmax(0, 1fr); justify-content: stretch; }   /* lantern.css pushes worn slots to flex-end */
+/* ability pictures (painted icons from hud_icons.js): a fixed 64 px tile on the left of each card (2026-11-30, they spilled at full size) */
+#characterpage.sheet .character-abilities details { position: relative; min-height: 88px; padding-left: 92px; }
+#characterpage.sheet .character-abilities .ab-ico { position: absolute; left: 12px; top: 12px; width: 64px; height: 64px; margin: 0; display: grid; place-items: center; overflow: hidden; border-radius: 3px;
+  background: #0d0806; box-shadow: 0 0 0 1px #0a0604, 0 0 0 2px rgba(201,154,82,.55), 0 3px 8px rgba(0,0,0,.7); }
+#characterpage.sheet .character-abilities .ab-ico img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#characterpage.sheet .character-abilities .ab-ico svg { width: 60%; height: 60%; }
