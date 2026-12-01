@@ -38,6 +38,7 @@
     "carryAfterSeconds": 5,
     "clinicUnhitSeconds": 5,
     "downedMinSeconds": 20,
+    "knockout": { "seconds": 45, "reviveSeconds": 5, "reviveHp": 0.3, "reach": 1.6, "autoRange": 20, "calmRange": 12, "calmSeconds": 5, "_note": "Frontier knockouts (fix list group E 2026-11-30, sim/knockouts.js): a player's hero or crew down on the island lie there seconds (Release button), Shift + right-click a downed ally revives them in reviveSeconds at reviveHp; any hit breaks it; crew out of combat (no enemy within calmRange, unhit calmSeconds) revive within autoRange on their own" },
     "carryRadius": 8,
     "recoverCostShare": 0.25,
     "healPerSecond": 8,

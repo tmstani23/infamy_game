@@ -110,7 +110,7 @@
       "range": 6,
       "windup": 1.5,
       "radius": 7,
-      "damage": 110,
+      "damage": 160,
       "stun": 1.5
      }
     }
@@ -856,6 +856,7 @@
   "sight": 14,
   "giveUp": 16,
   "aggro": 16,
+  "bossAggro": 28,
   "spawnRadius": 5,
   "patrol": [
    5,
@@ -1035,7 +1036,7 @@
    "sprite": "bear",
    "name": "Old Kuma",
    "hp": 2700,
-   "damage": 45,
+   "damage": 70,
    "attackRange": 2.6,
    "attackSpeed": 1.8,
    "critChance": 0.1,

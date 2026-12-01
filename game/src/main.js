@@ -581,7 +581,7 @@ async function start() {
       const check=usableSave(file);if(!check.ok)throw new Error(check.message);
       if(!hero||!file.state?.clans?.player)throw new Error('This save has no player hero');
       location.assign(saveLoadURL(name,location.href));}};
-  const gameSettings=createGameSettings({button:$('settingsbtn'),sound,video,saves,keybinds,onOpen:()=>setGameplayInput(false),onClose:()=>setGameplayInput(true),onChooseLayout:name=>hudLayout.choose(name),onEditLayout:()=>{gameMap.close();shop.close();hqStash.close();characterPanel.close();$('controls').hidden=true;hudLayout.begin();}});
+  const gameSettings=createGameSettings({button:$('settingsbtn'),sound,music,video,saves,keybinds,onOpen:()=>setGameplayInput(false),onClose:()=>setGameplayInput(true),onChooseLayout:name=>hudLayout.choose(name),onEditLayout:()=>{gameMap.close();shop.close();hqStash.close();characterPanel.close();$('controls').hidden=true;hudLayout.begin();}});
   const updateMute=s=>{$('mutebtn').textContent=(s.muted?'Unmute':'Mute')+keybinds.hint('mute');};
   sound.subscribe(updateMute);updateMute(sound.getSettings());
   // mute: K or the button (M opens the game map, 2026-10-20)

@@ -103,7 +103,7 @@ export function createGuardedPlaces({ state, data, areas, spawn, remove, ai, sta
       const drop = p.guard.drop;
       if (!drop || rec.claimed[clan]) return;
       rec.claimed[clan] = true;
-      const ok = grant(clan, drop), text = `${itemName(drop)}${ok ? '' : ' (waiting at the shop)'}`;
+      const ok = grant(clan, drop), text = `${itemName(drop)}${ok === true ? '' : ok ? ' (on the ground beside you)' : ' (waiting at the shop)'}`;
       say(clan, `${p.guard.boss ? statsOf(p.guard.boss.type).name : p.name} is dead. You took the ${text}.`);
       (state.news ||= []).push({ kind: 'guardedCleared', clan, place: p.id, x: p.x, z: p.z, relic: ok ? drop : null, drop, ryo: 0, text });
       return;
@@ -143,6 +143,11 @@ export function createGuardedPlaces({ state, data, areas, spawn, remove, ai, sta
         const e = state.entities[slot.entity];
         if (slot.dead) { if (e?.dead && e.diedAt != null && state.tick - e.diedAt > secs(G.corpseSeconds ?? 60)) despawn(e); return; }
         if (!e && !(p.guard.ambush && rec.sprung == null)) put(p, rec, slot, i);   // an ambush stays off the map until it is sprung
+        // one standing inside a blocker out of a fight (saved there before the relic paintings were solid, 2026-11-30): out to the nearest free spot
+        else if (e && !e.dead && !e.attackTarget && !e.ride && (state.tick + i) % 20 === 0 && areas.nav.free && !areas.nav.free(e.x, e.z)) {
+          const at = areas.nav.nearestFree(e.x, e.z);
+          if (at && Math.hypot(at[0] - p.x, at[1] - p.z) <= (G.leash ?? 26)) { e.x = at[0]; e.z = at[1]; }
+        }
       });
       if (animal(p) && wild && state.tick % 10 === 0) watchAnimals(p, rec, crowd);
     }
@@ -154,7 +159,9 @@ export function createGuardedPlaces({ state, data, areas, spawn, remove, ai, sta
     for (const e of pack) {
       const far = Math.hypot(e.x - p.x, e.z - p.z) > (G.leash ?? 26);
       if (far) { delete e.angry; Object.assign(e.wm, { mode: 'walk', x: p.x, z: p.z, until: state.tick + secs(12), home: [p.x, p.z] }); delete e.wm.clan; delete e.wm.prey; continue; }
-      if (near.length && !e.angry) { e.hitBy ||= { id: near[0].id, tick: state.tick }; wild.provoke(e, near[0].owner); }
+      // the pack leader (Shiroga) has a longer reach and always joins once anyone is near him or the place (2026-12-01)
+      const by = e.boss ? near[0] || crowd.find(o => !o.relicUnseen && !o.hidden && Math.hypot(o.x - e.x, o.z - e.z) <= (G.bossAggro ?? 28)) : near[0];
+      if (by && (!e.angry || (e.boss && !e.wm.allOut))) { e.hitBy ||= { id: by.id, tick: state.tick }; wild.provoke(e, by.owner); if (e.boss) e.wm.allOut = true; }
     }
   }
   // Spring an ambush for a clan (sim/finds.js, as its search starts): everybody is put on the map and goes for that clan.

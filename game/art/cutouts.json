@@ -6415,5 +6415,12 @@
  "props/find_hoard_pit": {"w":408,"h":366,"left":0,"right":407,"bottomX":203,"bottomY":291,"glows":[]},
  "props/chest_money_box": {"w":378,"h":282,"left":0,"right":377,"bottomX":188,"bottomY":224,"glows":[]},
  "props/chest_buried": {"w":404,"h":274,"left":0,"right":403,"bottomX":201,"bottomY":217,"glows":[]},
- "props/chest_straw_crate": {"w":364,"h":324,"left":0,"right":363,"bottomX":181,"bottomY":257,"glows":[]}
+ "props/chest_straw_crate": {"w":364,"h":324,"left":0,"right":363,"bottomX":181,"bottomY":257,"glows":[]},
+ "props/relic_wreck_cove": {"w":573,"h":382,"left":0,"right":572,"bottomX":230,"bottomY":162,"glows":[]},
+ "props/relic_ferry_house": {"w":534,"h":381,"left":0,"right":533,"bottomX":236,"bottomY":210,"glows":[]},
+ "props/relic_watch_ruin": {"w":517,"h":452,"left":0,"right":516,"bottomX":212,"bottomY":307,"glows":[]},
+ "props/relic_old_manor": {"w":569,"h":419,"left":0,"right":568,"bottomX":337,"bottomY":251,"glows":[]},
+ "props/relic_hermit_cave": {"w":452,"h":683,"left":0,"right":451,"bottomX":217,"bottomY":335,"glows":[]},
+ "props/relic_buried_caravan": {"w":467,"h":658,"left":0,"right":466,"bottomX":235,"bottomY":297,"glows":[]},
+ "props/relic_frozen_shrine": {"w":440,"h":718,"left":0,"right":439,"bottomX":295,"bottomY":255,"glows":[]}
 }

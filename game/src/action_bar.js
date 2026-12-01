@@ -55,6 +55,10 @@ export function createActionBar({ root, game, units, heroId, tickRate, crewInput
   const buffs = el('div', 'buffs', root);
   const row = el('div', 'row', root);
   const koNotice = el('div', 'ko-notice', root);
+  // frontier knockouts (fix list group E, 2026-11-30, sim/knockouts.js): the countdown and a Release button
+  const koText = el('span', 'ko-text', koNotice), koRelease = el('button', 'ko-release', koNotice, 'Release');
+  koRelease.title = 'Get up now at the nearest town hall instead of waiting for your crew to revive you';
+  koRelease.addEventListener('click', () => send({ id: heroId, type: 'knockout', action: 'release' }));
   const crew = el('div', 'crew', crewRoot || row);
   const grouped = createGroupedCrew({root:crew,game,heroId,units,crewInput,send,watchGroup,where});
   // 2026-10-30: click = only this crew member, shown in the target frame; Shift+click adds or removes.
@@ -215,8 +219,11 @@ export function createActionBar({ root, game, units, heroId, tickRate, crewInput
     face.classList.toggle('hurt', !ko && t - (h.hitAt ?? -Infinity) < tickRate * 0.85);
     const back = ko ? Math.max(0, Math.ceil((units.rules?.heroRespawnSeconds ?? 20) - (t - h.diedAt) / tickRate)) : 0;
     koNotice.hidden = !ko;
-    if (ko) koNotice.textContent = `Knocked out, returning to the clinic in ${back}s`;
-    hpText.textContent = ko ? `Knocked out, ${back}s` : `${Math.ceil(h.hp)} / ${h.maxHp}`;
+    const held = ko && !!h.ko && !h.released, kept = held ? Math.max(0, Math.ceil((h.ko.until - t) / tickRate)) : back;
+    const reviving = held && Object.values(game.state.entities).some(u => u.revive?.target === h.id && Number.isFinite(u.revive.start));
+    if (ko) koText.textContent = reviving ? 'Knocked out, being revived' : held ? `Knocked out, back at the nearest town in ${kept}s unless your crew revive you` : `Knocked out, returning to the clinic in ${back}s`;
+    koRelease.hidden = !held;
+    hpText.textContent = ko ? (reviving ? 'Being revived' : `Knocked out, ${kept}s`) : `${Math.ceil(h.hp)} / ${h.maxHp}`;
     hpBar.classList.toggle('low', low);
 
     for (const sl of slots) {

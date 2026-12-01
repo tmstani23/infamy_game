@@ -205,6 +205,8 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
   }
   // The pack (or bear) goes for a clan: it closes in on the prey first unless it was hit (then it fights at once)
   function startHunt(d, pack, clan, prey, provoked) {
+    pack = pack.filter(e => !e.wm?.lastDone || hunting(e));   // a hurt wolf that had its last bite stays out of it until healed
+    if (!pack.length) return;
     const H = P.hunt || {}, until = state.tick + secs(provoked ? H.seconds ?? 90 : H.stalkSeconds ?? 120);
     for (const e of pack) {
       (e.angry ||= {})[clan] = until;
@@ -225,12 +227,14 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
   }
   // Every think while hunting: break off at half strength (a bear when badly hurt), before a big group, or after a while
   function huntCheck(d, pack, people) {
+    pack = pack.filter(hunting);   // (a wolf that ran off after its last bite is no longer in it)
+    if (!pack.length) return;
     const H = P.hunt || {}, lead = pack[0], clan = lead.wm.clan, sp = SP[d.kind];
     const size = Math.max(...pack.map(e => e.wm.size || pack.length));
     const hurt = sp.predator === 'lone' ? lead.hp <= (lead.maxHp || statsOf(lead).hp) * (H.loneBreakAt ?? 0.3) : pack.length <= Math.ceil(size * (H.breakAt ?? 0.5)) && size > 1;
     const crowd = people.filter(p => p.owner === clan && dist(p, lead) <= (H.groupRadius ?? 18) + 4).length > (H.bigGroup ?? 9);
     const stalking = pack.some(e => e.wm.mode === 'stalk'), prey = people.some(p => p.owner === clan && pack.some(e => dist(p, e) <= (stalking ? (H.range ?? 260) + 40 : H.lose ?? 70)));
-    const allOut = pack.some(e => e.wm.allOut);   // hit: they fight to the end, only losing you ends it
+    const allOut = pack.some(e => e.wm.allOut || e.boss);   // hit: they fight to the end, only losing you ends it; a boss's pack (the pale wolf) never breaks off (2026-11-30)
     if ((!allOut && (hurt || crowd)) || !prey || pack.every(e => state.tick > (e.wm.huntEnd ?? 0))) endHunt(d, pack, !allOut && (hurt || crowd));
   }
   function endHunt(d, pack, run) {
@@ -272,7 +276,7 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
     if (!herd) return;
     for (const o of animals()) if (o !== e && alive(o) && o.species === e.species && o.wm?.mode !== 'charge' && !hunting(o) && Math.hypot(o.x - e.x, o.z - e.z) <= (R.herdRadius ?? 10)) flee(o, fx, fz, false);
   }
-  const hunting = e => ['stalk', 'hunt', 'back'].includes(e.wm?.mode);
+  const hunting = e => ['stalk', 'hunt', 'back', 'limp', 'last'].includes(e.wm?.mode);
   // the prey a clan was warned about (startHunt): tell the clan if it fell, forget it once the hunt is over
   function watchAlert(e) {
     const t = state.entities[e.wm.alertPrey], fell = !t || t.dead || t.downed;   // gone from the map: a dead unit is taken off
@@ -293,9 +297,10 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
     if (!alive(t) || !t.wm) return;
     const sp = speciesOf(t), by = Object.values(state.entities).find(e => e.id === t.hitBy?.id);
     if (sp?.predator && clan) {
-      const d = denOf(t.wm.den), pack = t.wm.den ? packOf(t.wm.den) : [t];
+      if (t.wm.lastDone && !hunting(t)) { flee(t, by?.x ?? t.x - 1, by?.z ?? t.z, false); return; }   // a wolf that had its last bite only runs (fix list 2026-11-29)
+      const d = denOf(t.wm.den), pack = (t.wm.den ? packOf(t.wm.den) : [t]).filter(e => !e.wm?.lastDone || hunting(e));
       // you started it (they were not hunting you): the whole pack comes all out (2026-11-27); hitting back in a hunt of theirs does not
-      if (!hunting(t) || t.wm.clan !== clan) { const all = pack.length ? pack : [t]; const calm = (t.wm.calm ?? -1) > state.tick; startHunt(d || { id: null, kind: t.species }, all, clan, by, true); if (!calm && !t.guarded) for (const e of all) e.wm.allOut = true; }   // (not a pack you just drove off, hit as it runs, nor a guarded place's pack: 2026-11-28, it bites and falls back)
+      if (!hunting(t) || t.wm.clan !== clan) { const all = pack.length ? pack : [t]; const calm = (t.wm.calm ?? -1) > state.tick; startHunt(d || { id: null, kind: t.species }, all, clan, by, true); for (const e of all) if (e.boss || (!calm && !t.guarded)) e.wm.allOut = true; }   // (not a pack you just drove off, hit as it runs, nor a guarded place's pack: 2026-11-28, it bites and falls back)
       else for (const e of pack) { e.wm.mode = e.wm.mode === 'stalk' ? 'hunt' : e.wm.mode; e.wm.provoked = true;
         if (e.wm.allOut) { const until = state.tick + secs(P.hunt?.seconds ?? 90); e.wm.huntEnd = Math.max(e.wm.huntEnd ?? 0, until); (e.angry ||= {})[clan] = Math.max(e.angry[clan] ?? 0, until); } }   // all out: every hit keeps the fight going
       return;
@@ -364,13 +369,44 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
       if (!toward(e, unit, t)) stuck(e); else delete m.stuck;
       return;
     }
+    // a badly hurt wolf (fix list 2026-11-29): it fights on until its hp falls to hunt.lowAt, then breaks off
+    // ('limp': a dash away from them), turns and doubles back for one last bite ('last'), and then runs off for good.
+    // Bears and a boss (the pale wolf, e.boss) never break off this way. Once per fight: it is not hurt enough to
+    // break again until it has healed past lowAt.
+    if (!lone && !e.boss && speciesOf(e)?.predator === 'pack') {
+      const low = e.hp <= (e.maxHp || unit.hp) * (H.lowAt ?? 0.25);
+      if (!low) delete m.lastDone;
+      if (low && !m.lastDone && m.mode !== 'limp' && m.mode !== 'last' && !e.swing) {
+        m.lastDone = true;
+        const foe = people.filter(p => p.owner === m.clan).sort((a, b) => dist(a, e) - dist(b, e))[0];
+        const a = foe ? Math.atan2(e.z - foe.z, e.x - foe.x) + (rng() - 0.5) * 0.7 : rng() * Math.PI * 2, r = range(H.breakRun || [12, 18]);
+        const p = areas.nav.nearestFree(e.x + Math.cos(a) * r, e.z + Math.sin(a) * r);
+        if (p) { stopPath(e); Object.assign(m, { mode: 'limp', x: p[0], z: p[1], until: state.tick + secs(range(H.limpSeconds || [2.5, 4])) }); delete m.bit; return; }
+        return runOff(e);
+      }
+    }
+    if (m.mode === 'limp') {
+      if (state.tick >= m.until || Math.hypot(m.x - e.x, m.z - e.z) < 0.8 || !moveTo(e, unit, m.x, m.z, false)) {   // far enough: it turns back
+        stopPath(e); delete m.bit; Object.assign(m, { mode: 'last', until: state.tick + secs(H.lastSeconds ?? 6) });
+      }
+      return;
+    }
+    if (m.mode === 'last') {
+      if (e.swing) { attack(e, state.entities[e.swing.target]); m.bit = true; return; }
+      if (m.bit || state.tick >= m.until) return runOff(e);   // the last bite landed (or it lost its nerve)
+      const t = people.filter(p => p.owner === m.clan && dist(p, e) <= (H.reach ?? 30)).sort((a, b) => dist(a, e) - dist(b, e))[0];   // whoever is nearest, the hero too
+      if (!t) return runOff(e);
+      attack(e, t);
+      return;
+    }
     if (m.mode === 'back') {
       if (state.tick >= m.until || Math.hypot(m.x - e.x, m.z - e.z) < 0.8 || !moveTo(e, unit, m.x, m.z, false)) { stopPath(e); m.mode = 'hunt'; }
       return;
     }
     // hunt: finish a bite in progress, then (wolves) fall back a few strides
     if (e.swing) { attack(e, state.entities[e.swing.target]); m.bit = true; return; }
-    if (m.bit && !lone && !m.allOut) {   // all out once hit: no falling back
+    if (m.bit && !lone && !m.allOut && !e.boss) {   // a pack leader (Shiroga) never falls back either (2026-12-01)
+      // all out once hit: no falling back
       delete m.bit;
       const t = state.entities[m.prey], a = t ? Math.atan2(e.z - t.z, e.x - t.x) + (rng() - 0.5) * 1.2 : rng() * Math.PI * 2, r = H.backOff ?? 6;
       const p = areas.nav.nearestFree(e.x + Math.cos(a) * r, e.z + Math.sin(a) * r);
@@ -383,7 +419,7 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
       let best = null, bs = Infinity;
       for (const p of people) {
         if (p.owner !== m.clan || dist(p, e) > (H.reach ?? 30)) continue;
-        if (p.type === 'hero' && !lone && !m.allOut) continue;
+        if (p.type === 'hero' && !lone && !m.allOut && !e.boss) continue;   // the pack leader goes for the hero too
         const friends = people.filter(o => o !== p && o.owner === p.owner && dist(o, p) <= 5).length;
         const sc = dist(p, e) * 0.3 + (p.hp / (p.maxHp || statsOf(p).hp || 1)) * 12 + friends * 2;
         if (sc < bs) { bs = sc; best = p; }
@@ -400,6 +436,15 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
     attack(e, t);
   }
 
+  // one wolf leaves the fight for good (its last bite done): back toward its den, well away, and calm a while
+  function runOff(e) {
+    const m = e.wm, d = m.den && denOf(m.den);
+    delete e.angry; delete e.swing; delete m.prey; delete m.clan; delete m.huntEnd; delete m.provoked; delete m.allOut; delete m.bit;
+    stopPath(e);
+    const a = d ? Math.atan2(d.z - e.z, d.x - e.x) + (rng() - 0.5) * 0.6 : rng() * Math.PI * 2, r = P.breakDistance ?? 60;
+    const p = areas.nav.nearestFree(e.x + Math.cos(a) * r, e.z + Math.sin(a) * r) || (d ? [d.x, d.z] : [e.x, e.z]);
+    Object.assign(m, { mode: 'flee', x: p[0], z: p[1], until: state.tick + secs(14), calm: state.tick + secs(P.calmSeconds ?? 60) });
+  }
   // No way through to them (a pocket of forest, a river): after a couple of seconds this one gives the hunt up
   function stuck(e) {
     const m = e.wm;

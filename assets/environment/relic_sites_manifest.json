@@ -1,0 +1,93 @@
+{
+ "relic_wreck_cove": {
+  "w": 573,
+  "h": 382,
+  "anchor": [
+   230,
+   162
+  ],
+  "foot": [
+   3.5,
+   9.3
+  ],
+  "scale": 1.382128
+ },
+ "relic_ferry_house": {
+  "w": 534,
+  "h": 381,
+  "anchor": [
+   236,
+   210
+  ],
+  "foot": [
+   3.9,
+   5.9
+  ],
+  "scale": 1.271203
+ },
+ "relic_watch_ruin": {
+  "w": 517,
+  "h": 452,
+  "anchor": [
+   212,
+   307
+  ],
+  "foot": [
+   3.3,
+   3.9
+  ],
+  "scale": 1.094169
+ },
+ "relic_old_manor": {
+  "w": 569,
+  "h": 419,
+  "anchor": [
+   337,
+   251
+  ],
+  "foot": [
+   15.2,
+   11.6
+  ],
+  "scale": 1.524401
+ },
+ "relic_hermit_cave": {
+  "w": 452,
+  "h": 683,
+  "anchor": [
+   217,
+   335
+  ],
+  "foot": [
+   7.7,
+   8.1
+  ],
+  "scale": 0.75091
+ },
+ "relic_buried_caravan": {
+  "w": 467,
+  "h": 658,
+  "anchor": [
+   235,
+   297
+  ],
+  "foot": [
+   7,
+   10.4
+  ],
+  "scale": 0.843885
+ },
+ "relic_frozen_shrine": {
+  "w": 440,
+  "h": 718,
+  "anchor": [
+   295,
+   255
+  ],
+  "foot": [
+   2.1,
+   2.3
+  ],
+  "scale": 0.601041
+ }
+}

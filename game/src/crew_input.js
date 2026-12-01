@@ -109,6 +109,9 @@ export function createCrewInput({ game, view, heroId, send, box }) {
   const townsfolk = () => Object.values(game.state.entities)
     .filter(e => e.type === 'civilian' && !e.dead && e.place === commandPlace() && seen(e));
   // bandit bodies with ryo on them: right-click to loot (2026-10-19)
+  // your own knocked out on the island, still lying there (frontier knockouts, sim/knockouts.js)
+  const downedAllies = () => Object.values(game.state.entities)
+    .filter(e => e.owner === hero()?.owner && e.ko && !e.released && (e.type === 'hero' ? e.dead : e.downed && !e.dead) && e.place === 'world');
   const bodies = () => Object.values(game.state.entities)
     .filter(e => e.dead && (e.loot > 0 || e.gearItem) && seen(e) && e.place === commandPlace());
 
@@ -259,6 +262,9 @@ export function createCrewInput({ game, view, heroId, send, box }) {
     const target = () => unitAt(e.clientX, e.clientY, enemies()) || unitAt(e.clientX, e.clientY, townsfolk(), CIV_PX);
     // right-click on a unit: the hero's auto attack (2026-10-17); Ctrl + right-click on a
     // unit sends the selected crew instead (below). On the ground both stay crew orders.
+    // Shift + right-click a downed ally (frontier knockouts 2026-11-30): the nearest selected crew member, or the
+    // hero with nothing selected, walks over and revives them in 5 s; any hit breaks it off
+    if (e.button === 2 && e.shiftKey) { const ally = unitAt(e.clientX, e.clientY, downedAllies()); if (ally) { send({ id: heroId, type: 'knockout', action: 'revive', target: ally.id, units: mine().filter(id => id !== ally.id) }); return; } }
     const pointed = e.button === 2 && target();
     const body = e.button === 2 && (!pointed || pointed.downed) && unitAt(e.clientX, e.clientY, bodies());
     if (body) {

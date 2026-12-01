@@ -14,6 +14,15 @@ command('buy','honed_weapon');assert.equal(state.clans.player.ryo,4850);assert.e
 h.x=99;command('buy','bandage');assert.equal(v.bandages,undefined,'cannot trade remotely');h.x=0;
 command('sell',null,0);assert.equal(state.clans.player.ryo,4890);assert.equal(v.bag[0],null);
 v.bag.fill('honed_weapon');const before=state.clans.player.ryo;command('buy','balanced_weapon');assert.equal(state.clans.player.ryo,before,'full bag costs nothing');v.bag.fill(null);
+// full bag (2026-12-01): ordinary loot falls at the hero's feet as a bundle; a keepsake, loot won indoors and a bot's loot wait at the shop
+{v.bag.fill('honed_weapon');h.x=7;h.z=3;
+ assert.equal(service.grant('player','balanced_weapon'),'ground');const b=Object.values(state.groundItems.items);
+ assert.equal(b.length,1);assert.deepEqual([b[0].item,b[0].x,b[0].z,b[0].place,b[0].by,b[0].at],['balanced_weapon',7,3,'street','player',state.tick],'the bundle lies where the hero stands');
+ assert.ok(!v.pending?.length,'nothing waits at the shop');
+ assert.equal(service.grant('player','heirloom_yakuza'),false);assert.deepEqual(v.pending,['heirloom_yakuza'],'a keepsake waits at the shop');
+ h.place='room1';assert.equal(service.grant('player','balanced_weapon'),false);assert.equal(v.pending.length,2,'indoors it waits at the shop');h.place='street';
+ const rv=state.clans.rival;rv.bot=true;rv.inventory.bag.fill('honed_weapon');service.grant('rival','focus_charm');assert.equal(Object.keys(state.groundItems.items).length,1,'a bot drops nothing');delete rv.bot;rv.inventory.bag.fill(null);rv.inventory.pending=[];
+ v.bag.fill(null);v.pending=[];state.groundItems.items={};h.x=0;h.z=0;}
 command('buy','bandage');command('buy','bandage');command('buy','bandage');assert.equal(v.bandages,2);
 command('buy','war_lantern');command('buy','war_lantern');assert.equal(state.clans.player.lanterns,1);
 service.command(r,{action:'buy',item:'war_lantern'});assert.equal(state.clans.rival.lanterns,undefined);

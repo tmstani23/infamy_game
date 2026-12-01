@@ -5,7 +5,7 @@ import { stunned } from './kuroda.js';
 import { DOOR_RADIUS } from './game.js';
 import { nearRivalHQ } from './sector_patrol.js';
 import { bossAway } from './util.js';
-export function createCrewStep({ gatling = { step: () => false }, firebomb = { step: () => false }, assignments, blockOffset, botExecute, businesses, clans, contracts, crewGoal, crewJobs, crewOut, crewTarget, deployment, diversion, doors, endAttack, engage, executeStep, fight, intents, leader, lootStep, moveTo, navOf, paths, rally, rifleman, rooms, sectorCleanup, sectorRecovery, sees, shakedown, shinobiAssignments, state, structures = () => null, sweep, swingStep, taunt }) {
+export function createCrewStep({ knockouts = null, gatling = { step: () => false }, firebomb = { step: () => false }, assignments, blockOffset, botExecute, businesses, clans, contracts, crewGoal, crewJobs, crewOut, crewTarget, deployment, diversion, doors, endAttack, engage, executeStep, fight, intents, leader, lootStep, moveTo, navOf, paths, rally, rifleman, rooms, sectorCleanup, sectorRecovery, sees, shakedown, shinobiAssignments, state, structures = () => null, sweep, swingStep, taunt }) {
   // Crew with no sector duty (the hero group left behind, the lieutenant's idle crew) also walk out of a rival HQ
   // camping zone once its warning shows, then take their old order back (2026-11-20: 123 infamy from standing there)
   function freeCampingEscape(e, unit) {
@@ -46,6 +46,7 @@ export function createCrewStep({ gatling = { step: () => false }, firebomb = { s
       delete e.lootEscort; delete paths[e.id];
     }
     if (stunned(e, state.tick)) { delete e.swing; e.anim = 'idle'; return; }
+    if (e.revive && knockouts?.step(e, unit)) return;   // reviving a downed friend (sim/knockouts.js)
     if (e.distracted?.source && diversion.step(e, unit)) return;
     if (contracts?.scrubStep(e)) return;
     if (sweep.scatterStep(e, unit)) return;

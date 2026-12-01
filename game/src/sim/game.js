@@ -19,6 +19,7 @@ import { gearFlat, gearMultiplier, createInventory, ITEMS } from './inventory.js
 import { largeFightsMemory, restoreLargeFights } from './large_fights.js';
 import { createItemServices } from './item_services.js';
 import { createGroundItems } from './ground_items.js';
+import { createKnockouts } from './knockouts.js';
 import { createVision } from './vision.js';
 import { createAreas } from './areas.js';
 import { townBlockersIn, townBlockersVersion, townBlockedCells } from './frontier/town_grid.js';
@@ -194,6 +195,9 @@ export function createGame(options) {
   const inventory = createInventory({state,baseHp:e=>(stats.base(e).hp||0)*(e.frontierHpK||1)});   // frontierHpK: the hero's island health (frontierHp below)
   const itemServices = createItemServices({state,inventory,raidRules:units?.rules?.raid,spawn,nav:{nearestFree:(...p)=>nav.nearestFree(...p)},removeUnit:id=>removeUnit(id),cellSize:options.frontier?.townGrid?.cellSize||11});
   const groundItems = createGroundItems({ state, give: (owner, id) => itemServices.give(owner, id), moveTo: (...a) => moveTo(...a) });   // dropped bag items (2026-11-26)
+  // frontier knockouts (fix list group E, 2026-11-30): down 45 s where they fell, Release, Shift + right-click revive (sim/knockouts.js)
+  const knockouts = createKnockouts({ state, rules: units?.rules?.knockout, tickRate: TICK_RATE, moveTo: (...a) => moveTo(...a), nearestEnemy: (...a) => combat.nearestEnemy(...a),
+    say: (clan, text) => { if (clan) clan.notice = { tick: state.tick, text }; } });
   // territory: the street around each owned business, quarters and the season score (sim/territory.js)
   const scoreOf = Object.fromEntries(Object.entries(units?.rules?.businesses || {}).map(([k, v]) => [k, v.score || 0]));
   const leader = createLeader({ state, standings: () => territory?.standings() || [], rules: units?.rules?.leader });   // ganging up on the leader (sim/leader.js)
@@ -616,7 +620,9 @@ export function createGame(options) {
       }
       // a knocked-out hero comes round inside his clan's hideout after heroRespawnSeconds (rival bot plan),
       // else at the clinic's door ring (2026-10-17), or at home when the map has no clinic
-      if (e.type === 'hero' && secs >= (units?.rules?.heroRespawnSeconds ?? 20) * leader.respawnFactor(e.owner)) {
+      if (e.type === 'hero' && knockouts.holds(e)) continue;   // a player's hero knocked out on the island lies there 45 s, or until Release or a revive (sim/knockouts.js)
+      if (e.type === 'hero' && (e.released || secs >= (units?.rules?.heroRespawnSeconds ?? 20) * leader.respawnFactor(e.owner))) {
+        delete e.ko; delete e.released;
         if (islandRespawn?.hero(e)) continue;   // knocked out on the island: up at the nearest town hall, low health
         const hd = doors.find(d => d.to && d.place === hideoutOf(e.owner)?.room);
         if (hd) {
@@ -1146,7 +1152,7 @@ export function createGame(options) {
       if (c.type === 'lieutenant') { lieutenant?.command(e, c); continue; }
       itemServices.interrupt(e,c);
       // a hero lying down or in jail can still order his crew, nothing else
-      if ((e.dead || e.downed || e.jailed) && !['order', 'special', 'move', 'business', 'clinic', 'police', 'contract', 'loot', 'execute', 'deployment', 'world', 'frontier'].includes(c.type)) continue;   // special: the troops' own abilities (2026-11-25)
+      if ((e.dead || e.downed || e.jailed) && !['order', 'special', 'move', 'business', 'clinic', 'police', 'contract', 'loot', 'execute', 'deployment', 'world', 'frontier', 'knockout'].includes(c.type)) continue;   // special: the troops' own abilities (2026-11-25)
       // inside the omnibus (sim/omnibus.js): no fighting or looting; a door (the gate) steps everyone out first
       // on horseback everything works (2026-11-14: attacks and abilities from the saddle); only a vehicle seat blocks
       if (ferry?.riding(e) && c.type !== 'frontier') continue;   // at sea: nothing but skipping the crossing
@@ -1208,6 +1214,7 @@ export function createGame(options) {
       if (c.type === 'landOffice' && landOffice && !stunned(e, state.tick) && c.action === 'rivals') landOffice.rivalsTalk(e);
       if (c.type === 'expedition' && landOffice && areas && gate && !stunned(e, state.tick)) expedition(e, c);
       if (c.type === 'inventory') inventory.command(e, c);
+      if (c.type === 'knockout') { knockouts.command(e, c); continue; }   // Release, or Shift + right-click a downed ally to revive (sim/knockouts.js)
       if (c.type === 'groundItem') groundItems.command(e, c);   // drop a bag item, pick a bundle up (sim/ground_items.js)
       if (c.type === 'omnibus') omnibus?.command(e, c);
       if (c.type === 'ship') ships?.command(e, c);   // board, unload, All aboard (sim/frontier/ships.js)
@@ -1332,6 +1339,7 @@ export function createGame(options) {
       if (contracts?.scrubStep(e)) continue;
       if (kuroda.stepActor(e, intents[e.id])) continue;
       if (e.dash) { dashStep(e, unit); continue; }
+      if (e.revive) { const ic = intents[e.id]; if (ic && Math.hypot(ic.right || 0, ic.down || 0) > .1) delete e.revive; else if (knockouts.step(e, unit)) continue; }   // reviving a downed ally; WASD breaks it off
       const c = intents[e.id];
       let dx = 0, dz = 0;
       if (c) {
@@ -1499,6 +1507,7 @@ export function createGame(options) {
     separate();
     cleanUpDead();
     carryOffDowned();
+    knockouts.auto();
     coolHeat();
     rally.cleanBuffs();
     healBuffs();
@@ -1571,8 +1580,8 @@ export function createGame(options) {
   const lootExecute = createLootExecute({ items:itemServices, AGGRO, LOOT_REACH, addHeat, anchorOf, civ, cop, deployment, downedFoe, fight, freeSlot, heatFor, hostile, lootable, manualCrew, moveTo, paths, police, removeUnit, resumable, rewards, rng, secs, sees, state, units });
   let wadeGrid = null;
   const crewOrders = createCrewOrders({ wadeNav: e => relics?.wades(e) ? (wadeGrid ||= areas?.wadeNav?.() || null) : null, generalOrder: (hero, u) => !!u.warTroop && !!frontier?.warGeneral?.runs(frontier.war.byId(u.warTroop), hero.owner), gateNav: e => frontier?.structures?.gateNav(e) || null, roomOf, clans, contracts, crewJobs, deployment, doors, endAttack, fair, fight, manualCrew, nav, navOf, paths, rally, resumable, rooms, rules: units?.rules, sees, state, stats, tryMove });
-  const crewSteps = createCrewStep({ gatling, firebomb, assignments, blockOffset, botExecute, businesses, clans, contracts, crewGoal, crewJobs, crewOut, crewTarget, deployment, diversion, doors, endAttack, engage, executeStep, fight, intents, leader, lootStep, moveTo, navOf, paths, rally, rifleman, rooms, sectorCleanup, sectorRecovery, sees, shakedown, shinobiAssignments, state, structures: () => frontier?.structures, sweep, swingStep, taunt });
-  const combat = createCombat({ decide, shelter: (t, d, a) => omnibus?.shelter(t, d) || ships?.shelter(t, d, a) || (frontier?.garrison?.shelter(t, d, a) ?? false), onDefeat:(a,t)=>{if(t.wildlife)return;itemServices.defeat(a,t);worldCamps.defeated(a,t);}, clearShot:(a,b)=>(navOf(a.place)?.clearLine(a.x,a.z,b.x,b.z)??true)&&!relics.smokeBlocks(a,b), options, BACKUP_RANGE, LOCK_RANGE, RETALIATE_SECONDS, AGGRO, LEASH, atHome, attackAllowed, bandits: { provoke: (t, c) => t.wildlife ? wildAnimals?.provoke(t, c) : bandits.provoke(t, c), killed: (a, t) => t.wildlife ? wildAnimals?.killed(a, t) : bandits.killed(a, t) }, civ, clans, contracts, cop, diversion, fair, fight, freeSlot, heatFor, hostile, intents, kuroda, leader, moveTo, nav, paths, police, reachOf, rewards, rifleman, secs, sees, state, stats, stealth, territory, units, wild });
+  const crewSteps = createCrewStep({ knockouts, gatling, firebomb, assignments, blockOffset, botExecute, businesses, clans, contracts, crewGoal, crewJobs, crewOut, crewTarget, deployment, diversion, doors, endAttack, engage, executeStep, fight, intents, leader, lootStep, moveTo, navOf, paths, rally, rifleman, rooms, sectorCleanup, sectorRecovery, sees, shakedown, shinobiAssignments, state, structures: () => frontier?.structures, sweep, swingStep, taunt });
+  const combat = createCombat({ knockouts, decide, shelter: (t, d, a) => omnibus?.shelter(t, d) || ships?.shelter(t, d, a) || (frontier?.garrison?.shelter(t, d, a) ?? false), onDefeat:(a,t)=>{if(t.wildlife)return;itemServices.defeat(a,t);worldCamps.defeated(a,t);}, clearShot:(a,b)=>(navOf(a.place)?.clearLine(a.x,a.z,b.x,b.z)??true)&&!relics.smokeBlocks(a,b), options, BACKUP_RANGE, LOCK_RANGE, RETALIATE_SECONDS, AGGRO, LEASH, atHome, attackAllowed, bandits: { provoke: (t, c) => t.wildlife ? wildAnimals?.provoke(t, c) : bandits.provoke(t, c), killed: (a, t) => t.wildlife ? wildAnimals?.killed(a, t) : bandits.killed(a, t) }, civ, clans, contracts, cop, diversion, fair, fight, freeSlot, heatFor, hostile, intents, kuroda, leader, moveTo, nav, paths, police, reachOf, rewards, rifleman, secs, sees, state, stats, stealth, territory, units, wild });
   if(district.buildings.some(b=>b.art==='blacksmith'))itemServices.initialize();
   // --- Save and load (sim/save.js, frontier F1; audit in to_delete/_chk/save_audit.md) ---
   // Closure state that lives outside game.state. Values are copied by the save encoder.

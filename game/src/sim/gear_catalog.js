@@ -1,6 +1,6 @@
 // Single source for active gear, shop prices, consumables and loot rates.
 // CURRENT_ITEMS are legacy starters; compiled ITEMS also include shop/drop gear.
-export const INVENTORY_SLOTS = 12;
+export const INVENTORY_SLOTS = 24;   // bag and HQ stash each (12 until 2026-12-01, 24)
 export const EQUIPMENT_SLOTS = ['weapon', 'armor', 'accessory', 'relic'];   // relic: world variety P4 (2026-11-27)
 export const GEAR = {
   weighted_edge: { name: 'Weighted edge', slot: 'weapon', about: '+8% normal-hit power; 6% longer attack interval.', modifiers: { damage: 1.08, attackInterval: 1.06 }, glow: [1, .52, .18], visual: { kind: 'weaponEmbers', color: [1,.52,.18] } },

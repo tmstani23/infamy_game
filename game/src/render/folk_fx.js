@@ -12,6 +12,7 @@
 // Seat logs as render/campfire_fx.js lays them (2026-11-26): at the seat, always drawn behind the sitter, moved a little
 // toward what he faces when his back is to the camera; the sitter's lift and leg cut are campfire_fx.js SIT (render/view.js)
 import * as THREE from 'three';
+import { sayTexture, sizeSay } from './say_fx.js';
 import { createParticles, SHAPE } from './vfx.js';
 import { CAM_RIGHT } from './iso.js';
 import { groundY } from '../castle_height.js';
@@ -36,28 +37,14 @@ const SCROLL = { max: 14, w: 0.38, h: 0.19, liesSeconds: 9, fadeSeconds: 1.5, gr
 const rand = (a, b) => a + Math.random() * (b - a);
 // A few words over somebody's head (cast 'folkSay': { a: entity id, text }): a dark slip with a brass edge and cream
 // letters in the menus' style, a little see-through, with a small tail down to the speaker. It follows him, holds a
-// few seconds and fades. One at a time per speaker. Plain words only (2026-11-26)
-const SAY = { seconds: 2.8, fade: 0.5, rise: 0.25, up: 3.05, pxPerUnit: 105, font: '600 24px Lantern, Georgia, serif', opacity: 0.9, max: 8 };
-function sayTexture(text) {
-  const probe = document.createElement('canvas').getContext('2d'); probe.font = SAY.font;
-  const w = Math.ceil(Math.min(420, probe.measureText(text).width) + 30), h = 52, c = document.createElement('canvas'); c.width = w; c.height = h;
-  const g = c.getContext('2d');
-  g.fillStyle = 'rgba(14,12,10,.74)'; g.strokeStyle = 'rgba(190,150,84,.9)'; g.lineWidth = 2;
-  g.beginPath(); g.roundRect(2, 2, w - 4, 36, 8); g.fill(); g.stroke();
-  g.beginPath(); g.moveTo(w / 2 - 8, 38); g.lineTo(w / 2, 50); g.lineTo(w / 2 + 8, 38); g.closePath(); g.fill();
-  g.beginPath(); g.moveTo(w / 2 - 8, 38); g.lineTo(w / 2, 50); g.lineTo(w / 2 + 8, 38); g.stroke();
-  g.fillStyle = 'rgba(14,12,10,1)'; g.fillRect(w / 2 - 7, 35, 14, 4);
-  g.font = SAY.font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#f1e4c7'; g.shadowColor = '#000'; g.shadowBlur = 3;
-  g.fillText(text, w / 2, 21, w - 22);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  return { t, w, h };
-}
+// few seconds and fades. One at a time per speaker. Plain words only (2026-11-26). The slip and its zoomed-out size: render/say_fx.js
+const SAY = { seconds: 2.8, fade: 0.5, rise: 0.25, up: 3.05, opacity: 0.9, max: 8 };
 // smoke colours of a brew: green, violet, blue, rose (each a dark and a light shade, mixed puff by puff)
 const POP_TINTS = [[[0.3, 0.75, 0.35], [0.6, 0.95, 0.5]], [[0.55, 0.3, 0.8], [0.8, 0.6, 1]], [[0.25, 0.55, 0.9], [0.55, 0.85, 1]], [[0.9, 0.35, 0.55], [1, 0.7, 0.75]]];
 const LOG = { s: 0.5, back: -0.3, depthBias: -1.5 };
 const nearOf = (dx, dz) => Math.max(0, (dx + dz) / ((Math.hypot(dx, dz) || 1) * Math.SQRT2));   // 1 = straight toward the camera
 
-export function createFolkFx({ scene, lights = [], artThing = () => null, emberSeconds = () => 20 }) {
+export function createFolkFx({ scene, lights = [], artThing = () => null, emberSeconds = () => 20, zoom = () => 1 }) {
   const active = new Map();   // prop key -> { t, radius, prop }
   const add = t => { scene.add(t.mesh, ...t.extras); for (const l of t.lights) lights.push(l); return t; };
   const remove = t => {
@@ -102,6 +89,7 @@ export function createFolkFx({ scene, lights = [], artThing = () => null, emberS
       const a = Math.min(1, b.age / 0.15, (SAY.seconds - b.age) / SAY.fade);
       b.m.position.set(b.x, groundY(b.x, b.z) + SAY.up * b.k + SAY.rise * Math.min(1, b.age / 0.3), b.z);
       b.m.material.opacity = SAY.opacity * a;
+      sizeSay(b.m, b.w, b.h, zoom());
     }
   }
   function scrollStep(dt) {
@@ -122,10 +110,10 @@ export function createFolkFx({ scene, lights = [], artThing = () => null, emberS
       if (says.length >= SAY.max) dropSay(says[0]);
       const { t, w, h } = sayTexture(String(c.text));
       const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, opacity: 0, depthTest: false }));
-      m.renderOrder = 99870; m.center.set(0.5, 0); m.scale.set(w / SAY.pxPerUnit, h / SAY.pxPerUnit, 1);
+      m.renderOrder = 99870; m.center.set(0.5, 0); sizeSay(m, w, h, zoom());
       m.position.set(c.x, groundY(c.x, c.z) + SAY.up, c.z);
       scene.add(m);
-      says.push({ m, id: c.a, x: c.x, z: c.z, k: 1, age: 0 });
+      says.push({ m, id: c.a, x: c.x, z: c.z, k: 1, age: 0, w, h });
       return;
     }
     if (c.kind === 'folkPaper' && c.x !== undefined) {   // a scroll slips out, tumbles off to one side and lies on the ground a while

@@ -125,7 +125,7 @@ export function createFinds({ state, data, hidden = null, moveTo = null, grant =
     r.claimed[clan] = state.tick; delete r.search[clan]; uncast(clan, p.id);
     const items = [], pay = (amount, reason) => { c.ryo = (c.ryo || 0) + amount; (state.ryoGains ||= []).push({ clan, amount, reason, place: p.id, fly: true, from: { x: p.x, z: p.z } }); };   // fly: coins fly from the find into the ryo badge (ryo_badge.js)
     if (W.ryo > 0) { pay(W.ryo, 'Cache found'); got.push(`${W.ryo} ryo to the Clan treasury`); brief.push(`+${W.ryo} ryo`); }
-    if (W.item) { const ok = grant(clan, W.item); if (ok) items.push(W.item); got.push(ok ? itemName(W.item) : `${itemName(W.item)} (bag full: waiting at the shop)`); brief.push(ok ? itemName(W.item) : `${itemName(W.item)} (waiting at the shop)`); }
+    if (W.item) { const ok = grant(clan, W.item); if (ok === true) items.push(W.item); got.push(ok === true ? itemName(W.item) : ok ? `${itemName(W.item)} (bag full: on the ground beside you)` : `${itemName(W.item)} (bag full: waiting at the shop)`); brief.push(ok === true ? itemName(W.item) : ok ? `${itemName(W.item)} (on the ground)` : `${itemName(W.item)} (waiting at the shop)`); }
     if (W.stock) {
       const town = addStock && nearestTown(clan, p);
       if (town) {
@@ -140,7 +140,7 @@ export function createFinds({ state, data, hidden = null, moveTo = null, grant =
       const n = zone != null ? tellRivals(clan, zone) : 0;
       got.push(`rival towns and war camps in ${zoneName(zone)} are on your map from now on (${n} marked now)`); brief.push(`Rival towns in ${zoneName(zone)} now show on your map`);
     }
-    if (W.loot === 'fine') { const id = `${SHOP_ITEM_IDS[Math.floor(hash(p.id + clan, 7) * SHOP_ITEM_IDS.length)]}_green`, ok = grant(clan, id); if (ok) items.push(id); got.push(ok ? itemName(id) : `${itemName(id)} (bag full: waiting at the shop)`); brief.push(ok ? itemName(id) : `${itemName(id)} (waiting at the shop)`); }
+    if (W.loot === 'fine') { const id = `${SHOP_ITEM_IDS[Math.floor(hash(p.id + clan, 7) * SHOP_ITEM_IDS.length)]}_green`, ok = grant(clan, id); if (ok === true) items.push(id); got.push(ok === true ? itemName(id) : ok ? `${itemName(id)} (bag full: on the ground beside you)` : `${itemName(id)} (bag full: waiting at the shop)`); brief.push(ok === true ? itemName(id) : ok ? `${itemName(id)} (on the ground)` : `${itemName(id)} (waiting at the shop)`); }
     if (W.bandages > 0 && c.inventory) { c.inventory.bandages = (c.inventory.bandages || 0) + W.bandages; got.push(`${W.bandages} field bandages`); brief.push(`${W.bandages} bandages`); }
     if (W.reveal === 'nearest') {
       const q = pinNearest(clan, p);

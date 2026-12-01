@@ -147,6 +147,32 @@ console.log(`  pelts ${clan.hides?.wolf_pelt || 0}`);
   for (const e of pack) if (!e.dead) { e.hp = 0; g.wildAnimals.killed(hero, e); e.dead = true; }
 }
 
+// (fix list 2026-11-29) a badly hurt wolf breaks off, doubles back for one last bite, then runs off for good; a boss never does
+{
+  let pack = [];
+  for (const d of dens.filter(x => x.kind === 'wolf' && x !== wolfDen).slice(0, -1).reverse()) {   // a den whose pack is home
+    S.night = false; go(d.x + 160, d.z); run(200);
+    pack = wild('wolf').filter(e => e.wm.den === d.id && !e.dead);
+    if (pack.length >= 2) break;
+  }
+  const w = pack[0], boss = pack[1];
+  assert.ok(pack.length >= 2, 'a pack to fight');
+  go(w.x + 6, w.z);
+  w.hitBy = { id: hero.id, tick: S.tick };
+  g.wildAnimals.provoke(w, hero.owner);
+  boss.boss = { type: 'boss_pale_wolf' };
+  for (const e of [w, boss]) Object.assign(e, { maxHp: 10000, hp: 2000 });   // low (a fifth), but no single blow of the hero's ends it
+  for (const e of pack.slice(2)) { e.hp = 0; g.wildAnimals.killed(hero, e); e.dead = true; }
+  const seen = [], bossModes = new Set(), hits = new Set(); let bitAfter = false;
+  run(400, () => { if (!w.dead && seen.at(-1) !== w.wm.mode) seen.push(w.wm.mode); if (!boss.dead) bossModes.add(boss.wm.mode);
+    for (const h of S.hits || []) if (h.a === w.id && seen.includes('last')) bitAfter = true; });
+  const at = k => seen.indexOf(k); console.log('  low wolf:', seen.join('>'), 'dead', !!w.dead, 'bit', bitAfter, 'boss', [...bossModes].join(','));
+  assert.ok(at('limp') >= 0 && at('last') > at('limp') && seen.lastIndexOf('flee') > at('last'), `breaks off, doubles back, runs off (${seen})`);
+  assert.ok(bitAfter, 'the last bite lands');
+  assert.ok(!bossModes.has('limp') && !bossModes.has('last') && !bossModes.has('flee'), `the boss never breaks off (${[...bossModes]})`);
+  for (const e of pack) if (!e.dead) { e.hp = 0; g.wildAnimals.killed(hero, e); e.dead = true; }
+}
+
 // save and load keep the dens
 {
   const g2 = createGame(options);

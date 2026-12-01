@@ -28,8 +28,11 @@ export function createInventory({state,baseHp}) {
     clan.inventory ||= { bag: Array(INVENTORY_SLOTS).fill(null),
       stash: Array(INVENTORY_SLOTS).fill(null), equipment: Object.fromEntries(EQUIPMENT_SLOTS.map(s => [s, null])) };
     for (const s of EQUIPMENT_SLOTS) if (!(s in clan.inventory.equipment)) clan.inventory.equipment[s] = null;   // a save from before the Relic slot
+    grow(clan.inventory);
     e.equipment = clan.inventory.equipment;
   }
+  // a save from when the bag and stash held 12: the lists grow to today's size, nothing moves
+  const grow = inv => { for (const k of ['bag', 'stash']) { inv[k] ||= []; while (inv[k].length < INVENTORY_SLOTS) inv[k].push(null); } };
   const status = e => ({ atHQ: atHQ(e), available: canInteract(e) && e.type === 'hero', ...state.clans[e?.owner]?.inventory });
   function command(e, c) {
     if (!canInteract(e) || e.type !== 'hero') return;
@@ -60,7 +63,7 @@ export function createInventory({state,baseHp}) {
   }
   // after a load (sim/save.js): each hero's equipment is its clan inventory's own object again
   function relink() {
-    for (const e of Object.values(state.entities)) { const inv = state.clans[e.owner]?.inventory; if (e.type === 'hero' && inv) { for (const s of EQUIPMENT_SLOTS) if (!(s in inv.equipment)) inv.equipment[s] = null; e.equipment = inv.equipment; } }
+    for (const e of Object.values(state.entities)) { const inv = state.clans[e.owner]?.inventory; if (e.type === 'hero' && inv) { grow(inv); for (const s of EQUIPMENT_SLOTS) if (!(s in inv.equipment)) inv.equipment[s] = null; e.equipment = inv.equipment; } }
   }
   return { initialize, command, status, atHQ, relink };
 }

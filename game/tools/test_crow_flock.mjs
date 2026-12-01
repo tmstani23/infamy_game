@@ -33,9 +33,16 @@ const run = (f, e, s) => { for (let t = 0; t < s; t += 0.05) f.update(e, 0.05); 
 {
   const f = createCrowFlocks(cfg, rnd);
   run(f, env(), 120);
-  assert.ok(f.flocks().length >= 1 && f.flocks().length <= cfg.flocksDay, `flocks ${f.flocks().length}`);
-  assert.ok(f.birds().length <= cfg.maxBirds);
-  for (const fl of f.flocks()) assert.ok(fl.birds.length >= cfg.flockSize[0] && fl.birds.length <= cfg.flockSize[1]);
+  // (2026-11-30) any size from 1 up, small groups common, and never more crows in all than flocksDay average flocks
+  const budget = Math.round(cfg.flocksDay * (cfg.flockSize[0] + cfg.flockSize[1]) / 2);
+  assert.ok(f.flocks().length >= 1, `flocks ${f.flocks().length}`);
+  assert.ok(f.birds().length <= Math.min(cfg.maxBirds, budget), `birds ${f.birds().length} of ${budget}`);
+  for (const fl of f.flocks()) assert.ok(fl.birds.length >= 1 && fl.birds.length <= cfg.flockSize[1]);
+  // many fresh starts: groups of 1 to 5 are the usual ones, a big one now and then
+  const sizes = [];
+  for (let k = 0; k < 60; k++) { const g = createCrowFlocks(cfg, rnd); run(g, env(), 3); sizes.push(...g.flocks().map(fl => fl.birds.length)); }
+  const small = sizes.filter(n => n <= 5).length / sizes.length;
+  assert.ok(small > 0.5 && sizes.some(n => n > 5) && sizes.some(n => n <= 2), `small groups ${small.toFixed(2)} of ${sizes.length}: ${sizes.join(',')}`);
   // over a few minutes some crows come down to sit, and flying ones keep near crow height and pace
   let sat = 0;
   for (let t = 0; t < 200; t += 0.05) { f.update(env(), 0.05); sat = Math.max(sat, f.birds().filter(b => b.mode === 'sit').length); }

@@ -2,6 +2,8 @@
   "_note": "Wildlife (2026-11-24, plan war_build/wildlife/wildlife_plan.md). Crows are only for the look: src/crow_flock.js moves them, src/render/crow_fx.js draws them. All numbers are placeholders to tune in play. Distances in world units (a person is 2 tall), times in seconds.",
   "crows": {
     "flockSize": [6, 15],
+    "smallFlock": [1, 5],
+    "smallChance": 0.7,
     "flocksDay": 2,
     "flocksNight": 1,
     "maxBirds": 48,
@@ -85,7 +87,7 @@
       "wakeDistance": 380, "sleepDistance": 460, "spawnClear": 55, "denRestDays": 1, "roam": 30, "fearScale": 0.6, "breakDistance": 60, "calmSeconds": 60,
       "dens": { "perRegion": { "bear": 2, "wolf": 4 }, "habitat": { "f": 1, "m": 1, "n": 0.7, "h": 0.4, "b": 0.6 }, "minShare": 0.6, "step": 125, "look": 150, "awayFrom": 400, "gap": 300, "range": 220 },
       "howl": { "chance": 0.02, "range": 900 },
-      "hunt": { "chance": 0.5, "loneChance": 0.2, "dayFactor": 0.04, "workerChance": 0.25, "range": 260, "groupRadius": 18, "smallGroup": 8, "bigGroup": 9, "closeIn": 14, "stalkSeconds": 120, "reach": 30, "lose": 70, "seconds": 90, "biteBack": [1.5, 3], "backOff": 6, "breakAt": 0.5, "loneBreakAt": 0.3 }
+      "hunt": { "chance": 0.5, "loneChance": 0.2, "dayFactor": 0.04, "workerChance": 0.25, "range": 260, "groupRadius": 18, "smallGroup": 8, "bigGroup": 9, "closeIn": 14, "stalkSeconds": 120, "reach": 30, "lose": 70, "seconds": 90, "biteBack": [1.5, 3], "backOff": 6, "breakAt": 0.5, "loneBreakAt": 0.3, "lowAt": 0.25, "breakRun": [12, 18], "limpSeconds": [2.5, 4], "lastSeconds": 6 }
     }
   },
   "folk": {

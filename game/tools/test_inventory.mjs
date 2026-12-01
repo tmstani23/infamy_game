@@ -21,7 +21,7 @@ function fixture(faction = 'yakuza', bot = false) {
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
 for(const faction of ['yakuza','kuroda','shinobi'])for(const bot of [false,true]){
   const {g,hero,inv,cmd}=fixture(faction,bot);
-  assert.equal(inv.bag.length,12);assert.equal(inv.stash.length,12);assert.equal(inv.bag.filter(Boolean).length,3);
+  assert.equal(inv.bag.length,24);assert.equal(inv.stash.length,24);assert.equal(inv.bag.filter(Boolean).length,3);
   const original=JSON.stringify(g.state);g.inventory.status(hero);g.stats.snapshot(hero);
   assert.equal(JSON.stringify(g.state),original,'inventory/stat reads never mutate');
   cmd('equip',{index:0});cmd('equip',{index:1});cmd('equip',{index:2});
@@ -40,7 +40,7 @@ for(const faction of ['yakuza','kuroda','shinobi'])for(const bot of [false,true]
   hero.place=hq.room;cmd('deposit',{index:0});assert.equal(inv.stash[0],'weighted_edge');assert.equal(inv.bag[0],null);
   cmd('withdraw',{index:0});assert.equal(inv.bag[0],'weighted_edge');assert.equal(inv.stash[0],null);
   const before=JSON.stringify(inv);
-  for(const index of [-1,12,1.5,'0',NaN])cmd('equip',{index});
+  for(const index of [-1,24,1.5,'0',NaN])cmd('equip',{index});
   cmd('unequip',{slot:'__proto__'});assert.equal(JSON.stringify(inv),before,'malformed commands cannot alter storage');
   hero.downed={};cmd('equip',{index:0});assert.equal(JSON.stringify(inv),before);delete hero.downed;
   hero.jailed={};cmd('equip',{index:0});assert.equal(JSON.stringify(inv),before);delete hero.jailed;
@@ -65,7 +65,7 @@ for(const faction of ['yakuza','kuroda','shinobi'])for(const bot of [false,true]
   inv.stash.fill('scouts_knot');hero.place='stash-room';g.state.businesses.hq={owner:'player',hideout:'player',room:hero.place};
   const all=JSON.stringify(inv);cmd('deposit',{index:1});cmd('withdraw',{index:0});assert.equal(JSON.stringify(inv),all,'full destinations preserve both containers');
   const crew=g.state.entities[g.spawn('thug','thug',0,0,{owner:'player',equipment:{weapon:'weighted_edge'}})];
-  near(g.stats.damage(crew),g.stats.base(crew).damage);assert.equal(INVENTORY_SLOTS,12);assert.equal(Object.keys(ITEMS).length,31);   // 3 starters, 12 shop and Fine, 5 frontier (4 wildlife W7 + the Aizu captain's sword, P5 finds), 3 heirlooms, 7 relics, the Boar god's hide (P5 white boar drop)
+  near(g.stats.damage(crew),g.stats.base(crew).damage);assert.equal(INVENTORY_SLOTS,24);assert.equal(Object.keys(ITEMS).length,31);   // 3 starters, 12 shop and Fine, 5 frontier (4 wildlife W7 + the Aizu captain's sword, P5 finds), 3 heirlooms, 7 relics, the Boar god's hide (P5 white boar drop)
 }
 {
   const {g,hero,cmd}=fixture(),replica=fixture().g,encoder=createSnapshotEncoder(g);

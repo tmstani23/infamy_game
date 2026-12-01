@@ -6,7 +6,7 @@ import { stunned } from './kuroda.js';
 import { DT } from './game.js';
 import { ownerIndex, spatialIndex } from './util.js';
 import { castWanted, autoOn } from './special_cast.js';   // war checkpoint 7-1: auto switch and a cast the player asked for
-export function createCombat({ options, decide=(k,e,search)=>search(), BACKUP_RANGE, LOCK_RANGE, RETALIATE_SECONDS, AGGRO, LEASH, atHome, attackAllowed, bandits, civ, clans, contracts, cop, diversion, fair, fight, freeSlot, heatFor, hostile, intents, kuroda, leader, moveTo, nav, paths, police, reachOf, rewards, rifleman, secs, sees, state, stats, stealth, territory, units, wild, clearShot=()=>true, onDefeat=()=>{}, shelter=()=>false }) {
+export function createCombat({ knockouts = null, options, decide=(k,e,search)=>search(), BACKUP_RANGE, LOCK_RANGE, RETALIATE_SECONDS, AGGRO, LEASH, atHome, attackAllowed, bandits, civ, clans, contracts, cop, diversion, fair, fight, freeSlot, heatFor, hostile, intents, kuroda, leader, moveTo, nav, paths, police, reachOf, rewards, rifleman, secs, sees, state, stats, stealth, territory, units, wild, clearShot=()=>true, onDefeat=()=>{}, shelter=()=>false }) {
   state.projectiles||=[];
   function launch(e,t,unit){
     const r=unit.projectile,hamstring=!!r.hamstring&&(e.hamstringReadyAt||0)<=state.tick&&!t.cop&&t.type!=='civilian'&&(autoOn(e)||!!castWanted(state,e));
@@ -436,7 +436,8 @@ export function createCombat({ options, decide=(k,e,search)=>search(), BACKUP_RA
     for (const e of Object.values(state.entities)) {
       if (!e.downed || e.dead) continue;
       e.downedAt ??= state.tick;
-      if (state.tick - e.downedAt < secs(r.downedMinSeconds ?? 20)) continue;
+      if (knockouts?.holds(e)) continue;   // a player's crew down on the island lie there 45 s, or until Release or a revive (sim/knockouts.js)
+      if (!e.released && state.tick - e.downedAt < secs(r.downedMinSeconds ?? 20)) continue;
       if (Object.values(state.entities).some(o => o.execute?.target === e.id && Number.isFinite(o.execute.start))) continue;
       // a hero the police knocked down but nobody arrested: knocked out as usual (up at the clinic)
       if (e.type === 'hero') { delete e.downed; e.dead = true; e.diedAt = state.tick; continue; }

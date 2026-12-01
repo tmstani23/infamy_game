@@ -40,6 +40,7 @@ export const KEY_ACTIONS = [
   A('special3', 'Unit ability 3', 'Crew orders', 'Shift+KeyR'),
   A('special4', 'Unit ability 4', 'Crew orders', 'Shift+KeyF'),
   A('torch', 'Torch an enemy structure in a war', 'Crew orders', [], { fixed: true, text: 'Shift + right-click' }),
+  A('revive', 'Revive a knocked out ally on the island; the selected crew, or the hero, kneel 5 s and any hit breaks it', 'Crew orders', [], { fixed: true, text: 'Shift + right-click them' }),   // frontier knockouts 2026-11-30
   A('autoCast', 'Unit ability auto on or off', 'Crew orders', [], { fixed: true, text: 'Right-click the button' }),
   A('workerWork', 'Send workers to build a camp site, repair or put out a fire, or order a ruin rebuilt', 'Crew orders', [], { fixed: true, text: 'Right-click it with workers selected' }),
   A('evacuate', 'Evacuate garrison', 'Crew orders', 'Shift+KeyK'),

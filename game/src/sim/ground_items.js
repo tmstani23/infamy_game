@@ -8,6 +8,14 @@ import { noticeFor } from './util.js';
 import { ITEMS, INVENTORY_SLOTS, GROUND_ITEMS } from './gear_catalog.js';
 
 export const OUTDOORS = ['street', 'world'];
+// Loot that does not fit the bag (2026-12-01): it falls at the hero's feet as a bundle like a dropped item (same life,
+// anyone can take it). Only outdoors with a hero able to stand by it; returns the bundle id, or null if it cannot lie there.
+export function spill(state, hero, item) {
+  if (!hero || hero.dead || hero.downed || !OUTDOORS.includes(hero.place) || hero.aboard || hero.garrison || !ITEMS[item]) return null;
+  const rec = state.groundItems ||= { seq: 0, items: {} }, id = `g${++rec.seq}`;
+  rec.items[id] = { id, item, place: hero.place, x: Math.round(hero.x * 10) / 10, z: Math.round(hero.z * 10) / 10, at: state.tick ?? 0, by: hero.owner };
+  return id;
+}
 export function createGroundItems({ state, give, moveTo = null }) {
   const say = noticeFor(state), now = () => state.tick ?? 0, life = () => Math.round(GROUND_ITEMS.lifeSeconds * 20);
   const rec = () => state.groundItems ||= { seq: 0, items: {} };

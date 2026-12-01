@@ -29,6 +29,7 @@ import { createPainted, canvasTex, softTex, PLANE, rand, pick, clamp, seg, outc,
 const FIRE = [.95, .48, .16], EMBER = [.9, .42, .14], EARTH = [.6, .47, .32], FROST = [.6, .74, .92], RAGE = [.62, .1, .06];
 const STEEL = [.62, .67, .78], INK = [.06, .05, .07], HEAL = [.5, .82, .48], SAND = [.66, .53, .36], SMOKE = [.3, .28, .27], BLOODC = [.42, .05, .04];
 const DOTFIRE = [[1, .8, .48], [1, .56, .2], [.9, .34, .1]], DOTBLOOD = [[.36, .05, .04], [.28, .04, .03], [.42, .08, .05]];
+const RAKE = { piece: 'slash3', size: 1.75, rot: -.95, offs: [-.17, 0, .12], gap: .02, life: .22, body: [.2, .025, .02], edge: [.34, .08, .05], core: [.5, .2, .1], hot: [.66, .38, .22], bodyA: .9, coreA: .3, hotK: .35, dry: .42, lens: [1.05, .8, .62], widths: [.66, .5, .36], bends: [.16, -.1, .22], shift: .18 };   // the bear's paw rake
 const DOTSOOT = [[.2, .18, .17], [.26, .23, .21], [.32, .29, .26]];
 
 const T = {};
@@ -508,5 +509,30 @@ export function createBossFx({ scene, texBase = 'art/fx/' }) {
     }
   }
 
-  return { ready, boss, keg, kegBlast, rear, slam, stun, howl, add, rage, net, shot, fireArrow, stormMark, storm, flickerStart, flicker, rally, mend, dust, hooves, blind, bleed, update };
+  // =====================================================================================================================
+  // BEAR PAW RAKE (fix list 2026-11-30): on each bear hit, three painted claw strokes torn down and across the one
+  // struck, side by side and a beat apart (the paw's claws), a dark blood body under a pale hot core, a few drops
+  // thrown the way the paw went. Wild bears and Old Kuma (big). Somewhat see-through, gone in half a second.
+  // a wolf's swipe (2026-11-30): the same rake smaller and lower, scale .65 (pack leader .85), y ~1
+  function rake(x, z, dx = 1, dz = 0, { big = false, scale = 1, y: y0 = null } = {}) {
+    const s = new THREE.Vector3(dx, 0, dz).applyQuaternion(P.IQ), side = s.x >= 0 ? 1 : -1;   // the paw comes from the bear's side
+    const size = (big ? RAKE.size * 1.35 : RAKE.size) * scale, y = y0 ?? (big ? 1.6 : 1.3), rot = RAKE.rot * side;
+    const ox = -Math.sin(rot), oy = Math.cos(rot);   // across the strokes, on screen
+    for (let i = 0; i < 3; i++) later(i * RAKE.gap, () => {
+      const len = RAKE.lens[i] * rand(.92, 1.08), r2 = rot + RAKE.bends[i] * rand(.6, 1.2), off = RAKE.offs[i] * size, p = new THREE.Vector3(x, y + gy(x, z), z).addScaledVector(CAM_RIGHT, ox * off + side * size * RAKE.shift).addScaledVector(CAM_UP, oy * off);
+      const lay = (add, color, hot, a0, w) => {
+        const m = spr(RAKE.piece, size, { color, hot, edge: RAKE.edge, add, flow: .35, keep: !add, hotK: add ? RAKE.hotK : .2 }), L = RAKE.life * (add ? 1 : 1.25);
+        m.quaternion.copy(CAM_QUAT); m.rotateZ(r2);
+        run(L, t => {
+          let k = t / L, [a, e] = life3(k, a0, .04, .88), g = .3 + .7 * outc(seg(k, 0, .12)); if (add) a *= 1 - outc(seg(k, .08, .35));
+          m.position.copy(p); e = Math.max(e, RAKE.dry * (1 - .5 * outc(seg(k, 0, .2)))); m.scale.set(size * len * g * side * w, size * len * RAKE.widths[i] * (1 - .25 * k) * w, 1); set(m, a, e);
+        }, () => drop(m));
+      };
+      lay(false, RAKE.body, RAKE.body, RAKE.bodyA, 1.18);   // the dark wound underneath
+      lay(true, RAKE.core, RAKE.hot, RAKE.coreA, 1);         // the claw's bright edge
+    });
+    const an = Math.atan2(dz, dx);
+    for (let i = 0; i < Math.round((big ? 30 : 22) * scale); i++) { const a = an + rand(-.6, .6), v = rand(1.5, 4); soft.emit({ x, y: y + gy(x, z), z, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: rand(-.2, .8), gravity: 14, drag: 1.2, life: rand(.3, .6), size: rand(.16, .34), color: pick(DOTBLOOD), alpha: 1, shape: SHAPE.dot }); }
+  }
+  return { ready, boss, keg, kegBlast, rear, slam, rake, stun, howl, add, rage, net, shot, fireArrow, stormMark, storm, flickerStart, flicker, rally, mend, dust, hooves, blind, bleed, update };
 }

@@ -497,7 +497,7 @@ While the hero is on the island the lieutenant runs the city. Only major capital
 
 ## Knocked out on the island (2026-11-06)
 
-The hero comes round after `heroRespawnSeconds` at his clan's nearest founded town hall with 30% health, or at the island side of the city gate if he has no town. Crew downed on the island come round at the nearest hall after 30 s with 30% health; They wait there in the Home group and no longer follow the hero on their own (2026-11-30). Crew downed on the frontier with no town are carried back to the capital and come round free at the HQ after `sectorRespawnSeconds`, in the Home group for the lieutenant to assign, instead of the paid clinic (sim/clans.js carryOff, 2026-11-30). City crew keep the clinic/HQ rules. Settings: `units.json` `rules.islandRespawn` `{ hpShare, crewSeconds }`. Code: `sim/island_respawn.js`. Test: `tools/test_island_respawn.mjs`.
+The hero comes round after `heroRespawnSeconds` at his clan's nearest founded town hall with 30% health, or at the island side of the city gate if he has no town. Crew downed on the island come round at the nearest hall after 30 s with 30% health; They wait there in the Home group and no longer follow the hero on their own (2026-11-30). Crew downed on the frontier with no town are carried back to the capital and come round free at the HQ after `sectorRespawnSeconds`, in the Home group for the lieutenant to assign, instead of the paid clinic (sim/clans.js carryOff, 2026-11-30). Since 2026-12-01 this happens only after a frontier knockout ends (see Frontier knockouts below). City crew keep the clinic/HQ rules. Settings: `units.json` `rules.islandRespawn` `{ hpShare, crewSeconds }`. Code: `sim/island_respawn.js`. Test: `tools/test_island_respawn.mjs`.
 
 ## Lieutenant fairness (2026-11-06)
 
@@ -1154,4 +1154,14 @@ Code: sim/campfire.js (numbers in data/units.json campfire), render/campfire_fx.
   - Conch horn: Relic key; every enemy within 60 (hidden ones too) is marked for 15 s, shown on screen and maps, and cannot stealth again; 90 s cooldown.
   - Pilgrim's gourd: Relic key; heals the hero 50% of max HP over 3 s; 180 s cooldown.
 - Relic effects: render/relic_fx.js (smoke, heal, conch rings, climb dust). Sounds are stand-ins.
+- Relic place paintings (2026-12-01): each of the 7 relic places has a painted centrepiece (art/props/relic_<id>.png) and a hand-set ring of props (world_paint.json dress), with a clearing stamp that keeps random trees and rocks off. Walk blockers (dress `solid` boxes, kind site_dress in sim/chunk_gen.js) come from game/tools/finds/dress_solids.py: they block the art, hard ring pieces and any spot where a unit would be hidden behind a piece; grass, ferns and reeds stay walk-through. Watch ruin side walls run in 2s and 3s with boulder ends. Idle guards standing inside a blocker are moved to the nearest free spot (guarded_places.js tick).
 - Boss sprites (2026-11-28): each boss has its own sheets with the weapon baked in at export: Captain Isogai (smuggler_captain) a katana, Chief Onibi (bandit_chief) a bow, raider chief Sunagawa (raider_chief) a glaive and he rides, Sabu the Ferryman (ferryman, on the mercenary body) a revolver whose shots show a muzzle glint, a hot pellet with a short tracer and a wisp of powder smoke (projectile pistolShot, speed 90; abilityfx.js; sound rifle_shot_1 pitch 1.3).
+
+## Frontier fix list (2026-12-01)
+- Frontier knockouts (sim/knockouts.js, units.json rules.knockout): a player's hero or crew knocked out on the island lies where they fell for 45 s; the hero's bar shows the countdown and a Release button. Release or the clock ending sends them on as before (island respawn, carryOff). Shift + right-click a downed ally to revive (5 s kneel, 30% health; a hit breaks it). Crew out of combat (no enemy within 12, not hit for 5 s) revive the hero and each other. Enemies can still finish downed crew. The downed hero keeps the island awake, so bosses, bandits and animals stay. Bots keep the old rules. Replaces the instant respawn of 2026-11-30.
+- Wolves break off at low health; the pack leader never breaks off and always joins in (bossAggro 28). Wolves have a rake attack and are 15% bigger.
+- Bears: re-rigged with an upright stand and a paw rake; sounds bear_swipe_1-3 and bear_claw_hit_1. Old Kuma: damage 70, slam 160.
+- Crows: flocks of 1 to 5 are common (wildlife.json crows smallFlock, smallChance 0.7).
+- The peddler drops to the ground with a Terrified clip when attacked.
+- Speech bubbles keep their size when zoomed out (render/say_fx.js, folk_fx.js).
+- Long names on unit cards shrink to fit, down to 8 px; the card keeps its width (unit_frames.js fitName).

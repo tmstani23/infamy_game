@@ -676,9 +676,9 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
   const hallFx = createHallChannelFx({ scene, lights, thingAt: k => worldGround?.thingAt(k) || null, artThing: p => worldGround?.artThing(p) || null, seconds: () => hallSeconds });   // war 8a: taking a hall
   const campfireFx = createCampfireFx({ scene, lights, artThing: p => worldGround?.artThing(p) || null, emberSeconds: () => units?.rules?.campfire?.emberSeconds ?? 20 });   // world variety P1
   const fireSmokeFx = createFireSmokeFx({ scene, emberSeconds: () => units?.rules?.campfire?.emberSeconds ?? 20 });
-  const sayFx = createSayFx({ scene, spriteOf: id => sprites.get(id) || null });
+  const sayFx = createSayFx({ scene, spriteOf: id => sprites.get(id) || null, zoom: () => zoomNow });
   const findsFx = createFindsFx({ scene, artThing: p => worldGround?.artThing(p) || null, places: hiddenPlaces || [], footOf: n => catalog?.items?.[n]?.foot || null });   // world variety P5
-  const folkFx = createFolkFx({ scene, lights, artThing: p => worldGround?.artThing(p) || null, emberSeconds: () => units?.rules?.campfire?.emberSeconds ?? 20 });   // world variety P2
+  const folkFx = createFolkFx({ scene, lights, artThing: p => worldGround?.artThing(p) || null, emberSeconds: () => units?.rules?.campfire?.emberSeconds ?? 20, zoom: () => zoomNow });   // world variety P2
   const hitFx = createHitFx({ scene, overlay: fxLayer, unitToScreen: (x, z, h = 0.9) => { v.set(x, h + groundY(x, z), z).project(camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; } });
   let hallChannelOf = () => null;   // main.js: the running hall channel of a war (sim/frontier/war_end.js view)
   const abilityFx = createAbilityFx({ scene, overlay: fxLayer, posOf: id => sprites.get(id)?.pos || null, spriteOf: id => sprites.get(id) || null, hallChannelOf: id => hallChannelOf(id),
@@ -824,6 +824,8 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
       const s = sprites.get(h.t);
       if (s && a) { const d = Math.hypot(h.x - a.x, h.z - a.z) || 1; s.struck((h.x - a.x) / d, (h.z - a.z) / d, h.crit || h.kill); }
       if (a && t) sprites.get(h.a)?.gearFx?.hit(t.x - a.x, t.z - a.z, h.crit);   // a claw charm's rakes on the one struck (render/gear_fx.js)
+      if (a?.species === 'bear' && t && bossFx) bossFx.rake(t.x, t.z, t.x - a.x, t.z - a.z, { big: !!a.boss });   // the bear's paw rake (fix list 2026-11-30)
+      else if (a?.species === 'wolf' && t && bossFx) bossFx.rake(t.x, t.z, t.x - a.x, t.z - a.z, { scale: a.boss ? .85 : .65, y: a.boss ? 1.15 : 1 });   // a wolf's smaller swipe (2026-11-30)
       if (h.kind === 'dash') { abilityFx.cut(h, a); freezeT = Math.max(freezeT, 0.07); }
       else if (h.a === followId && (h.crit || h.kill)) freezeT = Math.max(freezeT, 0.05);
       if (a?.buffs?.lantern) abilityFx.lanternHit(h);

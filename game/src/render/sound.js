@@ -27,6 +27,9 @@ for (let i=1;i<=4;i++) {
   CUSTOM[`spear_thrust_${i}`]=['sword_slash_1','sword_slash_2'];
   CUSTOM[`club_thud_${i}`]=['club_hit_1','club_hit_2','club_hit_3'];
 }
+// the bear's paw rake (fix list 2026-11-30): a growl with a heavy whoosh on the swing, claws tearing on the hit;
+// bear_swipe_1/2 and bear_claw_hit_1/2 in assets/sounds; until they are there the old club whoosh and hit play
+for (let i=1;i<=3;i++) { CUSTOM[`bear_swipe_${i}`]=[]; CUSTOM[`bear_claw_hit_${i}`]=[]; }
 const HEAR = 24, MAX_VOICES = 14;
 
 export function createSound({ base = '../assets/sounds/',storage } = {}) {
@@ -304,7 +307,8 @@ export function createSound({ base = '../assets/sounds/',storage } = {}) {
         if (e.cannon) continue;   // the salute's cast plays the boom
         const v = near(me, e.x, e.z, e.place);
         if(e.model==='archer'||e.model==='mercenary'||e.type==='shinobi_geisha'||e.model==='cannon_field'||e.model==='cannon_wooden'||e.model==='fire_bomber')continue; // ranged cue is emitted at projectile release
-        if (SWORDS.has(e.model)) swordSlash(0.35*v);
+        if (e.species === 'bear' && pickCustom('bear_swipe_1').length) variant('bear_swipe_1', .6*v, e.boss ? .85 : 1);   // Old Kuma a little deeper
+        else if (SWORDS.has(e.model)) swordSlash(0.35*v);
         else if (SPEARS.has(e.model)) {
           // These clips contain the complete thrust. Special attacks have their
           // own cast events below, so their animation must not play it twice.
@@ -317,6 +321,7 @@ export function createSound({ base = '../assets/sounds/',storage } = {}) {
         if(h.kind==='dynamite'||h.kind==='fire'||h.kind==='train'){if(h.kill)play('knockdown_thud_1',.4*v);continue;}
         if(h.kind==='arrow'){ if(buffers.arrow_hit_1)variant('arrow_hit_1',.5*v,.95+Math.random()*.1); }   // the arrow clips 2026-11-12: a thud where it lands
         else if(h.kind==='geishabolt'||h.kind==='bullet'||h.kind==='pistolShot'){ /* flight and ability cues supply the ranged sound */ }
+        else if (state.entities[h.a]?.species === 'bear' && pickCustom('bear_claw_hit_1').length) variant('bear_claw_hit_1', .6*v, state.entities[h.a].boss ? .85 : 1);
         else if (SPEARS.has(h.weapon)) { /* Complete spear clip already includes impact. Keep crit/KO layers below. */ }
         else if (SWORDS.has(h.weapon)) play(h.kind === 'dash' ? ['katana_hit_metal_1', 'katana_hit_metal_2'] : 'sword_chop_1', 0.55 * v);
         else if (CLUBS.has(h.weapon)) variant('club_thud_1',.6*v,HEAVY_FISTS.has(h.weapon)?.9:1);

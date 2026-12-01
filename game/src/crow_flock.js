@@ -11,7 +11,10 @@
 // wall or the ground: idle, peck, hop, caw) or 'takeoff' (a sprite flapping up, then a silhouette again).
 
 export const CROW_DEFAULTS = {
-  flockSize: [6, 15], flocksDay: 2, flocksNight: 1, maxBirds: 48, follow: 0.2,
+  // flock sizes (fix list 2026-11-29): any size from 1 to flockSize's top, small groups of 1 to 5 the common ones
+  // (smallChance), and no more crows in all than before: new flocks come in while the birds about are fewer than
+  // flocksDay (flocksNight) flocks of flockSize's average would make, and a new one never takes it past that
+  flockSize: [6, 15], smallFlock: [1, 5], smallChance: 0.7, flocksDay: 2, flocksNight: 1, maxBirds: 48, follow: 0.2,
   speed: [4, 6], height: [3.4, 5.8], fleeHeight: [6.5, 8.5],
   flap: [1.5, 3.5], glide: [0.5, 1.3], beat: [2.8, 3.4], size: [0.64, 0.8],
   scatter: { person: 2.4, rider: 7 },
@@ -28,6 +31,7 @@ export function createCrowFlocks(cfgIn = {}, rnd = Math.random) {
   const R = ([a, b]) => a + rnd() * (b - a);
   let flocks = [], time = 0, nextId = 1;
   const birdsOf = () => flocks.flatMap(f => f.birds);
+  const budget = env => Math.round((env.night > 0.5 ? cfg.flocksNight : cfg.flocksDay) * (cfg.flockSize[0] + cfg.flockSize[1]) / 2);   // crows about at once
 
   function newBird(f, x, y, z, mode) {
     return { id: nextId++, flock: f, mode, x, y, z, h: rnd() * Math.PI * 2, turn: 0, v: R(cfg.speed), ph: rnd(), rate: R(cfg.beat),
@@ -35,22 +39,23 @@ export function createCrowFlocks(cfgIn = {}, rnd = Math.random) {
   }
   function spawn(env, sitting) {
     const { cam } = env, f = { id: nextId++, birds: [], goal: null, cawT: R(cfg.cawEvery), sleeping: false, trail: null };
-    const n = Math.round(R(cfg.flockSize)), room = cfg.maxBirds - birdsOf().length;
-    if (room < cfg.flockSize[0]) return null;
+    const room = Math.min(cfg.maxBirds, budget(env)) - birdsOf().length;
+    const n = Math.min(Math.round(R(rnd() < cfg.smallChance ? cfg.smallFlock : [cfg.smallFlock[0], cfg.flockSize[1]])), room);
+    if (n < 1) return null;
     const a = rnd() * Math.PI * 2;
     if (sitting) {   // already on a roof, a tree or the ground somewhere near (at night: asleep in the trees)
       const d = cam.r * (0.95 + rnd() * 0.45), cx = cam.x + Math.cos(a) * d, cz = cam.z + Math.sin(a) * d;
       const kinds = env.night > 0.5 ? ['tree'] : [rnd() < cfg.landRoof ? 'roof' : 'ground', 'tree', 'ground'];
       let spots = [];
-      for (const k of kinds) { spots = env.spots(k, cx, cz, 18, Math.min(n, room)); if (spots.length >= cfg.flockSize[0]) break; }
-      if (spots.length < cfg.flockSize[0]) return null;
+      for (const k of kinds) { spots = env.spots(k, cx, cz, 18, n); if (spots.length >= n) break; }
+      if (!spots.length) return null;
       for (const s of spots) { const b = newBird(f, s.x, s.y, s.z, 'sit'); b.spot = s; f.birds.push(b); }
       f.goal = { kind: 'sit', until: time + R(cfg.sit) };
       f.sleeping = env.night > 0.5;
     } else {   // flying in from beyond the edge of the view, toward somewhere on screen
       const d = cam.r * 1.25, cx = cam.x + Math.cos(a) * d, cz = cam.z + Math.sin(a) * d;
       const h = Math.atan2(cam.z - cz, cam.x - cx) + (rnd() - 0.5) * 1.2;
-      for (let i = 0; i < Math.min(n, room); i++) {
+      for (let i = 0; i < n; i++) {
         const b = newBird(f, cx + (rnd() - 0.5) * 6, 0, cz + (rnd() - 0.5) * 6, 'fly');
         b.y = env.groundY(b.x, b.z) + b.alt; b.h = h + (rnd() - 0.5) * 0.5; f.birds.push(b);
       }
@@ -229,8 +234,7 @@ export function createCrowFlocks(cfgIn = {}, rnd = Math.random) {
     }
     // flocks far out of view are dropped; new ones come in (fewer at night, and those asleep in the trees)
     flocks = flocks.filter(f => f.birds.some(b => Math.hypot(b.x - cam.x, b.z - cam.z) < cam.r * 1.9));
-    const want = env.night > 0.5 ? cfg.flocksNight : cfg.flocksDay;
-    if (flocks.length < want && rnd() < dt * (flocks.length ? 0.15 : 2)) spawn(env, env.night > 0.5 || rnd() < 0.5);
+    if (birdsOf().length < budget(env) && rnd() < dt * (flocks.length ? 0.15 : 2)) spawn(env, env.night > 0.5 || rnd() < 0.5);
     return out;
   }
   return { update, birds: birdsOf, flocks: () => flocks, flush: fl => { const out = { scattered: [] }; flush(fl, out); return out; }, clear() { flocks = []; } };

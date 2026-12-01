@@ -521,15 +521,16 @@ export function createWanderingFolk({ state, data, world = null, areas, roads = 
       const vm = v && sc.m[v.id];
       if (vm?.mode === 'leave') leaveStep(v, sc, vm, people);
       for (const b of gang) if (sc.m[b.id]?.mode === 'leave') leaveStep(b, sc, sc.m[b.id], people);
-      // a fight on: the gang fights by the game's own rules, the peddler cowers back out of it
+      // a fight on: the gang fights by the game's own rules, the peddler cowers back out of it, crouched low with his
+      // arms over his head ('terrified', fix list 2026-11-30: he goes down on the ground when attacked)
       const fighting = gang.filter(b => sc.m[b.id]?.mode !== 'leave' && BANDIT_FIGHT(b, sc));
       if (fighting.length || gang.some(b => b.angry)) {
         sc.phase = 'fight';
         if (v && vm?.mode === 'dead') DUEL.body(v, sc, people);
         else if (v && vm?.mode !== 'leave') {
           const foe = people.filter(p => dist(p, v) < 15).sort((p, q) => dist(p, v) - dist(q, v))[0];
-          if (foe && dist(foe, v) < 4) { const a = Math.atan2(v.z - foe.z, v.x - foe.x), p = free(v.x + Math.cos(a) * 5, v.z + Math.sin(a) * 5); if (!p || !go(v, p[0], p[1], true)) v.anim = 'scared'; }
-          else { stopPath(v); v.anim = 'scared'; }
+          if (foe && dist(foe, v) < 4) { const a = Math.atan2(v.z - foe.z, v.x - foe.x), p = free(v.x + Math.cos(a) * 5, v.z + Math.sin(a) * 5); if (!p || !go(v, p[0], p[1], true)) v.anim = 'terrified'; }
+          else { stopPath(v); v.anim = 'terrified'; }
         }
         return;
       }
@@ -601,7 +602,7 @@ export function createWanderingFolk({ state, data, world = null, areas, roads = 
       // the hold-up: back to their places round him if a fight pulled them off, leaning on him, watching whoever comes
       // he cowers, pleads with them now and then, and doubles over when one of them lands a blow (2026-11-26: "the bandits
       // arent even attacking him")
-      v.anim = state.tick >= (sc.hurtFrom ?? Infinity) && state.tick < (sc.hurtUntil ?? 0) ? 'bow' : Math.floor((state.tick + sc.born) / secs(P.pleadEvery ?? 3)) % 3 === 0 ? 'talk' : 'scared';
+      v.anim = state.tick >= (sc.hurtFrom ?? Infinity) && state.tick < (sc.hurtUntil ?? 0) ? 'terrified' : Math.floor((state.tick + sc.born) / secs(P.pleadEvery ?? 3)) % 3 === 0 ? 'talk' : 'scared';
       if (sc.hitAt != null && state.tick >= sc.hitAt) {   // the blow lands: a little blood (render/view.js 'folkHit'), now and then coins
         const b = state.entities[sc.shoving] || gang[0];
         delete sc.hitAt;

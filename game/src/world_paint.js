@@ -155,6 +155,7 @@ export function createPaint(world, cfg) {
   const fromW = { sites: world.sites, camps: world.camps, passes: world.passes };
   for (const [k, s] of Object.entries(cfg.stamps.from || {})) for (const p of fromW[k] || []) { const { kinds, ...base } = s; stamps.push({ x: p.x, z: p.z, ...base, ...(kinds?.[p.kind] || {}), from: k }); }   // kinds: per spot kind (2026-11-30: ruin and cache spots hold the finds and get a small soft clearing)
   for (const s of cfg.stamps.list || []) stamps.push(s);
+  for (const d of cfg.dress?.places || []) stamps.push({ x: d.x, z: d.z, r: d.r ?? cfg.dress.r ?? 22, clear: true, from: 'dress' });   // the relic places' hand-set props (dress, src/world_features.js) keep random trees off
   const stampsIn = (x0, z0, x1, z1) => stamps.filter(s => s.x > x0 - s.r && s.x < x1 + s.r && s.z > z0 - s.r && s.z < z1 + s.r);
   // how strongly the clearing stamps in `list` clear a point (0..1), without allocating
   function stampClear(list, x, z) {

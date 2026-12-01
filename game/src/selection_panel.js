@@ -12,11 +12,15 @@ export const unitName = (units, type) => units.types[type]?.name || units.models
 // What a unit is doing, in a word or two, from the state alone (no DOM, so Node can check it)
 export function unitStatus(e, state) {
   if (e.prisoner) return `In jail: bail ${e.prisoner.bail} ryo at the police HQ`;
+  if (e.dead && e.ko && !e.released) return Object.values(state.entities).some(o => o.revive?.target === e.id && Number.isFinite(o.revive.start)) ? 'Being revived' : `Knocked out, ${Math.max(0, Math.ceil((e.ko.until - state.tick) / 20))}s`;
   if (e.dead) return 'Dead';
   if (e.ship) return shipStatus(e, state);
   if (e.garrison) return e.garrison.zone && !e.garrison.fort ? 'Inside a building' : 'Garrisoned in stockade';
   if (e.jailed) return `In jail, out in ${Math.ceil((e.jailed.until - state.tick) / 20)}s`;
-  if (e.downed) { const x = Object.values(state.entities).find(o => o.execute?.target === e.id)?.execute; return x ? (x.arrest ? 'Being arrested' : 'Being finished off') : 'Downed'; }
+  if (e.downed) { const x = Object.values(state.entities).find(o => o.execute?.target === e.id)?.execute; if (x) return x.arrest ? 'Being arrested' : 'Being finished off';
+    if (Object.values(state.entities).some(o => o.revive?.target === e.id && Number.isFinite(o.revive.start))) return 'Being revived';
+    return e.ko && !e.released ? `Knocked out, ${Math.max(0, Math.ceil((e.ko.until - state.tick) / 20))}s. Shift + right-click to revive` : 'Downed'; }   // frontier knockouts (sim/knockouts.js)
+  if (e.revive) return Number.isFinite(e.revive.start) ? 'Reviving' : 'Going to revive';
   if(e.distracted?.source&&e.distracted.until>state.tick)return 'Charmed';
   if(e.crewJob)return e.crewJob.phase==='returning'?'Rejoining group':e.crewJob.kind==='loot'?'Collecting loot':'Finishing off';
   if (e.markScrub) return 'Removing mark';

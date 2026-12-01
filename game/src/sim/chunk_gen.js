@@ -141,6 +141,11 @@ export function buildChunk(world, cfg, cx, cz, seed = 1, { city = null, walk = n
   if (cfg.paint?.enabled) {
     const props = paintProps(world, cfg, x0, z0, size, seed, blockers, clearAt);
     scalePaintedProps(props, blockers, cfg.biomeProps?.propScale);
+    // the relic places' paintings (world_paint.json dress, 2026-11-30): their buildings, walls and rocks are solid
+    for (const d of cfg.paint.dress?.places || []) for (const [a0, b0, a1, b1] of d.solid || []) {
+      const b = { minX: d.x + a0, maxX: d.x + a1, minZ: d.z + b0, maxZ: d.z + b1, kind: 'site_dress' };
+      if (b.maxX > x0 && b.minX < x0 + size && b.maxZ > z0 && b.minZ < z0 + size) blockers.push(b);
+    }
     return { id: chunkId(cx, cz), cx, cz, x0, z0, size, cells, blockers, props, art: islandArt(world, cfg, cx, cz) };
   }
 

@@ -134,9 +134,18 @@ for (const b of town.buildings) if (b.type === 'stable') b.stableJobs = [];
   const a = mk(1), b2 = mk(2.5);
   Object.assign(h2, { x: h1.x + 60, z: h1.z });
   // the boss's own mount carries only him (2026-11-08): crew sent onto her are refused, with a cue on her
+  // (2026-11-30) the selection sticks, so with crew selected a right-click on her takes the boss himself
+  Object.assign(hero, { x: h1.x + 1, z: h1.z });
   g.step([{ id: hero.id, type: 'mount', horse: h1.id, units: [b2.id, a.id] }]);
-  assert.ok(!a.mounted && !b2.mounted && !h1.rider, 'no crew on the boss\'s horse');
+  assert.ok(!a.mounted && !b2.mounted, 'no crew on the boss\'s horse');
+  assert.equal(hero.ride?.horse, h1.id, 'the boss gets on her himself');
+  // he is on her already: crew sent onto her are refused, with a cue on her
+  S.casts = [];
+  g.step([{ id: hero.id, type: 'mount', horse: h1.id, units: [b2.id, a.id] }]);
+  assert.ok(!a.mounted && !b2.mounted && h1.rider === hero.id, 'still only him');
   assert.ok(S.casts.some(c => c.kind === 'refuseMount' && c.a === h1.id), 'she refuses them (refuseMount)');
+  g.step([{ id: hero.id, type: 'mount' }]);   // off again (H)
+  assert.ok(!hero.mounted, 'off for the crew checks');
   // another horse: the nearest crew member rides her (she comes over), right-click again and he gets off
   for (let t = 0; t < 25; t++) g.step([]);   // new crew join the Hero group on the island first (sim/deployment.js)
   g.step([{ id: hero.id, type: 'mount', horse: h2.id, units: [b2.id, a.id] }]);

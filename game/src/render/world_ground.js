@@ -21,7 +21,7 @@ import { createPaint } from '../world_paint.js';
 import { createIslandPainter } from './island_ground.js';
 import { createCoastlineRenderer } from './coastline.js';
 import { createWaterEffects } from './water_effects.js';
-import { campPropsInChunk, findPropsInChunk, crossingPropsInChunk, nodePropsInChunk, sitePropsInChunk } from '../world_features.js';
+import { campPropsInChunk, findPropsInChunk, dressPropsInChunk, crossingPropsInChunk, nodePropsInChunk, sitePropsInChunk } from '../world_features.js';
 import { makeSpotIndex } from '../sim/resource_spots.js';
 import { spotPiecesToProps, visibleSpots, coveredBySpot } from '../resource_spot_props.js';
 import { isDiscovered } from '../world_map.js';
@@ -366,7 +366,7 @@ export function createWorldGround({ scene, renderer, world, cfg, catalog, cutout
       for (const k of plan.drop) dropChunk(k);
       for (const [a, b] of plan.build) {
         const gen = buildChunk(world, cfg, a, b, seed, { city }), mesh = groundMesh(gen);
-        gen.props.push(...campPropsInChunk(world,gen.x0,gen.z0,gen.size),...findPropsInChunk(world,gen.x0,gen.z0,gen.size),...crossingPropsInChunk(world,gen.x0,gen.z0,gen.size,cfg.paint?.bridge,cfg.paint?.enabled?createPaint(world,cfg.paint).waterAt:null),...nodePropsInChunk(world,gen.x0,gen.z0,gen.size),...sitePropsInChunk(world,gen.x0,gen.z0,gen.size));
+        gen.props.push(...campPropsInChunk(world,gen.x0,gen.z0,gen.size),...findPropsInChunk(world,gen.x0,gen.z0,gen.size),...crossingPropsInChunk(world,gen.x0,gen.z0,gen.size,cfg.paint?.bridge,cfg.paint?.enabled?createPaint(world,cfg.paint).waterAt:null),...nodePropsInChunk(world,gen.x0,gen.z0,gen.size),...sitePropsInChunk(world,gen.x0,gen.z0,gen.size),...dressPropsInChunk(cfg.paint?.dress,gen.x0,gen.z0,gen.size));
         scene.add(mesh);
         const coastMesh = coastline?.mesh(gen);
         if (coastMesh) scene.add(coastMesh);

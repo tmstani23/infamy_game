@@ -112,6 +112,15 @@ const raiders = guardsOf(R.id);
 assert.ok(raiders.length === 5 && raiders.every(e => e.mounted && state(e.ride?.horse)), 'the raiders and their chief ride');
 function state(id) { return S.entities[id]; }
 
+// the wolf pack's leader (2026-12-01): hero alone, hits a pack wolf from beyond the place's aggro: the leader joins and goes for the hero
+{ const W = HP.places.find(p => p.guard?.boss?.type === 'boss_pale_wolf');
+  put(W.x + 40, W.z); run(40);
+  const wolves = guardsOf(W.id), lead = wolves.find(e => e.boss), one = wolves.find(e => !e.boss);
+  assert.ok(lead && one, 'the pack and its leader');
+  put(lead.x + G.aggro + 4, lead.z); one.hitBy = { id: hero.id, tick: S.tick }; g.wildAnimals.provoke(one, me); run(40);
+  assert.ok(lead.wm.allOut && lead.wm.clan === me, 'the leader always joins, all out');
+  assert.equal(lead.wm.prey, hero.id, 'and goes for the hero even with no crew near');
+  put(60, 60); run(400); }
 // 5. a bot that clears a place gets nothing
 const bot = Object.keys(S.clans).find(c => S.clans[c].bot);
 const F = HP.places.find(p => p.id === 'frozen_shrine');

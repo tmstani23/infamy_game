@@ -77,8 +77,30 @@ function poleMaterial() {
     transparent: true, depthTest: false, depthWrite: false,
   });
 }
-const W0 = 0.07, W1 = 0.04;                         // pole width at the hand and at the tip (world units)
-const HAND_UP = 0.72, HAND_OUT = 0.18, RIDE_UP = 1.8, RIDE_OUT = 0.3,   // on foot; in the saddle (2026-11-26: most catches are from horseback)
+// the pole's warm glow while the catch runs (fix list 2026-11-29: "pole glows slight gold while catching"; mock and
+// blind critic rounds in project files fix_list/pole_glow/, r5 picked): a thin core and a soft halo, additive and see-through,
+// faint at his hands and strongest toward her neck (eased off where her own glow starts), breathing slowly, with a faint
+// bright band running up the pole every 1.2 s; it builds from nothing over the cast (uGlow)
+function poleGlowMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uGlow: { value: 0 }, uTime: { value: 0 }, uCol: { value: new THREE.Color(232 / 255, 160 / 255, 64 / 255) }, uCore: { value: new THREE.Color(236 / 255, 150 / 255, 70 / 255) } },
+    vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform float uGlow, uTime; uniform vec3 uCol, uCore; varying vec2 vUv;
+      void main() {
+        float along = vUv.x, across = abs(vUv.y - 0.5) * 2.0;
+        float fall = (0.25 + 0.75 * pow(along, 1.3)) * (1.0 - 0.3 * smoothstep(0.88, 1.0, along)) * smoothstep(0.0, 0.06, along);
+        float ca = across / 0.16, wa = across / 0.5, core = exp(-ca * ca), wide = exp(-wa * wa);
+        float bd = (along - fract(uTime / 1.2)) / 0.09, band = exp(-bd * bd) * 0.35;   // (pow of a negative is undefined in GLSL)
+        float breathe = 1.0 + 0.1 * sin(6.2832 * uTime / 0.8);
+        vec3 c = (uCore * core * (0.45 + band) + uCol * wide * 0.5) * 0.55 * uGlow * fall * breathe;
+        if (max(c.r, max(c.g, c.b)) < 0.003) discard;
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+    transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+}
+const W0 = 0.07, W1 = 0.04, G0 = 0.2, G1 = 0.16;   // pole width at the hand and at the tip; its glow strip's (world units)                         // pole width at the hand and at the tip (world units)
+const HAND_UP = 0.72, HAND_OUT = 0.3, RIDE_UP = 1.8, RIDE_OUT = 0.36,   // on foot; in the saddle (2026-11-26: most catches are from horseback)
       NECK_UP = 1.47, NECK_HEAD = 0.36;   // hand and neck points on the sprites, on screen from their feet
 const PULL = 0.55, CATCH_COL = [226 / 255, 160 / 255, 92 / 255], READY_COL = [232 / 255, 182 / 255, 110 / 255];
 function headOf(dir) {                               // her head on screen from her middle (as setup below)
@@ -101,24 +123,24 @@ export function createTameFx({ scene }) {
     const mat = poolMaterial(), m = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 4.4), mat);
     m.rotation.x = -Math.PI / 2; m.renderOrder = 2; m.frustumCulled = false; mat.uniforms.uSeed.value = seed; scene.add(m); return m;
   }
-  function poleMesh() {
+  function poleMesh(mat = poleMaterial(), order = 4) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));
     g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 1, 0, 1, 1]), 2));
     g.setIndex([0, 2, 1, 2, 3, 1]);
-    const m = new THREE.Mesh(g, poleMaterial()); m.renderOrder = 4; m.frustumCulled = false; scene.add(m); return m;
+    const m = new THREE.Mesh(g, mat); m.renderOrder = order; m.frustumCulled = false; scene.add(m); return m;
   }
   const drop = m => { if (!m) return; scene.remove(m); m.geometry.dispose(); m.material.dispose(); };
   const glow = (s, col, k) => {                     // the whole sprite lit a little, most on her outline (render/shading.js uSweep)
     if (!s) return; const u = s.material.uniforms;
     u.uWipe.value.set(s.pos.x, s.pos.y, s.pos.z, 0); u.uSweep.value.set(col[0] * k, col[1] * k, col[2] * k, k > 0.005 ? 60 : 0);
   };
-  function setPole(m, a, b) {
+  function setPole(m, a, b, w0 = W0, w1 = W1) {
     const d = b.clone().sub(a), sx = d.dot(CAM_RIGHT), sy = d.dot(CAM_UP), l = Math.hypot(sx, sy) || 1;
     const n = new THREE.Vector3().addScaledVector(CAM_RIGHT, -sy / l).addScaledVector(CAM_UP, sx / l);
     const P = m.geometry.attributes.position, put = (i, p) => P.setXYZ(i, p.x, p.y, p.z);
-    put(0, a.clone().addScaledVector(n, -W0)); put(1, a.clone().addScaledVector(n, W0));
-    put(2, b.clone().addScaledVector(n, -W1)); put(3, b.clone().addScaledVector(n, W1));
+    put(0, a.clone().addScaledVector(n, -w0)); put(1, a.clone().addScaledVector(n, w0));
+    put(2, b.clone().addScaledVector(n, -w1)); put(3, b.clone().addScaledVector(n, w1));
     P.needsUpdate = true;
   }
   // a hero catching (e.catchCast): pole from his hands to her neck, her glow building over the cast
@@ -129,17 +151,20 @@ export function createTameFx({ scene }) {
       if (!k || !hs || !ws || !she || e.place !== 'world') continue;
       now.add(id);
       let c = catching.get(id);
-      if (!c) { c = { horse: k.horse, time: 0, pole: poleMesh(), halo: haloMesh((+k.horse || 1) * 3.1 % 6.28), pool: poolMesh((+k.horse || 1) * 7.31 % 6.28) }; catching.set(id, c); }
+      if (!c) { c = { horse: k.horse, time: 0, pole: poleMesh(), shine: poleMesh(poleGlowMaterial(), 5), halo: haloMesh((+k.horse || 1) * 3.1 % 6.28), pool: poolMesh((+k.horse || 1) * 7.31 % 6.28) }; catching.set(id, c); }
       c.time += dt;
       const len = Math.max(0.05, (k.until - k.start) / 20), p = Math.min(1, ((state.tick - k.start) / 20 + 0.05) / len);
       const g = (0.15 + 0.85 * p * p * (3 - 2 * p)) * Math.min(1, c.time / 0.25);
       const feet = ws.pos, head = headOf(she.dir), mid = feet.clone().addScaledVector(CAM_UP, MID);
-      const toHer = Math.sign(feet.clone().sub(hs.pos).dot(CAM_RIGHT)) || 1;
-      const hand = hs.pos.clone().addScaledVector(CAM_UP, hs.riding ? RIDE_UP : HAND_UP).addScaledVector(CAM_RIGHT, toHer * (hs.riding ? RIDE_OUT : HAND_OUT));
+      // the pole is in his free (left) hand, the side away from his weapon (2026-11-30: it came from the weapon side).
+      // Facing row a (0 S, toward us): on screen he faces (-sin a, cos a) (x right, y down); his left is (cos a, sin a)
+      const fa = ((e.dir ?? 0) % 8 + 8) % 8 * Math.PI / 4, side = hs.riding ? RIDE_OUT : HAND_OUT;
+      const hand = hs.pos.clone().addScaledVector(CAM_UP, (hs.riding ? RIDE_UP : HAND_UP) - Math.sin(fa) * side * SIN_E).addScaledVector(CAM_RIGHT, Math.cos(fa) * side);
       const sway = 0.03 * Math.sin(c.time * 5.6);
       const neck = feet.clone().addScaledVector(CAM_UP, NECK_UP + sway).addScaledVector(head, NECK_HEAD);
-      setPole(c.pole, hand, neck);
-      c.pole.visible = c.halo.visible = c.pool.visible = show;
+      setPole(c.pole, hand, neck); setPole(c.shine, hand, neck, G0, G1);
+      c.shine.material.uniforms.uGlow.value = p * p * (3 - 2 * p); c.shine.material.uniforms.uTime.value = c.time;
+      c.pole.visible = c.shine.visible = c.halo.visible = c.pool.visible = show;
       glow(ws, CATCH_COL, PULL * g);
       c.halo.position.copy(mid); c.halo.material.uniforms.uStrength.value = 0.22 * g; c.halo.material.uniforms.uTime.value = clock;
       c.pool.position.set(feet.x, groundY(feet.x, feet.z) + 0.04, feet.z); c.pool.material.uniforms.uStrength.value = 0.55 * g;
@@ -147,7 +172,7 @@ export function createTameFx({ scene }) {
     for (const [id, c] of catching) {
       if (now.has(id)) continue;
       const s = sp(c.horse); if (s && !live.some(f => f.wild === c.horse)) off(s);
-      drop(c.pole); drop(c.halo); drop(c.pool); catching.delete(id);
+      drop(c.pole); drop(c.shine); drop(c.halo); drop(c.pool); catching.delete(id);
     }
   }
   function cast(c) { live.push({ time: 0, hero: c.a, wild: c.t, horse: c.horse, dir: c.dir, hx: c.x, hz: c.z, pool: null, axis: null }); }
@@ -206,7 +231,7 @@ export function createTameFx({ scene }) {
   }
   function clear() {
     for (const f of live) { drop(f.pool); drop(f.halo); } live.length = 0;
-    for (const c of catching.values()) { drop(c.pole); drop(c.halo); drop(c.pool); } catching.clear();
+    for (const c of catching.values()) { drop(c.pole); drop(c.shine); drop(c.halo); drop(c.pool); } catching.clear();
   }
   return { cast, update, holds, clear };
 }

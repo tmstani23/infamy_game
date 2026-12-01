@@ -47,5 +47,18 @@ function fixture(settings={},blocked=false){
   audio.dispatchEvent(new Event('error'));assert.equal(music.status().unavailable,true);const loads=audio.loads;
   events.dispatchEvent(new Event('pointerdown'));audio.dispatchEvent(new Event('ended'));await settle();assert.equal(audio.loads,loads,'failed playlist never spins');music.stop();
 }
+{ // songs (2026-11-30): a playlist limits the shuffle, Next song skips, Play picks one; an empty playlist plays them all
+  const audio=new Media(),events=new EventTarget(),doc=new EventTarget();doc.hidden=false;
+  const tracks=[{file:'a.mp3'},{file:'b.mp3'},{file:'c.mp3'}],seen=[];
+  const music=createGameMusic({audio,events,doc,settings:{playlist:['b.mp3','c.mp3']},random:()=>.3,tracks});music.subscribe(s=>seen.push(s.track?.file));await settle();
+  const played=new Set();for(let i=0;i<12;i++){played.add(audio.src);music.skip();await settle();}
+  assert.deepEqual([...played].sort(),['../assets/music/b.mp3','../assets/music/c.mp3'],'only the playlist plays');
+  assert.ok(music.playTrack('a.mp3'));await settle();assert.equal(audio.src,'../assets/music/a.mp3','Play picks a song outside the playlist too');assert.equal(music.status().track.file,'a.mp3');
+  assert.ok(!music.playTrack('nope.mp3'));
+  music.setSettings({playlist:[]});const all=new Set();for(let i=0;i<12;i++){music.skip();await settle();all.add(audio.src);}assert.equal(all.size,3,'empty playlist: all songs');
+  assert.ok(seen.length>0,'status changes reach subscribers');music.stop();
+  assert.deepEqual(readAudioSettings({getItem:()=>JSON.stringify({playlist:['x','x',3]})}).playlist,['x'],'playlist kept clean');
+  assert.deepEqual(readAudioSettings({getItem:()=>null}).playlist,[],'default: no playlist');
+}
 for(const t of GAME_TRACKS)assert.ok(existsSync(new URL('../../assets/music/'+t.file,import.meta.url)),'missing '+t.file);
 console.log('In-game music: '+GAME_TRACKS.length+' tracks present; two-track shuffle/nonrepeat, streaming, persistent off/volume, master mute, autoplay, visibility, failure and cleanup passed');

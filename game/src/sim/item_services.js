@@ -1,4 +1,5 @@
 import {ITEMS, SHOP_ITEM_IDS, CONSUMABLES, LOOT, SHOP, FRONTIER_MERCHANT as FM, merchantPays, merchantSpot, heirloomFor} from './gear_catalog.js';
+import {spill} from './ground_items.js';
 import {canInteract} from './interactions.js';
 import {debitRyo} from './treasury.js';
 import {noticeFor} from './util.js';
@@ -90,10 +91,14 @@ export function createItemServices({state,raidRules={},spawn,nav,removeUnit=null
     const id=roll(rate);if(!id)return;
     grant(owner,id);
   }
-  // into the bag, else waiting at the shop, else sold (a keepsake that cannot be sold still waits; W7 heirlooms)
+  // into the bag; a full bag (2026-12-01, was: everything waits at the shop, 2026-11-01): ordinary gear falls at the
+  // player hero's feet as a 15 minute bundle (returns 'ground'); keepsakes (heirlooms, relics, anything that cannot be sold),
+  // a bot's loot and loot won with the hero indoors or aboard still wait at the shop, else are sold
   function grant(owner,id){
     if(give(owner,id))return true;
-    const v=state.clans[owner]?.inventory;if(!v)return false;v.pending||=[];
+    const c=state.clans[owner],v=c?.inventory;if(!v)return false;const it=ITEMS[id];
+    if(!c.bot&&it.sell&&it.rarity!=='heirloom'&&!it.relic&&spill(state,hero(owner),id)){say(c,`Bag full: ${it.name} fell at your feet`);return 'ground';}
+    v.pending||=[];
     if(v.pending.length<12||!ITEMS[id].sell){v.pending.push(id);say(state.clans[owner],'Gear reward waiting: free a bag slot and claim it at the shop');}
     else{const value=ITEMS[id].sell;state.clans[owner].ryo+=value;state.ryoGains.push({clan:owner,amount:value,reason:'Overflow gear sold'});say(state.clans[owner],`Reward storage full: gear sold for ${value} ryo`);}
     return false;

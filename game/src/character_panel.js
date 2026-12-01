@@ -140,7 +140,7 @@ export function createCharacterPanel({ game, heroId, catalog, button, send, onOp
       el.hidden = !have.length;
       if (have.length && el.dataset.list !== text) { el.dataset.list = text; el.querySelector('.hide-list').textContent = `${text}, ${worth} ryo`;
         el.title = `Hides: ${text}, worth ${worth} ryo. Take them to a built market in one of your towns and press Space to sell them.`; el.setAttribute('aria-label', el.title); } }
-    { const t = `${inv.bag?.filter(Boolean).length || 0} of 12`; if ($('.inventory-count').textContent !== t) $('.inventory-count').textContent = t; }
+    { const t = `${inv.bag?.filter(Boolean).length || 0} of ${inv.bag?.length || 24}`; if ($('.inventory-count').textContent !== t) $('.inventory-count').textContent = t; }
     { const t = `${keybinds.badge('inventory')} or ${keybinds.badge('character')} close`; if ($('.foot-close').textContent !== t) $('.foot-close').textContent = t; }
     const notice = game.state.clans[hero.owner]?.notice;
     $('.inventory-notice').textContent = notice && game.state.tick - notice.tick < 100 ? notice.text : '';

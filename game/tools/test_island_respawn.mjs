@@ -17,7 +17,7 @@ const g = createGame(options);
 const m = setupMatch(g, { clan: 'yakuza', difficulty: 'easy', mode: 'campaign', bots: data('data/bots.json'), spawns: options.district.spawns, test: { playerRyo: 5000 }, seed: 77 });
 const hero = g.state.entities[m.heroId], clan = g.state.clans.player;
 assert.ok(g.islandRespawn, 'campaign games have island respawn');
-const knockOut = () => { Object.assign(hero, { dead: true, hp: 0 }); hero.diedAt = g.state.tick - Math.ceil(U.rules.heroRespawnSeconds / DT) - 1; };
+const knockOut = () => { Object.assign(hero, { dead: true, hp: 0 }); hero.diedAt = g.state.tick - Math.ceil(Math.max(U.rules.heroRespawnSeconds, U.rules.knockout.seconds) / DT) - 1; delete hero.ko; };   // past the 45 s a player's hero lies there (frontier knockouts, 2026-11-30)
 
 // --- no town yet: the hero wakes by the gate on the island, not back in the city -------------------
 const [gx, gz] = g.gate.island;

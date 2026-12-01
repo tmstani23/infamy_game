@@ -74,6 +74,16 @@ const STYLE = `
 `;
 const COLORS = { you: ['#e9c27a', '#6ebe5a'], crew: ['#6ebe5a', '#6ebe5a'], enemy: ['#c8463a', '#c8463a'], neutral: ['#e0b04a', '#d9a23c'] };
 
+// a long name ("Matsuzo the traveller") gets a smaller font instead of being cut off; the card keeps its width
+// (2026-11-30). Measured once per unit, again only while the card is still hidden (no width yet).
+function fitName(el) {
+  el.style.fontSize = '';
+  if (!el.clientWidth) return false;
+  let px = parseFloat(getComputedStyle(el).fontSize) || 12;
+  while (el.scrollWidth > el.clientWidth + 1 && px > 8) { px -= 0.5; el.style.fontSize = px + 'px'; }
+  return true;
+}
+
 export function createUnitFrames({ game, units, catalog, crewInput, heroId, view, where = () => '', jump = () => {}, workerTarget=()=>null, send = () => {} }) {
   const style = document.createElement('style');
   style.textContent = STYLE;
@@ -126,7 +136,8 @@ export function createUnitFrames({ game, units, catalog, crewInput, heroId, view
       f.pic.style.backgroundImage = url ? `url(${url})` : '';
       if (url) f.model = e.model;
     }
-    if (f.id !== e.id) { f.id = e.id; set(f.name, 'textContent', (e.worker && (e.name || 'Worker '+e.worker)) || (e.shopkeeper && e.name) || (e.folk && e.type === 'civilian' && e.name) || ((e.cannon || e.surveyor) && e.name) || unitName(units, e.type === 'hero' ? e.model : (e.civ || e.type))); }
+    if (f.id !== e.id) { f.id = e.id; set(f.name, 'textContent', (e.worker && (e.name || 'Worker '+e.worker)) || (e.shopkeeper && e.name) || (e.folk && e.type === 'civilian' && e.name) || ((e.cannon || e.surveyor) && e.name) || unitName(units, e.type === 'hero' ? e.model : (e.civ || e.type))); f.fit = false; }
+    if (!f.fit) f.fit = fitName(f.name);
     const r = relation(e, hero), [c, bar] = COLORS[r.kind];
     f.c.style.setProperty('--c', c);
     f.c.style.setProperty('--bar', bar);
@@ -171,7 +182,7 @@ export function createUnitFrames({ game, units, catalog, crewInput, heroId, view
       target.c.dataset.owner=memory.owner;
       target.id = memory.id;
       const url = portrait(catalog, memory.model, null, CROP); target.pic.style.backgroundImage = url ? `url(${url})` : '';
-      target.name.textContent = unitName(units, memory.type === 'hero' ? memory.model : memory.type);
+      target.name.textContent = unitName(units, memory.type === 'hero' ? memory.model : memory.type); target.fit = fitName(target.name);
       target.hp.textContent = 'Last sighting'; target.fill.style.width = '0%'; target.effects.replaceChildren();
       target.status.textContent = memory.tracked ? 'Contract tracking' : memory.live ? 'In sight' : `Seen ${Math.floor(memory.age)}s ago`;
       target.c.style.setProperty('--c', '#9779b0'); target.c.title = `${target.name.textContent}: ${target.status.textContent}`;
@@ -187,7 +198,10 @@ export function createUnitFrames({ game, units, catalog, crewInput, heroId, view
     if (hover.c.hidden) return;
     fill(hover, game.state.entities[id], h);
     { const e = game.state.entities[id];   // a free horse of yours (a caught wild one too, 2026-11-26): say how to get on
-      if (e?.type === 'horse' && e.horseOwner === h.owner && !e.rider && !e.dead && !h.mounted) set(hover.status, 'textContent', 'Right-click to mount'); }
+      if (e?.type === 'horse' && e.horseOwner === h.owner && !e.rider && !e.dead && h.ride?.horse !== e.id) {
+        // with crew selected (the selection sticks) a right-click sends the nearest of them, except on your own mount (sim/mounts.js crewRide, 2026-11-30)
+        const crew = (crewInput.selected?.() || []).some(i => { const u = game.state.entities[i]; return u && u.owner === h.owner && u.type !== 'hero' && u.type !== 'horse' && !u.vehicle && !u.worker && !u.mounted && u.place === 'world'; });
+        set(hover.status, 'textContent', crew && game.state.clans[h.owner]?.mount !== e.id ? 'Right-click: selected crew ride her' : 'Right-click to mount'); } }
     const x = pointer.x + 18, y = pointer.y + 18;
     hover.c.style.left = `${Math.max(4, Math.min(x, innerWidth - hover.c.offsetWidth - 4))}px`;
     hover.c.style.top = `${Math.max(4, Math.min(y, innerHeight - hover.c.offsetHeight - 4))}px`;

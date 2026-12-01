@@ -9,6 +9,16 @@ export function campPropsInChunk(world,x0,z0,size) {
 // data/hidden_places.json, drawn by render/finds_fx.js). The old stand-ins (a ruined granary on each ruin, a cairn on
 // each cache) stood on top of those pieces (2026-11-30: a granary on the Samurai's grave), so nothing is put here now.
 export function findPropsInChunk() { return []; }
+// The relic places' hand-set look (2026-11-30): a centrepiece and a ring of props around it, from world_paint.json
+// dress (x,z of each place in data/hidden_places.json). The props are drawn only, like the camp props; the painting stands at centreAt and its solid boxes are walk blockers (sim/chunk_gen.js). Items are [art, dx, dz, scale?, flip?].
+export function dressPropsInChunk(dress,x0,z0,size) {
+  const out=[];
+  for(const d of dress?.places||[]) for(const [art,dx,dz,s=1,flip=0] of [[d.centre,...(d.centreAt||[0,0])],...(d.items||[])]) {
+    const x=d.x+dx,z=d.z+dz;
+    if(art&&x>=x0&&x<x0+size&&z>=z0&&z<z0+size) out.push({kind:'site_dress',art,x,z,s,flip:!!flip,feature:d.id});
+  }
+  return out;
+}
 
 // Loop 1 crossings: the river's unit direction at a ford or bridge, from its authored river line.
 export function riverDirection(world,f) {

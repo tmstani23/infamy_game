@@ -26,7 +26,7 @@ export function createShopUI({game,heroId,view,send,onOpen=()=>{},onClose=()=>{}
   const tiles={buy:stockIds.map(tile),sell:Array.from({length:INVENTORY_SLOTS},(_,i)=>tile(String(i)))};
   $('.shop-grid').addEventListener('mouseleave',()=>{if(hover!=null){hover=null;render();}});
   $('.shop-tabs').addEventListener('click',e=>{const t=e.target.closest('[data-tab]')?.dataset.tab;if(t&&t!==tab){tab=t;picked=hover=null;layout();render();}});
-  function layout(){const grid=$('.shop-grid');grid.replaceChildren(...(tab==='buy'?tiles.buy.filter(b=>M().stock.includes(b.dataset.key)):tiles[tab]));
+  function layout(){const grid=$('.shop-grid');grid.classList.toggle('sell',tab==='sell');grid.replaceChildren(...(tab==='buy'?tiles.buy.filter(b=>M().stock.includes(b.dataset.key)):tiles[tab]));
     {const pd=mode==='merchant'&&game.itemServices.merchantNear?.(hero());const road=pd?.peddlerShop;put($('.ms-eyebrow'),road?'Travelling peddler':M().eyebrow);put($('.shop-window h2'),road?pd.name||'Peddler':M().title);}root.dataset.mode=mode;root.setAttribute('aria-label',`${M().title} shop`);
     for(const b of root.querySelectorAll('[data-tab]')){const on=b.dataset.tab===tab;b.classList.toggle('on',on);b.setAttribute('aria-selected',String(on));}}
   // what a key means on the current tab: {id, price, ok, why}

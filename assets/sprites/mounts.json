@@ -316,39 +316,39 @@
     "feetUp": 0.525
   },
   "bear_attack": {
-    "size": 320,
-    "frames": 14,
-    "fps": 12,
-    "cellWorld": 6,
-    "feetUp": 1.131
-  },
-  "bear_death": {
-    "size": 320,
-    "frames": 11,
-    "fps": 12,
-    "cellWorld": 6,
-    "feetUp": 1.131
-  },
-  "bear_idle": {
-    "size": 320,
-    "frames": 12,
-    "fps": 12,
-    "cellWorld": 6,
-    "feetUp": 1.131
-  },
-  "bear_run": {
-    "size": 320,
-    "frames": 11,
-    "fps": 12,
-    "cellWorld": 6,
-    "feetUp": 1.131
-  },
-  "bear_walk": {
-    "size": 320,
+    "size": 352,
     "frames": 21,
     "fps": 12,
-    "cellWorld": 6,
-    "feetUp": 1.131
+    "cellWorld": 6.6,
+    "feetUp": 1.464
+  },
+  "bear_death": {
+    "size": 352,
+    "frames": 11,
+    "fps": 12,
+    "cellWorld": 6.6,
+    "feetUp": 1.464
+  },
+  "bear_idle": {
+    "size": 352,
+    "frames": 12,
+    "fps": 12,
+    "cellWorld": 6.6,
+    "feetUp": 1.464
+  },
+  "bear_run": {
+    "size": 352,
+    "frames": 11,
+    "fps": 12,
+    "cellWorld": 6.6,
+    "feetUp": 1.464
+  },
+  "bear_walk": {
+    "size": 352,
+    "frames": 21,
+    "fps": 12,
+    "cellWorld": 6.6,
+    "feetUp": 1.464
   },
   "boar_attack": {
     "size": 128,
@@ -477,12 +477,12 @@
     "feetUp": 0.498
   },
   "bear_swipe": {
-    "size": 320,
+    "size": 352,
     "dirs": 8,
     "frames": 10,
     "fps": 12,
-    "cellWorld": 6,
-    "feetUp": 1.131
+    "cellWorld": 6.6,
+    "feetUp": 1.464
   },
   "white_boar_attack": {
     "size": 256,

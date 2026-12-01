@@ -129,7 +129,9 @@ export function createMounts({ state, rules, spawn, nav, born, say }) {
     if (onIt) { dismount(onIt); onIt.order = { kind: 'stop' }; onIt.anim = 'idle'; return; }   // right-click the horse one of them rides: that one gets off and waits there (2026-11-08)
     const want = group.filter(u => !u.mounted).sort((a, b) => Math.hypot(a.x - picked.x, a.z - picked.z) - Math.hypot(b.x - picked.x, b.z - picked.z));
     if (!want.length) return;
-    // the boss's own mount carries only him (2026-11-08): she tosses her head (render: refuseMount)
+    // the boss's own mount carries only him (2026-11-08): with crew selected, a right-click on her puts HIM on her (2026-11-30:
+    // the selection sticks, so right-clicking a freshly caught horse, which becomes his mount, did nothing); on her already, she tosses her head
+    if (picked.id === mountOf(e.owner)?.id && !picked.rider && e.ride?.horse !== picked.id) return command(e, { horse: c.horse });
     if (picked.id === mountOf(e.owner)?.id || state.entities[picked.rider]?.type === 'hero') { state.casts?.push({ kind: 'refuseMount', a: picked.id, x: picked.x, z: picked.z, place: picked.place }); return; }
     if (picked.rider) return say(e.owner, 'Someone already rides her');
     // one right-click, one rider (2026-11-10): only the nearest of them takes this horse, and he runs over to
