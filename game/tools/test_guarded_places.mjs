@@ -120,6 +120,11 @@ function state(id) { return S.entities[id]; }
   put(lead.x + G.aggro + 4, lead.z); one.hitBy = { id: hero.id, tick: S.tick }; g.wildAnimals.provoke(one, me); run(40);
   assert.ok(lead.wm.allOut && lead.wm.clan === me, 'the leader always joins, all out');
   assert.equal(lead.wm.prey, hero.id, 'and goes for the hero even with no crew near');
+  // the whole pack fights to the end (2026-12-01): a badly hurt pack wolf neither limps off nor runs
+  hero.hp = hero.maxHp = 1e6; one.hp = Math.round((one.maxHp || 100) * .2); const modes = new Set();
+  for (let i = 0; i < 300; i++) { g.step([]); for (const w of wolves) if (!w.dead) modes.add(w.wm.mode); }
+  assert.ok(!modes.has('flee') && !modes.has('limp'), `no wolf of the pack falls back (${[...modes]})`);
+  assert.ok(wolves.filter(w => !w.dead).every(w => w.wm.clan === me), 'all still on the hero');
   put(60, 60); run(400); }
 // 5. a bot that clears a place gets nothing
 const bot = Object.keys(S.clans).find(c => S.clans[c].bot);

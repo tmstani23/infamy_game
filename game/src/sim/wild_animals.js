@@ -42,6 +42,8 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
   const range = ([a, b]) => a + rng() * (b - a);
   const speciesOf = e => SP[e?.species];
   const predator = e => !!speciesOf(e)?.predator;
+  // a boss and a guarded place's own predators (the pale wolf's pack) fight to the end: no falling back, no limping off, no running (2026-12-01)
+  const fierce = e => !!e.boss || (!!e.guarded && predator(e));
   const animals = () => Object.values(state.entities).filter(e => e.wildlife);
   const alive = e => e && !e.dead && !e.downed;
   // somebody on the island that animals mind (anyone but another animal and the ones tucked away)
@@ -234,8 +236,8 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
     const hurt = sp.predator === 'lone' ? lead.hp <= (lead.maxHp || statsOf(lead).hp) * (H.loneBreakAt ?? 0.3) : pack.length <= Math.ceil(size * (H.breakAt ?? 0.5)) && size > 1;
     const crowd = people.filter(p => p.owner === clan && dist(p, lead) <= (H.groupRadius ?? 18) + 4).length > (H.bigGroup ?? 9);
     const stalking = pack.some(e => e.wm.mode === 'stalk'), prey = people.some(p => p.owner === clan && pack.some(e => dist(p, e) <= (stalking ? (H.range ?? 260) + 40 : H.lose ?? 70)));
-    const allOut = pack.some(e => e.wm.allOut || e.boss);   // hit: they fight to the end, only losing you ends it; a boss's pack (the pale wolf) never breaks off (2026-11-30)
-    if ((!allOut && (hurt || crowd)) || !prey || pack.every(e => state.tick > (e.wm.huntEnd ?? 0))) endHunt(d, pack, !allOut && (hurt || crowd));
+    const allOut = pack.some(e => e.wm.allOut || fierce(e));   // hit: they fight to the end, only losing you ends it; a boss's pack (the pale wolf) never breaks off (2026-11-30)
+    if ((!allOut && (hurt || crowd)) || !prey || (!pack.some(fierce) && pack.every(e => state.tick > (e.wm.huntEnd ?? 0)))) endHunt(d, pack, !allOut && (hurt || crowd));
   }
   function endHunt(d, pack, run) {
     for (const e of pack) {
@@ -254,7 +256,7 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
   function flee(e, fx, fz, herd = true) {
     const m = e.wm;
     if (!m || (m.mode === 'flee' && state.tick < m.until - secs(1))) return;
-    if (e.guarded && !predator(e)) return;   // a place's own beast (the white boar at the fallen mine) never runs
+    if (e.guarded) return;   // a place's own beasts never run: the white boar at the fallen mine, the pale wolf's pack (2026-12-01)
     if (m.spent > state.tick) return;   // run down: it stands, spent, for a few seconds
     const T = R.tire || {};
     if (!predator(e) && (m.flights || 0) + 1 >= (T.spentAt ?? 4) && state.tick - (m.lastFlee ?? -1e9) < secs(T.window ?? 30) && state.tick - (m.spentFrom ?? -1e9) > secs(T.spentGap ?? 10)) {
@@ -373,7 +375,7 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
     // ('limp': a dash away from them), turns and doubles back for one last bite ('last'), and then runs off for good.
     // Bears and a boss (the pale wolf, e.boss) never break off this way. Once per fight: it is not hurt enough to
     // break again until it has healed past lowAt.
-    if (!lone && !e.boss && speciesOf(e)?.predator === 'pack') {
+    if (!lone && !fierce(e) && speciesOf(e)?.predator === 'pack') {
       const low = e.hp <= (e.maxHp || unit.hp) * (H.lowAt ?? 0.25);
       if (!low) delete m.lastDone;
       if (low && !m.lastDone && m.mode !== 'limp' && m.mode !== 'last' && !e.swing) {
@@ -405,7 +407,7 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
     }
     // hunt: finish a bite in progress, then (wolves) fall back a few strides
     if (e.swing) { attack(e, state.entities[e.swing.target]); m.bit = true; return; }
-    if (m.bit && !lone && !m.allOut && !e.boss) {   // a pack leader (Shiroga) never falls back either (2026-12-01)
+    if (m.bit && !lone && !m.allOut && !fierce(e)) {   // a pack leader (Shiroga) never falls back either (2026-12-01)
       // all out once hit: no falling back
       delete m.bit;
       const t = state.entities[m.prey], a = t ? Math.atan2(e.z - t.z, e.x - t.x) + (rng() - 0.5) * 1.2 : rng() * Math.PI * 2, r = H.backOff ?? 6;
@@ -419,7 +421,7 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
       let best = null, bs = Infinity;
       for (const p of people) {
         if (p.owner !== m.clan || dist(p, e) > (H.reach ?? 30)) continue;
-        if (p.type === 'hero' && !lone && !m.allOut && !e.boss) continue;   // the pack leader goes for the hero too
+        if (p.type === 'hero' && !lone && !m.allOut && !fierce(e)) continue;   // the pack leader goes for the hero too
         const friends = people.filter(o => o !== p && o.owner === p.owner && dist(o, p) <= 5).length;
         const sc = dist(p, e) * 0.3 + (p.hp / (p.maxHp || statsOf(p).hp || 1)) * 12 + friends * 2;
         if (sc < bs) { bs = sc; best = p; }

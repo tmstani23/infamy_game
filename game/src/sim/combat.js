@@ -121,7 +121,7 @@ export function createCombat({ knockouts = null, options, decide=(k,e,search)=>s
       if (!h.assistCrew?.length || h.dead || h.downed || h.jailed || !fair(h, t) || !sees(h, t)
         || Math.hypot(t.x - h.x, t.z - h.z) > LOCK_RANGE) continue;
       for (const u of Object.values(state.entities)) {
-        if (!h.assistCrew.includes(u.id) || u.owner !== h.owner || u.type === 'hero' || u.guard || u.dead || u.downed || u.jailed || u.smokePassive || u.place !== h.place || !fair(u, t)) continue;
+        if (!h.assistCrew.includes(u.id) || u.owner !== h.owner || u.type === 'hero' || u.guard || u.dead || u.downed || u.jailed || u.smokePassive || u.revive || u.place !== h.place || !fair(u, t)) continue;   // a reviver keeps at it (2026-12-01)
         const o = u.order;
         if (o?.kind === 'move' && !o.arrived) continue; // finish a deliberate move before joining the hero
         if (o?.kind === 'attack' && o.assist !== h.id) continue;

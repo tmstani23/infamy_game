@@ -10,7 +10,7 @@
 // The hero lying there keeps the island awake around him (sim/areas.js), so bosses, bandits and animals stay and go on
 // with what they were doing (fix list: they used to vanish the moment he fell). Bots keep the old rules.
 // Down state: a hero is e.dead with diedAt; crew are e.downed with downedAt. e.ko = { until } marks a held knockout.
-export function createKnockouts({ state, rules = {}, tickRate = 20, moveTo, nearestEnemy, say = () => {} }) {
+export function createKnockouts({ state, rules = {}, tickRate = 20, moveTo, nearestEnemy, say = () => {}, dismount = () => {} }) {
   const R = { seconds: 45, reviveSeconds: 5, reviveHp: 0.3, reach: 1.6, autoRange: 20, calmRange: 12, calmSeconds: 5, ...(rules || {}) };
   const ticks = s => Math.round(s * tickRate);
   const down = e => !!e && (e.type === 'hero' ? !!e.dead : !!e.downed && !e.dead);
@@ -32,6 +32,7 @@ export function createKnockouts({ state, rules = {}, tickRate = 20, moveTo, near
     delete t.dead; delete t.downed; delete t.diedAt; delete t.downedAt; delete t.ko; delete t.released; delete t.hitBy;
     t.revivedAt = state.tick;
     state.news.push({ kind: 'revived', clan: t.owner, id: t.id, by: by.id, x: t.x, z: t.z });
+    state.casts?.push({ kind: 'revived', id: t.id, x: t.x, z: t.z, place: t.place });   // the getting-up effect (render/boss_fx.js revived)
     if (t.type === 'hero') say(state.clans[t.owner], 'Back on your feet');
   }
   // one revive step for a unit with e.revive = { target, start }; false when it is over (done, broken or impossible)
@@ -40,37 +41,50 @@ export function createKnockouts({ state, rules = {}, tickRate = 20, moveTo, near
     if (!t || t.owner !== e.owner || !down(t) || t.place !== e.place || (!holds(t) && !Number.isFinite(r.start))) { delete e.revive; return false; }
     if (e.order !== r.order) { delete e.revive; return false; }   // a new order given meanwhile takes over
     // any hit on either breaks it off (2026-11-30)
+    // (2026-12-01: every refusal or break says why on the notice line)
     if (Number.isFinite(r.start) && ((e.hitBy?.tick ?? -1) >= r.start || (t.hitBy?.tick ?? -1) >= r.start)) {
       delete e.revive; e.anim = 'idle';
-      if (player(e)) say(state.clans[e.owner], 'Revive broken off by a hit');
+      if (player(e)) say(state.clans[e.owner], (e.hitBy?.tick ?? -1) >= r.start ? 'Revive broken, the reviver was hit' : 'Revive broken, they were hit again');
       return false;
     }
     if (Math.hypot(t.x - e.x, t.z - e.z) > R.reach) {
       r.start = null;
-      if (!moveTo(e, unit, t.x, t.z, true)) { delete e.revive; return false; }
+      if (!moveTo(e, unit, t.x, t.z, true)) { delete e.revive; if (player(e)) say(state.clans[e.owner], 'No way through to revive them'); return false; }
       return true;
     }
     delete e.swing;
     e.anim = 'idle';
-    if (!Number.isFinite(r.start)) r.start = state.tick;
-    if (state.tick - r.start >= ticks(R.reviveSeconds)) { delete e.revive; raise(t, e); return false; }
+    if (!Number.isFinite(r.start)) {
+      r.start = state.tick; r.len = ticks(R.reviveSeconds);
+      if (e.mounted) dismount(e);
+      if (player(e)) say(state.clans[e.owner], `${t.type === 'hero' ? (r.auto ? 'Your crew are reviving you' : 'Reviving the boss') : 'Reviving'}, ${R.reviveSeconds} s, any hit breaks it`);
+    }
+    if (state.tick - r.start >= ticks(R.reviveSeconds)) { delete e.revive; raise(t, e); if (r.prev) e.order = r.prev; return false; }
     return true;
   }
-  const able = u => !!u && !u.dead && !u.downed && !u.jailed && !u.aboard && !u.inShip && !u.mounted && u.type !== 'horse' && !u.ship;
+  // on horseback is fine: they get off to kneel (2026-12-01: a mounted hero was refused, why a revive did nothing)
+  const able = u => !!u && !u.dead && !u.downed && !u.jailed && !u.aboard && !u.inShip && u.type !== 'horse' && !u.ship && !u.cavalry;
   // Shift + right-click a downed ally: { type: 'knockout', action: 'revive', target, units } (the nearest selected
   // crew member goes, else the hero); { action: 'release', target } lets one of your own go now
   function command(e, c) {
     const t = state.entities[c.target ?? e.id];
     if (!t || t.owner !== e.owner) return;
     if (c.action === 'release') { if (down(t) && applies(t)) { t.released = true; for (const u of Object.values(state.entities)) if (u.revive?.target === t.id) delete u.revive; } return; }
-    if (c.action !== 'revive' || !down(t) || !holds(t)) return;
+    if (c.action !== 'revive' || !down(t)) return;
+    if (!holds(t)) { say(state.clans[e.owner], t.released ? 'Released, too late to revive' : 'Too late to revive them'); return; }
     const pool = (Array.isArray(c.units) && c.units.length ? c.units : [e.id]).map(id => state.entities[id])
       .filter(u => able(u) && u.owner === e.owner && u.place === t.place && u.id !== t.id);
     const by = pool.sort((a, b) => Math.hypot(a.x - t.x, a.z - t.z) - Math.hypot(b.x - t.x, b.z - t.z))[0];
-    if (!by) { say(state.clans[e.owner], 'Nobody free to revive them'); return; }
+    if (!by) { say(state.clans[e.owner], 'Nobody free to revive them (aboard, down or elsewhere)'); return; }
     for (const u of Object.values(state.entities)) if (u !== by && u.revive?.target === t.id) delete u.revive;
-    delete by.execute; delete by.lootTarget; delete by.swing;
-    by.revive = { target: t.id, start: null, order: by.order };
+    delete by.execute; delete by.lootTarget; delete by.swing; delete by.attackTarget;
+    if (by.mounted) dismount(by);
+    // crew drop what they were doing (an attack order ending, or the hero's assist call, used to cancel the revive
+    // silently, 2026-12-01); a follow order comes back once they are done
+    const prev = by.order?.kind === 'follow' ? by.order : null;
+    if (by.type !== 'hero') by.order = { kind: 'move', x: by.x, z: by.z, arrived: true };
+    by.revive = { target: t.id, start: null, order: by.order, prev };
+    say(state.clans[e.owner], `${by.type === 'hero' ? 'You go' : 'Sending crew'} to revive them`);
   }
   // crew out of combat revive downed friends on their own: the hero first, then the nearest
   function auto() {

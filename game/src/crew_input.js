@@ -264,7 +264,7 @@ export function createCrewInput({ game, view, heroId, send, box }) {
     // unit sends the selected crew instead (below). On the ground both stay crew orders.
     // Shift + right-click a downed ally (frontier knockouts 2026-11-30): the nearest selected crew member, or the
     // hero with nothing selected, walks over and revives them in 5 s; any hit breaks it off
-    if (e.button === 2 && e.shiftKey) { const ally = unitAt(e.clientX, e.clientY, downedAllies()); if (ally) { send({ id: heroId, type: 'knockout', action: 'revive', target: ally.id, units: mine().filter(id => id !== ally.id) }); return; } }
+    if (e.button === 2 && e.shiftKey) { const ally = unitAt(e.clientX, e.clientY, downedAllies(), 40); if (ally) { send({ id: heroId, type: 'knockout', action: 'revive', target: ally.id, units: mine().filter(id => id !== ally.id) }); return; } }   // a body lying flat: a wider reach (2026-12-01)
     const pointed = e.button === 2 && target();
     const body = e.button === 2 && (!pointed || pointed.downed) && unitAt(e.clientX, e.clientY, bodies());
     if (body) {

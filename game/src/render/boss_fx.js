@@ -504,9 +504,45 @@ export function createBossFx({ scene, texBase = 'art/fx/' }) {
     }
     for (const [key, m] of markers) {
       m.k += ((time - m.seen < .15 ? 1 : 0) - m.k) * (1 - Math.exp(-dt * (m.k < .5 ? 4 : 2.5)));
-      ({ boss: tickBoss, rage: tickRage, mend: tickMend, blind: tickBlind, bleed: tickBleed })[m.kind](m, dt);
+      ({ boss: tickBoss, rage: tickRage, mend: tickMend, blind: tickBlind, bleed: tickBleed, revive: tickRevive })[m.kind](m, dt);
       if (time - m.seen > 2 && m.k < .02) { m.parts.forEach(drop); markers.delete(key); }
     }
+  }
+
+  // =====================================================================================================================
+  // REVIVE (frontier knockouts, 2026-12-01; our painted green heal, no lantern): while a friend kneels 5 s over a
+  // knocked out one, the heal language in a muted jade gathers on him: a ring of leaves of light under him turning and
+  // closing in, a faint column of light over him, leaves of light drifting up off him, all rising steadily to a peak as
+  // he gets up (k 0..1). revived(): a lotus of light opens at his feet and is released. Somewhat see-through.
+  const REV = { col: [.26, .54, .34], hot: [.92, .9, .6], rate: [.7, 1.2], ring: 2.2, column: 1.3 };
+  // id: the one being revived at (x, z); k: 0..1 of the 5 s
+  function revive(id, x, z, k = 0) {
+    const m = marker(id, 'revive'); m.x = x; m.z = z; m.p = Math.max(0, Math.min(1, k));
+    if (!m.parts.length) {
+      m.ph = .6; m.leaf = .3;
+      m.parts.push(spr('heal_ring', REV.ring, { ground: true, color: REV.col, hot: REV.hot, add: true, order: 6, flow: .15, hotK: .4 }),   // a ring of leaves of light under him, closing in
+        spr('heal_column', REV.column, { color: REV.col, hot: REV.hot, add: true, flow: .6, h: 1.2, hotK: .35 }));                    // a soft column of green light over him
+    }
+  }
+  function tickRevive(m, dt) {
+    m.t += dt;
+    m.ph = (m.ph + dt * (REV.rate[0] + (REV.rate[1] - REV.rate[0]) * m.p)) % 1;   // a slow pulse, quickening as he comes round
+    const beat = Math.sin(m.ph * Math.PI) ** 2, up = outc(m.p), [ring, col] = m.parts;   // up: rises steadily to its peak as he gets up
+    onGround(ring, m.x, m.z, .05); ring.rotation.z += dt * (.2 + .3 * m.p); ring.scale.setScalar(REV.ring * (1.4 - .45 * up));
+    set(ring, m.k * (.3 + .22 * up) * (.9 + .1 * beat));
+    col.position.set(m.x, .7, m.z); col.scale.set(REV.column * (.85 + .15 * up), REV.column * 1.2 * (.55 + .45 * up), 1); set(col, m.k * (.03 + .11 * up) * (.88 + .12 * beat));
+    // leaves of light drifting up off him, more of them as it goes on
+    if ((m.leaf -= dt) <= 0 && m.k > .5) {
+      m.leaf = .9 - .45 * m.p;
+      const w = Math.random() < .6;   // brush wisps of light, now and then a few leaves
+      fling(w ? pick(WISPS) : 'petals', m.x + rand(-.4, .4), .3, m.z + rand(-.4, .4), rand(-.12, .12), rand(.45, .75), rand(-.12, .12), { size: w ? rand(.5, .8) : rand(.35, .5), life: rand(1.2, 1.6), color: REV.col, add: true, drag: .5, alpha: (w ? .26 : .16) + .2 * up, grow: 1.25, flow: .8, turn: false, hotK: .5 });
+    }
+  }
+  // he gets up: a lotus of light opens at his feet as he stands and is released, fading fast
+  function revived(x, z) {
+    const lo = spr('heal_lotus', 1.7, { ground: true, color: REV.col, hot: REV.hot, add: true, order: 6, flow: .3, hotK: .4 }); onGround(lo, x, z, .05);
+    run(.9, t => { const k = t / .9, [a, e] = life3(k, .22, .08, .7); lo.scale.setScalar(1.7 * (.7 + .5 * outc(k))); set(lo, a, e); }, () => drop(lo));
+    for (let i = 0; i < 4; i++) { const a = rand(0, 6.283); fling(pick(WISPS), x + Math.cos(a) * .5, 1.3, z + Math.sin(a) * .5, Math.cos(a) * .8, rand(1, 1.5), Math.sin(a) * .8, { size: rand(.5, .7), life: 1, color: REV.col, add: true, drag: 1, alpha: .28, grow: 1.4, flow: .8, turn: false, hotK: .5 }); }   // released up and out, off his body
   }
 
   // =====================================================================================================================
@@ -534,5 +570,5 @@ export function createBossFx({ scene, texBase = 'art/fx/' }) {
     const an = Math.atan2(dz, dx);
     for (let i = 0; i < Math.round((big ? 30 : 22) * scale); i++) { const a = an + rand(-.6, .6), v = rand(1.5, 4); soft.emit({ x, y: y + gy(x, z), z, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: rand(-.2, .8), gravity: 14, drag: 1.2, life: rand(.3, .6), size: rand(.16, .34), color: pick(DOTBLOOD), alpha: 1, shape: SHAPE.dot }); }
   }
-  return { ready, boss, keg, kegBlast, rear, slam, rake, stun, howl, add, rage, net, shot, fireArrow, stormMark, storm, flickerStart, flicker, rally, mend, dust, hooves, blind, bleed, update };
+  return { ready, boss, keg, kegBlast, rear, slam, rake, stun, howl, add, rage, net, shot, fireArrow, stormMark, storm, flickerStart, flicker, rally, mend, dust, hooves, blind, bleed, revive, revived, update };
 }

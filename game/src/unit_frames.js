@@ -201,7 +201,10 @@ export function createUnitFrames({ game, units, catalog, crewInput, heroId, view
       if (e?.type === 'horse' && e.horseOwner === h.owner && !e.rider && !e.dead && h.ride?.horse !== e.id) {
         // with crew selected (the selection sticks) a right-click sends the nearest of them, except on your own mount (sim/mounts.js crewRide, 2026-11-30)
         const crew = (crewInput.selected?.() || []).some(i => { const u = game.state.entities[i]; return u && u.owner === h.owner && u.type !== 'hero' && u.type !== 'horse' && !u.vehicle && !u.worker && !u.mounted && u.place === 'world'; });
-        set(hover.status, 'textContent', crew && game.state.clans[h.owner]?.mount !== e.id ? 'Right-click: selected crew ride her' : 'Right-click to mount'); } }
+        set(hover.status, 'textContent', crew && game.state.clans[h.owner]?.mount !== e.id ? 'Right-click: selected crew ride her' : 'Right-click to mount'); }
+      // a knocked out crew member of yours on the island (sim/knockouts.js, 2026-12-01): say how to revive them
+      if (e && e.owner === h.owner && e.downed && !e.dead && e.ko && !e.released && e.place === 'world')
+        set(hover.status, 'textContent', Object.values(game.state.entities).some(u => u.revive?.target === e.id) ? 'Being revived' : 'Shift + right-click to revive'); }
     const x = pointer.x + 18, y = pointer.y + 18;
     hover.c.style.left = `${Math.max(4, Math.min(x, innerWidth - hover.c.offsetWidth - 4))}px`;
     hover.c.style.top = `${Math.max(4, Math.min(y, innerHeight - hover.c.offsetHeight - 4))}px`;

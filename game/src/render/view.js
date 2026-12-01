@@ -690,6 +690,7 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
       folkFx.cast(c);   // the hermit's brew going off
       sayFx.cast(c);   // a line of speech (sim/shakedown.js)
       if (bossFx && c.kind?.startsWith?.('boss') && (c.place || 'world') === 'world' && ((heroPlace === 'world' && !cityView) || worldView)) bossCast(c, castState);   // guarded place bosses (P4)
+      if (bossFx && c.kind === 'revived' && ((heroPlace === 'world' && !cityView) || worldView)) bossFx.revived(c.x, c.z);   // a knocked out friend gets up (sim/knockouts.js, 2026-12-01)
       if (relicFx && c.kind?.startsWith?.('relic') && ((heroPlace === 'world' && !cityView) || worldView)) {   // relics (P4)
         if (c.kind === 'relicSmoke') relicFx.smoke(c.x, c.z, { radius: c.r, seconds: c.seconds });
         else if (c.kind === 'relicHeal') relicFx.heal(() => { const p = sprites.get(c.a)?.pos; return p ? [p.x, p.z] : null; }, { seconds: c.seconds });
@@ -764,6 +765,8 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
       if (e.place !== 'world' || e.dead || e.downed) continue;
       const s = sprites.get(e.id); if (!s?.thing?.mesh?.visible) continue;
       const p = s.pos, b = e.buffs, on = k => (b?.[k]?.until ?? -1) > state.tick;
+      // kneeling over a knocked out friend (sim/knockouts.js, 2026-12-01): lamplight and breath on him while it lasts
+      if (e.revive && Number.isFinite(e.revive.start)) { const tp = sprites.get(e.revive.target)?.pos; if (tp) bossFx.revive(e.revive.target, tp.x, tp.z, (state.tick - e.revive.start) / (e.revive.len || 100), p.x, p.z); }
       if (e.boss) bossFx.boss(e.id, p.x, p.z, { color: BOSS_COL[e.boss.ability?.kind] || (e.boss.bleed ? BOSS_COL.dust : [.85, .45, .2]), size: (e.boss.scale || 1.4) / 1.4 });
       if (e.bossFx?.dash) { const d = e.bossFx.dash, l = Math.hypot(d.x1 - d.x0, d.z1 - d.z0) || 1, v = l / (d.ticks / 20); bossFx.hooves(p.x, p.z, (d.x1 - d.x0) / l * v, (d.z1 - d.z0) / l * v); }   // dust off the charging boar
       if (!b) continue;

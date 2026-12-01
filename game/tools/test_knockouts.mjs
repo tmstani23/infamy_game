@@ -111,6 +111,34 @@ assert.equal(hero.revive?.target, mate.id, 'nothing selected: the hero goes');
 run(7);
 assert.ok(up(mate) && at30(mate), 'the hero revived his crew member');
 
+// 9. on horseback is no bar (2026-12-01: a mounted hero was refused): he gets off and goes
+park(hero, X, Z); away(); park(mate, X + 3, Z); run(0.5);
+Object.assign(mate, { hp: 0, downed: true, downedAt: S.tick, anim: 'death' }); delete mate.ko; run(0.1);
+Object.assign(hero, { mounted: true });
+run(0.05, [{ id: hero.id, type: 'knockout', action: 'revive', target: mate.id, units: [] }]);
+assert.ok(hero.revive?.target === mate.id && !hero.mounted, 'the mounted hero got off to revive');
+assert.match(S.clans[me].notice?.text || '', /revive/i, 'a notice says so');
+run(7);
+assert.ok(up(mate), 'revived from horseback');
+
+// 10. a crew member busy attacking drops it and revives; the hero's assist call does not pull them back
+park(hero, X, Z); away(); park(mate, X + 3, Z); park(medic, X + 6, Z); run(0.5);
+Object.assign(mate, { hp: 0, downed: true, downedAt: S.tick, anim: 'death' }); delete mate.ko; run(0.1);
+medic.order = { kind: 'attack', target: 'nobody', assist: hero.id };
+run(0.05, [{ id: hero.id, type: 'knockout', action: 'revive', target: mate.id, units: [medic.id] }]);
+assert.equal(medic.revive?.target, mate.id);
+run(7);
+assert.ok(up(mate), 'revived by the crew member who was attacking');
+
+// 11. refused or broken: the notice line says why
+park(hero, X, Z); away(); park(mate, X + 3, Z); park(medic, X + 4, Z); run(0.5);
+Object.assign(mate, { hp: 0, downed: true, downedAt: S.tick, anim: 'death' }); delete mate.ko; run(0.1);
+run(0.05, [{ id: hero.id, type: 'knockout', action: 'revive', target: mate.id, units: [medic.id] }]);
+run(1.5); medic.hitBy = { id: 'someone', tick: S.tick }; run(0.1);
+assert.match(S.clans[me].notice?.text || '', /broken/i, 'broken: the notice says so');
+mate.released = true; run(0.05, [{ id: hero.id, type: 'knockout', action: 'revive', target: mate.id, units: [medic.id] }]);
+assert.ok(!medic.revive, 'released: no revive (the carry-off notice says where they went)');
+
 // 8. crew left alone are carried off after 45 s as before
 park(hero, X - 30, Z); away(); run(0.5);
 const lone = crew[0]; park(lone, X, Z); run(0.1);

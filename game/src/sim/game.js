@@ -197,7 +197,7 @@ export function createGame(options) {
   const groundItems = createGroundItems({ state, give: (owner, id) => itemServices.give(owner, id), moveTo: (...a) => moveTo(...a) });   // dropped bag items (2026-11-26)
   // frontier knockouts (fix list group E, 2026-11-30): down 45 s where they fell, Release, Shift + right-click revive (sim/knockouts.js)
   const knockouts = createKnockouts({ state, rules: units?.rules?.knockout, tickRate: TICK_RATE, moveTo: (...a) => moveTo(...a), nearestEnemy: (...a) => combat.nearestEnemy(...a),
-    say: (clan, text) => { if (clan) clan.notice = { tick: state.tick, text }; } });
+    say: (clan, text) => { if (clan) clan.notice = { tick: state.tick, text }; }, dismount: u => mounts?.dismount(u) });
   // territory: the street around each owned business, quarters and the season score (sim/territory.js)
   const scoreOf = Object.fromEntries(Object.entries(units?.rules?.businesses || {}).map(([k, v]) => [k, v.score || 0]));
   const leader = createLeader({ state, standings: () => territory?.standings() || [], rules: units?.rules?.leader });   // ganging up on the leader (sim/leader.js)
