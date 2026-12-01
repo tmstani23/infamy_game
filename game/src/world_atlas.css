@@ -68,9 +68,14 @@ body #gamemap .atlas-plaque { position:absolute; left:50%; bottom:8px; transform
 body #gamemap .atlas-hud .atlas-hover b { display:block; font-size:17px; line-height:1.3; font-weight:700; color:#f6dfa6; text-shadow:0 1px 2px #000; }
 body #gamemap .atlas-hud .atlas-hover span { display:block; font-size:13px; line-height:1.35; color:#d9c39a; }
 /* hover plaque (2026-12-01, zone labels rework): holder crest on the left, zone and holder, your towns, the biome in its colour */
-body #gamemap .atlas-hud .atlas-hover.crested { display:flex; align-items:center; gap:14px; text-align:left; }
+body #gamemap .atlas-hud .atlas-hover { display:flex; align-items:center; gap:14px; text-align:left; height:108px; overflow:hidden; }
+body #gamemap .atlas-hud .atlas-hover .zcrest.none { visibility:hidden; }
+/* fixed size (2026-12-01): one line per row, cut with an ellipsis, so the plaque never grows or shrinks */
+body #gamemap .atlas-hud .atlas-plaque { width:min(600px, 62%); min-width:0; max-width:none; box-sizing:border-box; }
+body #gamemap .atlas-hud .atlas-hover .ztext > * { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+body #gamemap .atlas-hud .atlas-hover .zd { color:#e2cc9e; }
 body #gamemap .atlas-hud .atlas-hover .zcrest { flex:none; width:50px; height:50px; -webkit-mask:var(--pc) center/contain no-repeat; mask:var(--pc) center/contain no-repeat; }
-body #gamemap .atlas-hud .atlas-hover .ztext { min-width:0; }
+body #gamemap .atlas-hud .atlas-hover .ztext { flex:1; min-width:0; }
 body #gamemap .atlas-hud .atlas-hover .zl { font-size:15px; color:#e9cf8f; }
 body #gamemap .atlas-hud .atlas-hover .zl i { font-style:normal; font-weight:700; }
 body #gamemap .atlas-hud .atlas-hover .zt { color:#cdb58a; }
@@ -100,3 +105,4 @@ body #gamemap .townhover b { font:700 15px/1.3 var(--ln-font, Georgia, serif); c
 body #gamemap .townhover i { color:#b0946a; } body #gamemap .townhover span { color:#a88a5e; }
 /* the open map covers the world (2026-12-01): world-space badges, hints and hover cards from the town under it stay hidden */
 body:has(#gamemap:not([hidden])) :is(#garrisonbadges, #structbars, #townhover, #townflash, #garhint) { display:none !important; }
+body #gamemap.game-map.world .atlas-hud .worldlocation, body #gamemap.game-map.world .atlas-hud .worldlocation:empty { display:block; height:15px; overflow:hidden; white-space:nowrap; }

@@ -285,18 +285,26 @@ export function createGameMap({ openTown = () => {}, viewTown = null, openGoal =
   // World map hover plaque (2026-12-01): a colour mixed toward the plaque's cream so dark biome and clan colours read
   const lighten = (hex, t) => { const n = parseInt(String(hex).slice(1), 16), c = [n >> 16, n >> 8 & 255, n & 255], m = [243, 226, 191];
     return `rgb(${c.map((v, i) => Math.round(v + (m[i] - v) * t)).join(',')})`; };
+  // The plaque never changes size (2026-12-01): a crest slot and six one-line rows, always all present, cut with
+  // an ellipsis when long. Row 2 holds a hovered mark's details (a ford's river, a site's soil, a spot), which used
+  // to open a second card at the cursor; plaqueDetail is set by the map's mousemove handler below.
+  let plaqueDetail = '';
+  const NB = ' ';
+  const plaqueRows = (crest, title, detail, zone, towns, bio) => `${crest || '<div class="zcrest none"></div>'}<div class="ztext"><b>${title}</b>`
+    + `<span class="zd">${detail || NB}</span><span class="zl">${zone || NB}</span><span class="zt">${towns || NB}</span>${bio || `<span class="bio">${NB}</span>`}</div>`;
+  const hoverIdle = plaqueRows('', 'Hover the map', 'Zone, biome and grid square');
   const hoverHtml = info => {
-    const head = String(info.feature || info.zone || info.biome).replace(' · ', ' '), z = info.campaignZone, out = [];
-    if (info.feature && info.zone) out.push(`<span>${esc(info.zone)}</span>`);
-    if (z) {
-      const who = z.status === 'rival' ? `held by the <i style="color:${lighten(z.color, 0.35)}">${esc(z.text.replace(/^Held by the /, ''))}</i>`
-        : z.status === 'you' ? `<i style="color:${lighten(z.color, 0.2)}">held by you</i>` : z.status === 'contested' ? '<i style="color:#e58a6a">contested</i>'
-        : z.status === 'free' ? 'free' : 'no towns known';
-      out.push(`<span class="zl">${esc(z.name)}, ${who}</span><span class="zt">Your towns here ${z.mine} of ${z.cap}</span>`);
-    }
-    out.push(`<span class="bio" style="color:${lighten(info.biomeColor || '#a9b9a0', 0.3)}">${esc(info.biome)}<small>square ${esc(info.grid)}</small></span>`);
-    const text = `<div class="ztext"><b>${esc(head)}</b>${out.join('')}</div>`;
-    return z?.faction ? `<div class="zcrest" style="--pc:url(../assets/ui/crests/${esc(z.faction)}_96.png);background:${lighten(z.color || '#888888', 0.3)}"></div>${text}` : text;
+    const z = info.campaignZone, feat = info.feature ? String(info.feature).replace(' · ', ' ') : '', long = feat.length > 38;
+    const title = feat && !long ? feat : info.zone || info.biome, detail = long ? feat : plaqueDetail;
+    const region = feat && !long && info.zone ? `${esc(info.zone)}, ` : '';   // a mark's title on top, so its region leads the zone row
+    const who = !z ? '' : z.status === 'rival' ? `held by the <i style="color:${lighten(z.color, 0.35)}">${esc(z.text.replace(/^Held by the /, ''))}</i>`
+      : z.status === 'you' ? `<i style="color:${lighten(z.color, 0.2)}">held by you</i>` : z.status === 'contested' ? '<i style="color:#e58a6a">contested</i>'
+      : z.status === 'free' ? 'free' : 'no towns known';
+    const zone = z ? `${region}${esc(z.name)}, ${who}` : region.replace(/, $/, '');
+    const coords = Number.isFinite(info.x) ? `, x ${Math.round(info.x).toLocaleString('en-US')} z ${Math.round(info.z).toLocaleString('en-US')}` : '';
+    const bio = `<span class="bio" style="color:${lighten(info.biomeColor || '#a9b9a0', 0.3)}">${esc(info.biome)}<small>square ${esc(info.grid)}${coords}</small></span>`;
+    const crest = z?.faction ? `<div class="zcrest" style="--pc:url(../assets/ui/crests/${esc(z.faction)}_96.png);background:${lighten(z.color || '#888888', 0.3)}"></div>` : '';
+    return plaqueRows(crest, esc(title), esc(detail), zone, z ? `Your towns here ${z.mine} of ${z.cap}` : '', bio);
   };
   // W4.4: scouting report lines (nodes within 600 units, nearest bandit camp)
   function siteReportHtml(site) {
@@ -376,7 +384,7 @@ export function createGameMap({ openTown = () => {}, viewTown = null, openGoal =
     const hiddenRows = Object.entries(HIDDEN_KEY).filter(([k]) => places[k]).map(([k, h]) => `<span title="${h.tip}">${atlasGlyphSVG(k)}${h.label} <small>${places[k]}</small></span>`).join('');
     const html=Object.entries(ATLAS_MARKERS).filter(([kind])=>counts[kind]).map(([kind,s])=>kind==='hidden' ? hiddenRows : `<span title="${kind==='site' ? 'Faded: not scouted. Walk close to learn its traits.' : kind==='camp' ? 'Crossed blades: a bandit camp. Faded: cleared.' : s.label}">${kind === 'resource' ? richKeyImg() : atlasGlyphSVG(kind)}${s.label} <small>${counts[kind]}</small></span>`).join('') + (counts.spot ? `<span>Spots <small>${counts.spot} in view, small symbols like the rich ones</small></span>` : '')
       + railKey();
-    if (el._html !== html) { el._html = html; el.innerHTML = html; el.classList.toggle('crested', html.startsWith('<div class="zcrest"')); }   // last string: SVG re-serialises, so an innerHTML compare never matched
+    if (el._html !== html) { el._html = html; el.innerHTML = html; }   // last string: SVG re-serialises, so an innerHTML compare never matched
   }
   function ensureWorldMap() {
     if (worldMap) return;
@@ -397,7 +405,7 @@ export function createGameMap({ openTown = () => {}, viewTown = null, openGoal =
     // that folds away with its button (remembered); the how-to line lives in the key button's hover
     const hud = document.createElement('div'); hud.className = 'atlas-hud';
     let keyShut = false; try { keyShut = localStorage.getItem('infamy.atlasKeyShut') === '1'; } catch {}
-    hud.innerHTML = `<div class="atlas-plaque"><div class="atlas-hover"><b>Hover the map</b><span>Zone, biome and grid square</span></div><div class="worldlocation"></div></div>`
+    hud.innerHTML = `<div class="atlas-plaque"><div class="atlas-hover">${hoverIdle}</div><div class="worldlocation"></div></div>`
       + `<div class="atlas-keybox${keyShut ? ' shut' : ''}"><button type="button" class="atlas-keytoggle" aria-expanded="${!keyShut}" title="North up, 500-unit squares. Drag to pan, wheel to zoom, right-click to pin. Click to fold the key.">Key</button><div class="atlas-legend" aria-label="Map key"></div></div>`;
     root.querySelector('.mapbox').appendChild(hud);
     hud.addEventListener('mousedown', e => e.stopPropagation());
@@ -413,9 +421,9 @@ export function createGameMap({ openTown = () => {}, viewTown = null, openGoal =
       const el=root.querySelector('.atlas-hud .atlas-hover'); if (!el) return;
       // the place name large (2026-11-23); then (2026-12-01, zone labels rework) the region when a mark is hovered, the
       // campaign zone and who holds it, your towns there, and the biome in its own colour with the grid square small;
-      // the holder's crest on the left
-      const html = info ? hoverHtml(info) : '<b>Hover the map</b><span>Zone, biome and grid square</span>';
-      if (el._html !== html) { el._html = html; el.innerHTML = html; el.classList.toggle('crested', html.startsWith('<div class="zcrest"')); }
+      // the holder's crest on the left; the x and z after the grid square (2026-12-01)
+      const html = info ? hoverHtml(info) : hoverIdle;
+      if (el._html !== html) { el._html = html; el.innerHTML = html; }
     } }); worldMap.attach();
     const local = e => { const r = worldCanvas.getBoundingClientRect(); return [(e.clientX - r.left) * worldMap.view.w / r.width, (e.clientY - r.top) * worldMap.view.h / r.height]; };
     const scouted0 = () => worldState().scoutedSites || [];
@@ -431,18 +439,22 @@ export function createGameMap({ openTown = () => {}, viewTown = null, openGoal =
           ['', n.length ? `Close by: ${n.join(', ')}` : 'No rich ground close by'], ['', ps.campWarn ? `Bandit camp ${ps.campDistance} away: bring crew` : 'No bandit camp near'],
           ['', 'A suggestion only: you may found on any open ground']] }; }
       if (!c) c = hit?.kind === 'town' ? hoverCard(hit, { clan, clanName: id => game.state.clans?.[id]?.name || id, roads: game.state.frontier?.roads }) : null;
-      if (hit?.kind === 'spot') { const t = spotInfo({ ...hit, kind: hit.featureKind }, game.state.frontier?.spots?.[hit.id]); c = { title: t.title, sub: '', lines: t.lines.map(l => ['', l]) }; }
+      // spots, sites, nodes, camps and crossings (same text as the minimap): their details go on row 2 of the plaque,
+      // not a second card at the cursor (2026-12-01)
+      let detail = '';
+      if (hit?.kind === 'spot') detail = spotInfo({ ...hit, kind: hit.featureKind }, game.state.frontier?.spots?.[hit.id]).lines.filter(Boolean).join(', ');
       const tipKind = { site: 'site', resource: 'node', camp: 'camp', bridge: 'bridge', ford: 'ford', pass: 'pass' }[hit?.kind];
-      if (!c && tipKind) {   // stats on hover for sites, nodes, camps and crossings (same text as the minimap)
+      if (!c && tipKind) {
         const w = game.state.world, t = featureTip(tipKind, { ...hit, kind: hit.featureKind }, { camps: w?.camps, scouted: worldMap.layers.revealAll ? world.sites.map(s => s.id) : [...scouted0()], rules: game.settings?.bandits?.worldCamps, rivers: world.rivers, world });
-        c = { title: t.title, sub: '', lines: t.lines.map(l => ['', l]) };
+        detail = t.lines.filter(Boolean).join(', ').replace(/ · /g, ', ');
       }
+      if (detail !== plaqueDetail) { plaqueDetail = detail; worldMap.invalidate(); }
       if (!c) { card.hidden = true; return; }
       card.innerHTML = `<b>${esc2(c.title)}</b><i>${esc2(c.sub)}</i>` + c.lines.map(([k, v]) => `<div><span>${esc2(k)}</span>${esc2(v)}</div>`).join('');
       const r = root.getBoundingClientRect();
       card.style.left = `${e.clientX - r.left + 14}px`; card.style.top = `${e.clientY - r.top + 14}px`; card.hidden = false;
     });
-    worldCanvas.addEventListener('mouseleave', () => { card.hidden = true; });
+    worldCanvas.addEventListener('mouseleave', () => { card.hidden = true; plaqueDetail = ''; });
     worldCanvas.addEventListener('click', e => {
       if (worldMap.wasDrag()) return;
       if (!worldMap.hit(...local(e)) && worldMap.hintAt(...local(e))) { card.hidden = true; close(); openGoal(); return; }   // a rival mark: the goal card
