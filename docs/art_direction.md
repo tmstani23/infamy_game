@@ -147,3 +147,9 @@
 - Shore foam is see-through and never opaque. It is drawn on the water side of every bank, including castle docks and moats. It never has a straight edge, and its width varies from a thin rim to a wide wash. Whole stretches have none. It surges out with each incoming wave and slides back. Strength: `waterSurface.depth.foam` (0 = off). The coast strip rim (`coastlineMaterial`) also comes and goes, with a ragged edge.
 - At night, lanterns and fires drop broken, wobbling warm streaks on the water below them (`waterSurface.lampStreaks`).
 - Harbour coast corners are rounded for drawing only (`sim/shoreline.js`, `visual` corners); walking and ships keep the square cells. Cliff and mountain corners stay sharp.
+
+## Loading screen (2026-12-01)
+- A woodblock print of the harbour at night: 5 plates rubbed in one after another, palette B (Teal night). One steady 6.9 s clock with overlapping plates, drawn in a worker (game/src/loading_print.js, loading_print_worker.js). The print always runs in full, on purpose, so there is time to read the slip.
+- No title. One overheard voice, picked from 16, on a paper slip at the left, in a Georgia serif. The loading status is written in the title box.
+- Baked files in game/art/ui/loading (print_final.jpg, print_data.png, print_layout.json, voice_slip.png). Source art lives in assets/environment (harbor_woodblock.png, patchsheet.png; gitignored); rerun game/tools/bake_loading_print.py after changing it. Test: game/tools/test_loading_print.mjs.
+- Idea for later: more prints picked at random, each with its own palette and the shared rub sheet.

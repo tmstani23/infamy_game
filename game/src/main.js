@@ -97,12 +97,14 @@ import { createStandingsPanel } from './standings_panel.js';
 import { refreshKeyHints } from './key_hints.js';
 import { createCombatLog } from './combat_log.js';
 import { createCombatLogWindow } from './combat_log_ui.js';
+import { createLoadingPrint } from './loading_print.js';
 
 const $ = id => document.getElementById(id);
 bindFullscreen($('fullscreenbtn'));
 bindGameShell();
 const controlTips = bindControlTooltips($('controls'));
-const status = msg => { const el = $('loading'); if (el) el.textContent = msg; };
+const loadingPrint = createLoadingPrint($('loading'));   // woodblock loading screen (2026-12-01)
+const status = msg => loadingPrint.status(msg);
 const getJSON = async url => {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`Could not load ${url}`);
@@ -794,7 +796,7 @@ async function start() {
     if (DEV) window.infamy.blockRoad = (road = 'r1', st = 'blocked') => pending.push({ id: heroId, type: 'frontier', action: 'devRoadState', road, state: st });   // try the F4.4c alerts
     if (DEV) window.infamy.frontierReport = () => { const text = frontierReport(game.state.frontier); console.log(text); return text; };
   }
-  $('loading').remove();
+  loadingPrint.finish();   // the print finishes its last plates, then fades out and removes itself
   $('startscreen').remove();
   document.body.classList.remove('prematch');
   utilityMenu.update(true);
