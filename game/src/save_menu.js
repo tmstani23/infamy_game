@@ -13,7 +13,7 @@ export const sortSaves = headers => headers.map((h, i) => [h, i])
   .sort((a, b) => String(b[0].savedAt).localeCompare(String(a[0].savedAt)) || a[1] - b[1]).map(x => x[0]);
 export function rowText(h) {
   const when = h.savedAt ? new Date(h.savedAt).toLocaleString() : '';
-  const tag = isAutosave(h.name) ? 'Dawn · ' : '';
+  const tag = isAutosave(h.name) && !/^autosave/i.test(h.label ?? '') ? 'Autosave · ' : '';   // older autosaves were labelled only "Dawn, day N"
   return `${tag}${h.label || h.name} · ${h.clan ?? ''} · day ${h.day ?? '?'} · ${h.mode ?? ''} · ${when}`;
 }
 // Saving over an existing file asks first

@@ -51,7 +51,7 @@ export function createSaveStore(backend) {
       for (let n = AUTOSAVES - 1; n >= 1; n--) {
         if (have.has(autosaveName(n))) await backend.write(autosaveName(n + 1), await backend.read(autosaveName(n)));
       }
-      return store.write(autosaveName(1), save, { ...meta, label: meta?.label ?? `Dawn, day ${save.state?.clock?.day ?? '?'}` });
+      return store.write(autosaveName(1), save, { ...meta, label: meta?.label ?? `Autosave, dawn day ${save.state?.clock?.day ?? '?'}` });
     },
   };
   return store;

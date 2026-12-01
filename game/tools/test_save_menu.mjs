@@ -13,8 +13,9 @@ const hs = [
 ];
 assert.deepEqual(sortSaves(hs).map(h => h.name), ['autosave_1', 'b', 'a']);
 assert.equal(hs[0].name, 'a', 'input not mutated');
-assert.match(rowText(hs[1]), /^Dawn · Dawn, day 2 · yakuza · day 2 · classic/);
-assert.ok(!rowText(hs[0]).startsWith('Dawn'));
+assert.match(rowText(hs[1]), /^Autosave · Dawn, day 2 · yakuza · day 2 · classic/, 'old autosave labels get the Autosave tag');
+assert.match(rowText({ ...hs[1], label: 'Autosave, dawn day 3' }), /^Autosave, dawn day 3 · /, 'new autosave labels are not tagged twice');
+assert.ok(!rowText(hs[0]).startsWith('Autosave'));
 assert.ok(willOverwrite(hs, 'b')); assert.ok(!willOverwrite(hs, 'c'));
 assert.equal(newest(hs).name, 'autosave_1'); assert.equal(newest([]), null);
 const route = saveLoadURL('dev_frontier', 'http://localhost:8080/game/?test=ninja#old-panel');
