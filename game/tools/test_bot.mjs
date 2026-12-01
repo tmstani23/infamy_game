@@ -64,7 +64,7 @@ const bots = data('data/bots.json');
   g.clans.addClan('kuroda', { name: 'Kuroda clan', bot: true, ryo: 1500 });
   const iz = Object.values(g.state.businesses).find(b => b.hideout === 'kuroda');
   const boss = g.spawn('hero', 'rival_yakuza', iz.ring[0], iz.ring[1], { owner: 'kuroda' });
-  const bot = createBot(g, { clan: 'kuroda', hero: boss, rules: bots.levels[bots.difficulty] });
+  const bot = createBot(g, { clan: 'kuroda', hero: boss, rules: bots.rules });
   const c = g.state.clans.kuroda;
   let bought = null;
   for (let i = 0; i < 20 * 120 && !bought; i++) {
@@ -79,7 +79,7 @@ const bots = data('data/bots.json');
 }
 
 // --- B2-B5 ------------------------------------------------------------------------------
-const setup = ({ ryo = 0, crew = 0, level = 'easy', rules = {}, own = [], night = false } = {}) => {
+const setup = ({ ryo = 0, crew = 0, rules = {}, own = [], night = false } = {}) => {
   const g = newGame();
   g.clans.addClan('player', { name: 'Your clan' });
   g.clans.addClan('kuroda', { name: 'Kuroda clan', bot: true, ryo });
@@ -95,7 +95,7 @@ const setup = ({ ryo = 0, crew = 0, level = 'easy', rules = {}, own = [], night 
     const [x, z] = g.nav.nearestFree(iz.ring[0] + (i % 3) * 0.9, iz.ring[1] + 1 + Math.floor(i / 3) * 0.9);
     ids.push(g.spawn('thug', 'thug', x, z, { owner: 'kuroda', order: { kind: 'follow', target: boss } }));
   }
-  const bot = createBot(g, { clan: 'kuroda', hero: boss, rules: { ...bots.levels[level], ...rules } });
+  const bot = createBot(g, { clan: 'kuroda', hero: boss, rules: { ...bots.rules, ...rules } });
   const run = (seconds, until) => { for (let i = 0; i < seconds * 20; i++) { g.step(bot.tick()); if (until?.()) return true; } return false; };
   return { g, biz, boss, B, ids, bot, run, S: g.state.entities };
 };
@@ -181,23 +181,24 @@ const setup = ({ ryo = 0, crew = 0, level = 'easy', rules = {}, own = [], night 
   console.log('B4 raid ok', target.kind);
 }
 
-// B5 knobs: medium sends hurt crew to the clinic; hard has every crew member hit the weakest enemy
+// B5 knobs: hurt crew go to the clinic; with focusFire on, every crew member hits the weakest enemy
 {
-  const t = setup({ ryo: 100, crew: 3, level: 'medium', rules: { patrolChance: 0 } });
+  const t = setup({ ryo: 100, crew: 3, rules: { patrolChance: 0 } });
   const u = t.S[t.ids[0]]; u.hp = u.maxHp * 0.2;
   t.run(3);
   assert.equal(u.order.kind, 'heal', 'hurt crew off to the clinic');
-  const h = setup({ crew: 3, level: 'hard', rules: { patrolChance: 0 } });
+  const h = setup({ crew: 3, rules: { patrolChance: 0, focusFire: true } });
   const foes = [0, 1].map(i => h.g.spawn('thug', 'thug', h.B.x + 2 + i, h.B.z + 1, { owner: 'player', order: { kind: 'stop' } }));
   h.S[foes[1]].hp = 20;
   h.run(0.05);
   assert.ok(h.ids.every(id => h.S[id].order?.kind === 'attack' && h.S[id].order.target === foes[1]), 'focus fire on the weakest');
-  // executes on their own when safe: how often follows the difficulty (2026-10-20)
-  assert.deepEqual(['easy', 'medium', 'hard'].map(l => setup({ level: l }).g.state.clans.kuroda.aggression), [0.25, 0.5, 0.8]);
-  console.log('B5 difficulty knobs ok');
+  // executes on their own when safe: how often follows the profile's aggression (2026-10-20)
+  assert.equal(setup().g.state.clans.kuroda.aggression, bots.rules.aggression);
+  assert.equal(setup({ rules: { aggression: 0.8 } }).g.state.clans.kuroda.aggression, 0.8);
+  console.log('B5 knobs ok');
 }
 
-// revenge (2026-10-19, any level): it leaves your boss alone, until he cuts down its crew nearby
+// revenge (2026-10-19): it leaves your boss alone, until he cuts down its crew nearby
 {
   const t = setup({ crew: 3, rules: { patrolChance: 0, raidChance: 0, attackChance: 0 } });
   const you = t.g.spawn('hero', 'ronin', t.B.x + 1.5, t.B.z + 1.5, { owner: 'player' });

@@ -57,7 +57,7 @@ console.log('knock-down targeting ok');
   const E = g2.state.entities, iz = Object.values(g2.state.businesses).find(b => b.hideout === 'kuroda');
   const kb = g2.spawn('hero', 'rival_yakuza', iz.ring[0], iz.ring[1], { owner: 'kuroda' });
   Object.assign(E[kb], { hp: 1e6, maxHp: 1e6 });
-  const bot = createBot(g2, { clan: 'kuroda', hero: kb, rules: { ...data('data/bots.json').levels.easy, patrolChance: 0, raidChance: 0, attackChance: 0 } });
+  const bot = createBot(g2, { clan: 'kuroda', hero: kb, rules: { ...data('data/bots.json').rules, patrolChance: 0, raidChance: 0, attackChance: 0 } });
   const me = g2.spawn('hero', 'ronin', den2.ring[0], den2.ring[1], { owner: 'player' });
   Object.assign(E[me], { hp: 1e6, maxHp: 1e6 });
   g2.state.clans.player.lanterns = 1;

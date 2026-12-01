@@ -7,7 +7,7 @@ import {createSnapshotEncoder,EVENT_KEYS} from './sim_snapshot.js';
 // One authoritative match for its whole lifetime. Opening/closing the map only
 // changes publication; no handoff of private simulation state is necessary.
 export function createWorkerRuntime({post,now=()=>performance.now()}) {
-  let game,bots,encoder,clock,last,options,paused=true,map=false,selected=[],inFlight=0,lastPublish=-Infinity,lastPublishedTick=-1;
+  let game,bots,botProfile=null,encoder,clock,last,options,paused=true,map=false,selected=[],inFlight=0,lastPublish=-Infinity,lastPublishedTick=-1;
   let commands=[],movement=null,movementAt=-Infinity,events={},urgent=false;
   const diagnostics={packets:0,encodeMs:0,simMs:0,maxSimMs:0,eventOverflows:0};
   function collect(){
@@ -47,7 +47,7 @@ export function createWorkerRuntime({post,now=()=>performance.now()}) {
       if(game)throw new Error('Match already initialized');
       options=m.options;game=createGame(options);
       // A saved game (frontier F1) starts from its file instead of a new match setup.
-      if(m.save){bots=loadSave(game,m.save);}
+      botProfile=m.match?.bots||null;if(m.save){bots=loadSave(game,m.save,{bots:botProfile});}
       else{
         const match=setupMatch(game,m.match);game.civilians.populate();
         bots=makeBots(game,match.rivals);commands.push(...match.previewCommands);
@@ -61,7 +61,7 @@ export function createWorkerRuntime({post,now=()=>performance.now()}) {
       post({type:'save',request:m.request,save:makeSave(game,{bots})});
     }else if(m.type==='load'){
       // Swap in the saved match: a fresh game, its bots, and a full snapshot for the screen.
-      const next=createGame(options),nextBots=loadSave(next,m.save);
+      const next=createGame(options),nextBots=loadSave(next,m.save,{bots:botProfile});
       game=next;bots=nextBots;encoder=createSnapshotEncoder(game);
       commands=[];movement=null;events={};inFlight=0;lastPublishedTick=-1;urgent=true;last=now();
       post({type:'loaded',request:m.request,heroId:heroOf(game)});publish(true);

@@ -24,7 +24,7 @@ function match(home, seed = 41) {
 }
 
 // the options: a home only in a campaign, the default East Plains, a bad id falls back
-assert.deepEqual(matchOptions({ mode: 'classic', home: 'red_desert' }), { clan: 'yakuza', difficulty: 'easy', mode: 'classic' });
+assert.deepEqual(matchOptions({ mode: 'classic', home: 'red_desert' }), { clan: 'yakuza', mode: 'classic' });
 assert.equal(matchOptions({ mode: 'campaign' }).home, 'east_plains');
 assert.equal(matchOptions({ mode: 'campaign', home: '<x>' }).home, 'east_plains');
 assert.equal(matchOptions({ mode: 'campaign', home: 'pick' }).home, 'pick');

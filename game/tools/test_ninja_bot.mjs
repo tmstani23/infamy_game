@@ -24,7 +24,7 @@ assert.ok(lh && lh.owner === sc.id, 'longhouse is the Shinobi bot hideout');
 assert.ok(Object.values(g.state.businesses).some(b => b.hideout === 'player'), 'your inn still there');
 const boss = g.spawn('hero', sc.boss, lh.ring[0], lh.ring[1], { owner: sc.id, home: lh.ring });
 g.state.clans[sc.id].ryo = 600;
-const bot = createNinjaBot(g, { clan: sc.id, hero: boss, rules: bots.shinobiLevels[bots.difficulty] });
+const bot = createNinjaBot(g, { clan: sc.id, hero: boss, rules: bots.shinobiRules });
 const kinds = new Set();
 let hired = false, took = false, completed = 0;
 for (let i = 0; i < 20 * 240; i++) {

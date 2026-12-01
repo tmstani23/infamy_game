@@ -332,7 +332,7 @@ export function createBusinesses({ state, units, clans, campaignCity = null, pay
     const all = Object.values(state.entities).filter(e => e.guard);
     for (const b of Object.values(state.businesses)) {
       // hideouts get their own guards too, patrolling the room (2026-10-20 harder steal):
-      // clan.hideoutGuards (bot difficulty) or houseGuards.hideoutCount
+      // clan.hideoutGuards (bot profile) or houseGuards.hideoutCount
       if (!R[b.kind] && !b.hideout) continue;
       const n = b.hideout ? (state.clans?.[b.owner]?.hideoutGuards ?? G.hideoutCount ?? 0) : guardCount;
       if (!n) continue;

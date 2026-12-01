@@ -2,7 +2,7 @@
 
 Infamy is a browser strategy game set in 1870s Japan, in development. You lead a clan in a port town: hire and command a crew, own businesses, fight rival clans and deal with the police. In the campaign you can also take settlers out to an island to found and build towns.
 
-![Infamy's clan and difficulty selection screen](screenshots/start-screen.png)
+![Infamy's clan selection screen](screenshots/start-screen.png)
 
 ## Features
 
@@ -31,7 +31,7 @@ Infamy is a browser strategy game set in 1870s Japan, in development. You lead a
 
 1. Install [Node.js](https://nodejs.org/). The game needs an internet connection.
 2. On Windows, double-click `start_game.bat`. It opens the game in your browser; leave its window open while you play. (Or run `node game/server.mjs --open` from this folder.)
-3. Pick a clan, a difficulty and a mode (Classic city match or Campaign), and start.
+3. Pick a clan and a mode (Classic city match or Campaign), and start.
 
 Controls are listed in [docs/controls.md](docs/controls.md).
 

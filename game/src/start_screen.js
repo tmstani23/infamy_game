@@ -1,4 +1,4 @@
-import { CLAN_CHOICES, DIFFICULTY_CHOICES, MODE_CHOICES, matchOptions } from './sim/match_options.js';
+import { CLAN_CHOICES, MODE_CHOICES, matchOptions } from './sim/match_options.js';
 import { RULE_SETS } from './sim/modes/index.js';
 import { createMenuMusic } from './menu_music.js';
 import { sortSaves, rowText, newest } from './save_menu.js';
@@ -9,15 +9,15 @@ export function requestGameExit({ windowRef = globalThis.window, timers = global
   timers.setTimeout(() => { if (windowRef && !windowRef.closed) onBlocked(); }, 250);
 }
 
-export function savedMatchOptions(defaultDifficulty = 'easy') {
+export function savedMatchOptions() {
   try {
     const saved = JSON.parse(sessionStorage.getItem(STORAGE));
-    return matchOptions(saved || { difficulty: defaultDifficulty });
-  } catch { return matchOptions({ difficulty: defaultDifficulty }); }
+    return matchOptions(saved || {});
+  } catch { return matchOptions(); }
 }
 
-export function chooseMatch({ root, loading, difficulty = 'easy', startRyo = 200, cycles = 10, drawCrest, saves = null }) {
-  const initial = savedMatchOptions(difficulty);
+export function chooseMatch({ root, loading, startRyo = 200, cycles = 10, drawCrest, saves = null }) {
+  const initial = savedMatchOptions();
   root.innerHTML = `<div class="start-art" aria-hidden="true"></div><div class="start-light" aria-hidden="true"></div>
     <div class="start-rain" aria-hidden="true"></div><div class="start-mist" aria-hidden="true"></div>
     <div class="start-content"><header><h1>INFAMY</h1>
@@ -27,9 +27,6 @@ export function chooseMatch({ root, loading, difficulty = 'easy', startRyo = 200
       <span class="start-clan-card" style="--choice-color:${c.color}"><canvas width="72" height="72" data-crest="${c.id}" aria-hidden="true"></canvas>
       <strong>${c.name}</strong><em>${c.home}</em><span>${c.about}</span></span></label>`).join('')}</div></fieldset>
     <div class="start-options">
-    <fieldset class="start-difficulty"><legend>Difficulty</legend><div class="start-levels">${DIFFICULTY_CHOICES.map(d => `
-      <label class="start-choice"><input type="radio" name="difficulty" value="${d.id}" ${initial.difficulty === d.id ? 'checked' : ''} required><span>${d.name}</span></label>`).join('')}</div>
-      <p class="start-difficulty-note" aria-live="polite"></p></fieldset>
     <fieldset class="start-difficulty"><legend>Mode</legend><div class="start-levels">${MODE_CHOICES.map(m => `
       <label class="start-choice"><input type="radio" name="mode" value="${m.id}" ${initial.mode === m.id ? 'checked' : ''} required><span>${m.name}</span></label>`).join('')}</div>
       <p class="start-mode-note" aria-live="polite"></p></fieldset>
@@ -65,7 +62,6 @@ export function chooseMatch({ root, loading, difficulty = 'easy', startRyo = 200
     root.querySelector('.start-loadout').textContent = `${startRyo} ryo · 1 ${clan.kind === 'ninja' ? 'ninja' : 'crew member'} · HQ only`;
     root.querySelector('.start-season').textContent = RULE_SETS[value('mode')].seasonEnds ? `${cycles}-day season · two rival clans` : 'Open-ended campaign · two rival clans';
     root.querySelector('.start-mode-note').textContent = MODE_CHOICES.find(m => m.id === value('mode')).about;
-    root.querySelector('.start-difficulty-note').textContent = DIFFICULTY_CHOICES.find(d => d.id === value('difficulty')).about;
   }
   update();
   root.hidden = false; loading.hidden = true;
@@ -110,7 +106,7 @@ export function chooseMatch({ root, loading, difficulty = 'easy', startRyo = 200
     }).catch(() => {});   // no save server: the buttons stay hidden
     form.addEventListener('submit', e => {
       e.preventDefault();
-      const options = matchOptions({ clan: value('clan'), difficulty: value('difficulty'), mode: value('mode'), home: 'pick' });   // Z7: the home is chosen in the game, with the old surveyor
+      const options = matchOptions({ clan: value('clan'), mode: value('mode'), home: 'pick' });   // Z7: the home is chosen in the game, with the old surveyor
       form.querySelector('button').disabled = true;
       try { sessionStorage.setItem(STORAGE, JSON.stringify(options)); } catch {}
       root.hidden = true; loading.hidden = false;

@@ -1854,7 +1854,7 @@ the leader gang-up bounty (`sim/leader.js`) is off in campaign mode. Other chang
 only the rule groups the player's standing orders allow run (`defend`, `retake`, `shakedown`,
 `sweep`, `contracts`, `hire`); spending is capped by the player's city budget;
 he never sells or abandons businesses, never moves the hero, and never touches frontier towns or
-armies. He uses the match difficulty's competence settings. When the hero is back in the city, he
+armies. He uses the rival profile's competence settings (2026-12-01, was the match difficulty's). When the hero is back in the city, he
 stops (or keeps running defend only, if the player wants).
 Check (pass/fail): a Node run with the hero away and orders "defend + retake": he issues only allowed
 commands, all accepted; the captain spawns when the boss leaves and stands down when he returns; a

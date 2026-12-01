@@ -38,7 +38,6 @@ body.prematch > :not(#startscreen):not(#loading):not(script) { visibility: hidde
 #startscreen .start-levels span { display: block; text-align: center; padding: 10px 18px; border: 1px solid rgba(222,200,163,.2); border-radius: 3px;
   background: rgba(10,16,23,.8); color: #b1b4b4; transition: border-color .18s, color .18s; }
 #startscreen .start-levels input:checked + span { color: #f0d3a0; border-color: #ae8c52; background: rgba(79,59,31,.38); }
-#startscreen .start-difficulty-note { margin: 10px 0 0; min-height: 19px; color: #a3a6a4; font-size: 12px; }
 #startscreen .start-footer { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-top: 27px; padding-top: 23px; border-top: 1px solid rgba(222,200,163,.17); }
 #startscreen .start-loadout { margin: 0 0 5px; color: #d0c3ad; font-size: 12px; }
 #startscreen .start-season { margin: 0; color: #7e8b94; font-size: 11px; }
@@ -111,7 +110,7 @@ body.prematch > :not(#startscreen):not(#loading):not(script) { visibility: hidde
   #startscreen .start-options { display: grid; grid-template-columns: 1fr 1fr; gap: 0 clamp(14px, 2vw, 28px); margin-top: clamp(8px, 2.4vh, 26px); }
   #startscreen .start-options .start-difficulty { margin-top: 0; }
   #startscreen .start-levels span { padding: clamp(6px, 1.2vh, 10px) 10px; }
-  #startscreen .start-difficulty-note, #startscreen .start-mode-note { margin: clamp(4px, 1vh, 10px) 0 0; min-height: 2.9em; color: #a3a6a4; font-size: 12px; line-height: 1.4; }
+  #startscreen .start-mode-note { margin: clamp(4px, 1vh, 10px) 0 0; min-height: 2.9em; color: #a3a6a4; font-size: 12px; line-height: 1.4; }
   #startscreen .start-footer { margin-top: clamp(6px, 1.8vh, 27px); padding-top: clamp(8px, 2vh, 23px); }
   #startscreen .start-play { padding: clamp(9px, 1.6vh, 14px) 28px; }
   #startscreen .start-saves { position: relative; margin-top: clamp(6px, 1.2vh, 14px); }

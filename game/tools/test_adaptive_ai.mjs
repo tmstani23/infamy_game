@@ -23,12 +23,12 @@ function run(g, brains, seconds, until = () => false) {
 const own = (g, id) => Object.values(g.state.businesses).filter(b => b.owner === id && !b.hideout);
 
 if (!process.env.AI_CASE || process.env.AI_CASE === 'openings') {
-  for (const level of ['easy', 'medium', 'hard']) {
+  { const level = 'profile';
   for (const clan of ['player', 'kuroda', 'shinobi']) {
     const g = world(), ninja = clan === 'shinobi';
     const h = startClan(g, { id: clan, kind: ninja ? 'ninja' : 'yakuza', bot: true });
-    const brain = ninja ? createNinjaBot(g, { clan, hero: h, rules: { ...bots.shinobiLevels[level], jobs: ['bandits'] } })
-      : createBot(g, { clan, hero: h, rules: { ...bots.levels[level], attackChance: 0, raidChance: 0 } });
+    const brain = ninja ? createNinjaBot(g, { clan, hero: h, rules: { ...bots.shinobiRules, jobs: ['bandits'] } })
+      : createBot(g, { clan, hero: h, rules: { ...bots.rules, attackChance: 0, raidChance: 0 } });
     let looted = 0, done = false;
     for (let i = 0; i < 240 * 20; i++) {
       g.step(brain.tick());
@@ -54,8 +54,8 @@ if (!process.env.AI_CASE || process.env.AI_CASE === 'match') {
   for (const clan of ['player', 'kuroda', 'shinobi']) {
     const ninja = clan === 'shinobi';
     const h = startClan(g, { id: clan, kind: ninja ? 'ninja' : 'yakuza', bot: true });
-    brains.push(ninja ? createNinjaBot(g, { clan, hero: h, rules: bots.shinobiLevels.medium })
-      : createBot(g, { clan, hero: h, rules: bots.levels.medium }));
+    brains.push(ninja ? createNinjaBot(g, { clan, hero: h, rules: bots.shinobiRules })
+      : createBot(g, { clan, hero: h, rules: bots.rules }));
   }
   // Observe through the first new dawn: business contracts enter the board only
   // at dawn, and all normal clans begin with no businesses to infiltrate.
@@ -111,7 +111,7 @@ if (!process.env.AI_CASE || process.env.AI_CASE === 'decisions') {
       const g = world(), h = startClan(g, { id: 'kuroda', bot: true });
       startClan(g, { id: 'player', position: [-100, -40] });
       g.step();
-      return { g, h, brain: createBot(g, { clan: 'kuroda', hero: h, rules: bots.levels.hard }) };
+      return { g, h, brain: createBot(g, { clan: 'kuroda', hero: h, rules: bots.rules }) };
     };
     const a = make(), b = make();
     b.g.state.clans.player.ryo = 99999; b.g.state.clans.player.heat = 100;
@@ -172,12 +172,12 @@ if (!process.env.AI_CASE || process.env.AI_CASE === 'decisions') {
 }
 
 if (!process.env.AI_CASE || process.env.AI_CASE === 'tuning') {
-  // Difficulty affects optional risk, with identical money, HP and crew.
+  // riskRatio sets the optional risk taken, with identical money, HP and crew.
   const camps = [];
-  for (const level of ['easy', 'hard']) {
+  for (const [level, riskRatio] of [['cautious', 0.7], ['bold', 0.9]]) {
     const g = world(), h = startClan(g, { id: 'kuroda', bot: true, crew: 2 });
     g.step();
-    const brain = createBot(g, { clan: 'kuroda', hero: h, rules: bots.levels[level] });
+    const brain = createBot(g, { clan: 'kuroda', hero: h, rules: { ...bots.rules, riskRatio } });
     assert.ok(run(g,[brain],15,()=>!!brain.goal()),'bounded camp planning completes');
     const goal = brain.goal(), camp = g.state.banditCamps.find(c => c.id === goal?.camp);
     assert.equal(goal?.kind, 'hunt');
@@ -187,7 +187,7 @@ if (!process.env.AI_CASE || process.env.AI_CASE === 'tuning') {
     assert.equal(g.state.entities[h].maxHp, 560);
     assert.equal(g.clans.crewCount('kuroda'), 2);
   }
-  assert.deepEqual(camps, [2, 4], 'easy chooses a small camp; hard accepts a bigger opening fight');
+  assert.deepEqual(camps, [2, 4], 'a cautious rival chooses a small camp; a bold one accepts a bigger opening fight');
   // Contract day/night independence is covered by test_contract_anytime.mjs.
-  console.log('difficulty risk and equal resources ok');
+  console.log('risk knob and equal resources ok');
 }

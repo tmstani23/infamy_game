@@ -10,7 +10,7 @@ import { bossHire } from './hire_mix.js';
 // wait outside), the boss hunt and the bandit hunt bring the crew. At night it snuffs a lantern
 // near where it is going in. Every reactSeconds it fights: R Smoke Bomb when hurt, E Caltrops on a
 // target running off or two foes close, Q Shadow Step to close in, F Assassinate when hidden long enough.
-// Knobs per difficulty: bots.json shinobiLevels. tick() returns this tick's commands for game.step.
+// Knobs: bots.json shinobiRules (one fixed profile). tick() returns this tick's commands for game.step.
 import { createAISupport } from './ai_support.js';
 import { createBotExpedition } from './frontier/bot_expedition.js';
 import { contractLockoutUntil } from './hq_raids.js';

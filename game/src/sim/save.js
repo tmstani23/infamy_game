@@ -98,12 +98,18 @@ export function makeSave(game, { bots = [] } = {}) {
   };
 }
 // Loads into a freshly created game (createGame, no setupMatch). Returns the rebuilt bots.
-export function loadSave(game, save) {
+// Difficulty was removed 2026-12-01: an old save made on easy or hard gets the one rival profile (pass
+// data/bots.json as `bots`); a medium save keeps its stored rules, so it plays as it did.
+export function loadSave(game, save, { bots: profile = null } = {}) {
   save = migrateSave(save);
   const priv = decode(save.private) || {};
   patch(game.state, decode(save.state));
   game.loadState?.(priv.game);
-  const bots = makeBots(game, (priv.bots || []).map(b => b.config));
+  const old = game.state.match?.difficulty;
+  if (game.state.match) delete game.state.match.difficulty;
+  const configs = (priv.bots || []).map(b => b.config);
+  if (profile && old && old !== 'medium') for (const c of configs) if (c?.rules) c.rules = c.kind === 'ninja' ? profile.shinobiRules : profile.rules;
+  const bots = makeBots(game, configs);
   bots.forEach((b, i) => b.loadState?.(priv.bots?.[i]?.state));   // lieutenants appended for older saves have no saved state
   return bots;
 }

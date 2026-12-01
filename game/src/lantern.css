@@ -1039,7 +1039,7 @@ body #gamemap.game-map .maplayers button { font-size: 12px; padding: 5px 1px; te
 #startscreen .start-levels span { border: none; border-radius: 2px; font: 700 15px var(--ln-font); color: #ead3a6; background: linear-gradient(180deg, #3a281b, #1e140d);
   box-shadow: 0 0 0 2px #0a0604, inset 0 1px 0 rgba(255,220,170,.22), inset 0 -2px 0 rgba(0,0,0,.45), 0 3px 0 #0a0604; }
 #startscreen .start-levels input:checked + span { color: #2b1d12; border: none; background: linear-gradient(180deg, rgba(255,255,255,.18), rgba(0,0,0,.06)), var(--ln-fiber), #e4d4ae; box-shadow: 0 0 0 2px #0a0604, 0 3px 6px rgba(0,0,0,.6); }
-#startscreen .start-difficulty-note, #startscreen .start-mode-note, #startscreen .start-season, #startscreen .start-loadout, #startscreen .start-save-note, #startscreen .start-exit-note { font-family: var(--ln-font); color: #cdb48d; }
+#startscreen .start-mode-note, #startscreen .start-season, #startscreen .start-loadout, #startscreen .start-save-note, #startscreen .start-exit-note { font-family: var(--ln-font); color: #cdb48d; }
 #startscreen .start-loadout { color: #ecdcbc; font-size: 15px; }
 #startscreen .start-footer { border-top: none; }
 #startscreen .start-play { font: 800 18px var(--ln-font); letter-spacing: 0; color: #2a1b10; border: none; border-radius: 2px; background: linear-gradient(180deg, #f7e0a4 0%, #d9ad5e 38%, #a9772f 62%, #c99a52 100%);

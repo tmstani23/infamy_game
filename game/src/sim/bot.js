@@ -6,7 +6,7 @@ import { charmProtected } from './charm_rules.js';
 // Strategic goals balance property value/travel, hiring, raid savings and camp income.
 // Defense and recovery preempt routine work; stale and unreachable goals are reconsidered.
 // ai_support supplies fog-safe camp observations and navigation on streets and in rooms.
-// Knobs per difficulty: data/bots.json (2026-10-19: easy for now, built for all three).
+// Knobs: data/bots.json rules (one fixed profile; difficulty levels removed 2026-12-01).
 // tick() returns this tick's commands for game.step.
 import { createAISupport } from './ai_support.js';
 import { isShinobiHQ } from './hq_raids.js';
@@ -20,11 +20,11 @@ export const BOT_DEFAULTS = {
   escort: 3, stationPerBusiness: 1, patrolChance: 0.5, fillShare: 0.9,
   attackChance: 0.5, attackMinCrew: 4, attackMaxHeat: 60,
   huntBandits: true, huntRange: 10, bribeAtHeat: 60,
-  raidChance: 0.5, raidMinCrew: 6, raidReserve: 200, raidWhenWeak: false, memorySeconds: 60,
-  ambush: false, ambushRange: 10, heroPriority: false, focusFire: false, executeDowned: false,
+  raidChance: 0.5, raidMinCrew: 6, raidReserve: 200, memorySeconds: 60,
+  ambush: false, ambushRange: 10, focusFire: false,   // focusFire: all crew hit the weakest enemy; off, kept as a switch (2026-12-01)
   retreatHp: 0, abilities: ['R'],
   riskRatio: 0.8, huntRetreatHp: 0.5, goalCooldownSeconds: 60,
-  revengeDowns: 2, revengeSeconds: 30, revengeRange: 14, fleeHp: 0.3, restUntilHp: 0.8, fleeInRaid: true,
+  revengeDowns: 2, revengeSeconds: 30, revengeRange: 14, fleeHp: 0.3, restUntilHp: 0.8,
 };
 
 export function createBot(game, { clan, hero, rules = {}, seed = 4242 }) {
@@ -37,7 +37,7 @@ export function createBot(game, { clan, hero, rules = {}, seed = 4242 }) {
   const ai = createAISupport(game, clan, hero, B);
   const deploymentAI = createDeploymentAI(game, { clan, hero });
   const expedition = createBotExpedition(game, { clan, hero, ai });   // E6: founding its frontier town (campaign only)
-  // how often its crew finish off a downed enemy on their own when it is safe (game.js botExecute), per difficulty (2026-10-20)
+  // how often its crew finish off a downed enemy on their own when it is safe (game.js botExecute), a profile knob (2026-10-20)
   if (B.aggression !== undefined && state.clans[clan]) state.clans[clan].aggression = B.aggression;
   if (B.hideoutGuards !== undefined && state.clans[clan]) state.clans[clan].hideoutGuards = B.hideoutGuards;
   const U = game.settings.units.rules, reach = (U.buyReach ?? 2.5) - 0.6;
@@ -157,10 +157,7 @@ export function createBot(game, { clan, hero, rules = {}, seed = 4242 }) {
       if (!(c.lanterns > 0)) return { kind: 'raid', business: targets[0].id };      // buys the lantern first
       if (stale) return { kind: 'scout', business: stale.id };
       const t = targets.filter(b => seen[b.id]).sort((a, b) => ahead(b) - ahead(a) || leadFirst(a, b) || seen[a.id].defenders - seen[b.id].defenders)[0];
-      // Hard avoids a visible defending boss; private police heat is not knowledge.
-      const owner = t && enemies().find(e => e.owner === t.owner && e.type === 'hero');
-      const weak = !B.raidWhenWeak || !owner || dist(owner, t) > 25;
-      if (t && weak && state.night) return { kind: 'raid', business: t.id };
+      if (t && state.night) return { kind: 'raid', business: t.id };
     }
     // 3b at night, with a crew and the police not after it: attack an unclaimed business
     const open = expansion.filter(b => b.room && !state.attacks?.[b.id] && !ai.blocked(`attack:${b.id}`)).sort((a, b) => ai.route(...a.ring) - ai.route(...b.ring))[0];
@@ -360,15 +357,9 @@ export function createBot(game, { clan, hero, rules = {}, seed = 4242 }) {
     const angry = (standing(by) && rivalClan(by.owner) && sees(by) && by.place === h.place && dist(h, by) < 6 ? by : null)
       || fighting.find(e => e.type === 'hero' && downs.filter(d => d.by === e.id && state.tick - d.tick < secs(B.revengeSeconds)).length >= B.revengeDowns);
     if (angry) { if (goal?.kind !== 'flee') out.push({ id: hero, type: 'attack', target: angry.id }); out.push(...order(mine.filter(u => u.order?.kind !== 'heal'), 'attack', { target: angry.id, resume: true })); }
-    const boss = angry || (B.heroPriority && fighting.find(e => e.type === 'hero'));
-    const focus = boss || (B.focusFire && fighting.slice().sort((a, b) => a.hp - b.hp)[0]);
+    const focus = angry || (B.focusFire && fighting.slice().sort((a, b) => a.hp - b.hp)[0]);
     if (focus) out.push(...order(fighters, 'attack', { target: focus.id, resume: true }));
-    // finish off downed rival crew when it is safe (hard)
-    if (B.executeDowned && !fighting.length) {
-      const down = all().find(e => rivalClan(e.owner) && e.downed && !e.dead && sees(e) && e.place === h.place && close(e, 6));
-      if (down && mine.length) out.push({ id: hero, type: 'execute', target: down.id, units: mine.map(u => u.id) });
-    }
-    // ambush lone rival crew near its own turf (medium / hard)
+    // ambush lone rival crew near its own turf
     if (B.ambush && !fighting.length && h.place === 'street') {
       const turf = biz().filter(b => b.owner === clan && b.ring);
       const lone = foes.find(e => e.type !== 'hero' && e.place === 'street' && turf.some(b => near(e, b.ring[0], b.ring[1], B.ambushRange))
@@ -425,8 +416,8 @@ export function createBot(game, { clan, hero, rules = {}, seed = 4242 }) {
     }
     // badly hurt: run home to the hideout and rest there (its crew stay and cover), 2026-10-19
     const hq = home();
-    // medium/hard never run off in the middle of their own raid; easy still does (2026-10-19)
-    const raiding = !B.fleeInRaid && (goal?.kind === 'raid' || Object.values(state.attacks || {}).some(a => a.mode === 'raid' && a.clan === clan));
+    // never runs off in the middle of its own raid (2026-10-19)
+    const raiding = (goal?.kind === 'raid' || Object.values(state.attacks || {}).some(a => a.mode === 'raid' && a.clan === clan));
     const tired = goal?.kind === 'hunt' && h.hp < h.maxHp * B.huntRetreatHp;
     if (hq && B.fleeHp > 0 && !raiding && (h.hp < h.maxHp * B.fleeHp || tired) && goal?.kind !== 'flee' && h.place !== hq.room) {
       if (goal) ai.avoid(ai.key(goal), 45);

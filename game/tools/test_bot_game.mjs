@@ -1,5 +1,5 @@
 // The rival bot clan over a whole game: the ?test=bot setup (bot 5000 ryo, you hold the teahouse
-// and wait in your hideout), easy level, with townsfolk, bandits, police and the day-night clock running.
+// and wait in your hideout), with townsfolk, bandits, police and the day-night clock running.
 // It should buy, hire, buy a War Lantern and raid you, without errors or getting stuck.
 // Run: node tools/test_bot_game.mjs
 import { readFileSync } from 'node:fs';
@@ -22,7 +22,7 @@ g.clans.setOwner(tea.id, 'player');
 g.civilians.populate();
 const iz = Object.values(g.state.businesses).find(b => b.hideout === 'kuroda');
 const boss = g.spawn('hero', 'rival_yakuza', iz.ring[0], iz.ring[1], { owner: 'kuroda', home: iz.ring });
-const bot = createBot(g, { clan: 'kuroda', hero: boss, rules: bots.levels[bots.difficulty] });
+const bot = createBot(g, { clan: 'kuroda', hero: boss, rules: bots.rules });
 // you wait inside your hideout (out on the street your boss would fight its crew as they pass)
 const inn = g.rooms.find(r => r.name === 'inn');
 g.spawn('hero', 'ronin', inn.spawn.x, inn.spawn.z, { owner: 'player', place: inn.name });

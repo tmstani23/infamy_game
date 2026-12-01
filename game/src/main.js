@@ -123,8 +123,8 @@ async function start() {
   const startSaves = createSaveStore(serverBackend('/saves'));
   const bootSave = saveFromURL(location.href);
   const selected = bootSave ? { loadSave: bootSave } : ['ninja', 'bot', 'shakedown'].includes(TEST.setup)
-    ? { clan: TEST.ninja ? 'shinobi' : 'yakuza', difficulty: bots.difficulty }
-    : await chooseMatch({ root: $('startscreen'), loading: $('loading'), difficulty: bots.difficulty,
+    ? { clan: TEST.ninja ? 'shinobi' : 'yakuza' }
+    : await chooseMatch({ root: $('startscreen'), loading: $('loading'),
       startRyo: settings.costs?.startRyo ?? unitsFile.rules.startRyo, cycles: settings.season?.cycles ?? 10, drawCrest, saves: startSaves });
   status('Preparing the city...');
   // Single player runs the rules here. In multiplayer the server runs them instead.
@@ -150,9 +150,8 @@ async function start() {
   let saveFile = null, heroId;
   if (selected.loadSave) {
     saveFile = bootFile;
-    loadSave(game, saveFile);   // migrates the file in place; only the display copy uses the result
+    loadSave(game, saveFile, { bots });   // migrates the file in place; only the display copy uses the result
     heroId = heroOf(game);
-    selected.difficulty = game.state.match?.difficulty ?? bots.difficulty;
     if (bootSave) history.replaceState(null, '', location.pathname);   // consume the one-shot load request
   } else ({ heroId } = setupMatch(game, matchOptions));
   { const c = game.state.clans?.[game.state.entities[heroId]?.owner]; document.body.dataset.clan = c?.faction || c?.kind || 'yakuza'; }   // menu accent colour per clan (menu_shell.css)
@@ -497,7 +496,6 @@ async function start() {
     g.strokeStyle = '#d4aa5a'; g.lineWidth = 2; g.stroke();
     drawCrest(g, 28, 28, 15);
     $('clan').querySelector('em').textContent = clan.name;
-    $('clan').title = `${selected.difficulty[0].toUpperCase() + selected.difficulty.slice(1)} difficulty`;
   }
   // Crew: click / drag to select, right-click to move (Ctrl = station), right-click the hero to follow
   const crewInput = createCrewInput({ game, view, heroId, send: c => pending.push(c), box: $('selbox') });

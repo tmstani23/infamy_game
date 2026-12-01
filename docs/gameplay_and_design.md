@@ -28,7 +28,7 @@ Status key: **Settled** = agreed. **Idea** = suggested, not agreed. **Open** = s
 
 ## Starting paths (Settled)
 
-The start menu selects Yakuza (inn), Kuroda (izakaya) or Shinobi (village) and Easy/Medium/Hard before the simulation starts (built 2026-10-22). The other two clans become rivals, using the chosen difficulty without resource bonuses. Choices persist for New game within the browser session; test presets bypass the menu. Switch clans next season. All paths compete on the same infamy board.
+The start menu selects Yakuza (inn), Kuroda (izakaya) or Shinobi (village) and the mode before the simulation starts (built 2026-10-22). The other two clans become rivals, using one fixed rival profile (difficulty choice removed 2026-12-01) without resource bonuses. Choices persist for New game within the browser session; test presets bypass the menu. Switch clans next season. All paths compete on the same infamy board.
 
 - **Yakuza**: starts in town. Ronin hero, thugs and brutes. Strong at holding territory and income.
 - **Kuroda** (built 2026-10-22): izakaya HQ, spear-and-shield leader and exclusive spearmen. [Hero kit](combat_spec.md#kuroda-leader-kit-tim-2026-10-22); [recruit rules](crew_recruiting_plan.md#kuroda-spearman-tim-2026-10-22).

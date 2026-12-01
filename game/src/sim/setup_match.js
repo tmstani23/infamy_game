@@ -6,13 +6,12 @@ import { stageAssignmentPreview } from './assignment_preview.js';
 
 // Players keep the local 'player' id, while clan identity determines their
 // leader, home and rivals. Bots and humans use the same fair clan initializer.
-export function setupMatch(game, { clan, difficulty, mode, home, bots, spawns = {}, test = {}, seed = 1 }) {
+export function setupMatch(game, { clan, mode, home, bots, spawns = {}, test = {}, seed = 1 }) {
   if (Object.keys(game.state.clans).length) throw new Error('Match setup requires a fresh game');
-  const options = matchOptions({ clan, difficulty, mode, home });
+  const options = matchOptions({ clan, mode, home });
   if (test.setup === 'bot') options.clan = 'yakuza';
   if (test.ninja) options.clan = 'shinobi';
-  for (const levels of [bots.levels, bots.shinobiLevels])
-    if (!levels?.[options.difficulty]) throw new Error(`Missing AI profile: ${options.difficulty}`);
+  if (!bots.rules || !bots.shinobiRules) throw new Error('Missing AI profile');
   const selected = CLAN_CHOICES.find(c => c.id === options.clan);
   const originalHomes = { player: 'yakuza', [bots.clan.id]: 'kuroda' };
   for (const b of Object.values(game.state.businesses)) {
@@ -30,7 +29,7 @@ export function setupMatch(game, { clan, difficulty, mode, home, bots, spawns = 
     const hero = startClan(game, { id: config.id, name: config.name, kind: choice.kind, bot: true,
       model: config.boss, color: choice.color, ryo: choice.kind === 'ninja' ? undefined : test.botRyo });
     rivals.push({ clan: config.id, hero, kind: choice.kind,
-      rules: (choice.kind === 'ninja' ? bots.shinobiLevels : bots.levels)[options.difficulty], seed: 4242 + rivals.length * 977 });
+      rules: choice.kind === 'ninja' ? bots.shinobiRules : bots.rules, seed: 4242 + rivals.length * 977 });
   }
   game.state.match = { ...options };
   // E6 (2026-11-05): bot site picks vary per game; the screen passes a random seed, tests a fixed one

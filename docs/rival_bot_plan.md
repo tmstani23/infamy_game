@@ -1,6 +1,6 @@
 # Rival bot clan plan
 
-Status: built 2026-10-19 (B1-B5 in one go, playtested). Code `game/src/sim/bot.js` (`createBot`, `BOT_DEFAULTS`), knobs `game/data/bots.json` (difficulty "easy" for now). See "As built" at the end.
+Status: built 2026-10-19 (B1-B5 in one go, playtested). Code `game/src/sim/bot.js` (`createBot`, `BOT_DEFAULTS`), knobs `game/data/bots.json` (difficulty "easy" for now). Difficulty levels removed 2026-12-01: the bots run one fixed profile (the old Medium) in `data/bots.json` `rules` / `shinobiRules`; `levels`, `shinobiLevels` and `difficulty` are gone. Old Easy or Hard saves load with that profile. See "As built" at the end.
 
 Already decided: the bot clan starts at the izakaya; it acts only through the same sim commands as a player, with the same fog of war; territory = businesses held, most at season end wins; a War Lantern is always needed to take a rival-owned business.
 
@@ -58,7 +58,7 @@ Knobs in a data file (tune in playtests): think interval, ambush on/off and rang
 
 ## Decisions
 
-Answered 2026-10-19: fair play, 3 difficulties (easy no ambush; medium/hard ambush; hard prioritises your hero), rival_yakuza boss sprite.
+Answered 2026-10-19: fair play, 3 difficulties (easy no ambush; medium/hard ambush; hard prioritises your hero), rival_yakuza boss sprite. Replaced 2026-12-01: one fixed profile (old Medium); the knobs heroPriority, executeDowned, raidWhenWeak and fleeInRaid were removed with the levels; focusFire stays as a switch, off.
 Home hideouts agreed: bot izakaya, player inn.
 
 ## As built (2026-10-19)
