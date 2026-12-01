@@ -93,8 +93,8 @@
   "folk": {
     "_note": "Wandering folk (world variety P2, sim/wandering_folk.js). Scenes come round the player's own units on the island, out of sight, by the place they need and the biome; gone once nobody of his is near; they scatter from shots, armies and war circles. Placeholders, tune in play.",
     "rules": { "names": ["Genzo", "Tasuke", "Hikobei", "Yohei", "Kansuke", "Mosaku", "Seibei", "Tokuji", "Gonta", "Jinbei", "Matsuzo", "Kichiji", "Sanpei", "Denbei", "Isuke", "Bunkichi", "Heisuke", "Ryoan", "Chobei", "Usaburo"],
-      "thinkSeconds": 3, "firstSeconds": [20, 60], "everySeconds": [120, 240], "retrySeconds": 6, "maxScenes": 2, "anchors": 3, "anchorGap": 120,
-      "spawnRing": [70, 110], "aheadCone": 0.6, "headingMove": 3, "landmarkReach": 2, "roadReach": 45, "offRoad": 14, "despawnDistance": 170, "restCell": 300, "restSeconds": 600,
+      "thinkSeconds": 3, "firstSeconds": [15, 40], "everySeconds": [80, 150], "retrySeconds": 6, "maxScenes": 2, "anchors": 3, "anchorGap": 120,
+      "spawnRing": [70, 110], "aheadCone": 0.6, "headingMove": 3, "landmarkReach": 2, "roadReach": 45, "offRoad": 14, "despawnDistance": 170, "restCell": 300, "restSeconds": 420,
       "leaveDistance": 70, "leaveSeconds": 60, "goneDistance": 40, "frightSeconds": 0.8, "armyRadius": 50, "armySize": 8,
       "scatter": { "shot": 45, "melee": 15, "rifleshot": 50, "bullet": 45, "gatlingShot": 50, "gatlingFire": 50, "cannonFire": 70, "shipBroadside": 70, "shipCannon": 60, "dynamiteBlast": 60, "railBlast": 70, "firebombBurst": 40 } },
     "scenes": {
