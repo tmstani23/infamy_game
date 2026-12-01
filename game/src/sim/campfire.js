@@ -1,9 +1,9 @@
 // Campfires (world variety P1, 2026-11-25, plan in project files war_build/world_variety/plan.md part F). Island only.
-// Make camp ({ id: <hero id>, type: 'campfire', units?: [ids] }, key N): the hero lights a fire a step ahead of him and
+// Make camp ({ id: <hero id>, type: 'campfire', units?: [ids] }, Shift+T or the action bar button): the hero lights a fire a step ahead of him and
 // sits down; his selected crew (else the crew following him) walk to seats round it and sit. Everyone seated heals
 // rules.campfire.healPerSecond of their max health a second (sim/stats.js regeneration). Refused inside a war circle,
 // in a town ring, on a horse, aboard, or within calmSeconds of a hit or a blow. The camp ends when the hero stands up
-// (moves off his seat, any order, Shift+N again), when anyone at it is hit, or when a war circle comes over it. A crew member
+// (moves off his seat, any order, Shift+T again), when anyone at it is hit, or when a war circle comes over it. A crew member
 // given another order just gets up and goes. The fire burns down for emberSeconds after (drawn only, render/campfire_fx.js).
 // A lit fire is a light for island sight (sim/vision.js lightsNear) and stealth (sim/game.js islandLit).
 // state.campfires: { [id]: { id, owner, hero, x, z, lit, seats: [{ x, z, unit }], out? } }; on units: e.campfire (the fire's
@@ -22,7 +22,7 @@ export function createCampfires({ state, rules, nav = () => null, inWarCircle = 
   const fought = (u, calm) => state.tick - Math.max(u.hitAt ?? -Infinity, u.foughtAt ?? -Infinity) < calm;
   const at = e => { const f = e?.campfire && fires()[e.campfire]; return f && !f.out ? f : null; };
 
-  // the camp rules, checked when Shift+N starts the cast and again when the fire catches: the group that sits, or null (said why)
+  // the camp rules, checked when Shift+T starts the cast and again when the fire catches: the group that sits, or null (said why)
   function ready(e, c) {
     const r = R(), calm = T(r.calmSeconds ?? 10);
     if (e.place !== 'world') return say(e.owner, 'Make camp out on the island');
@@ -35,8 +35,8 @@ export function createCampfires({ state, rules, nav = () => null, inWarCircle = 
     if ([e, ...group].some(u => fought(u, calm))) return say(e.owner, 'Not while there is fighting');
     return group;
   }
-  // Shift+N starts "Preparing fire" (2026-11-26: a short cast with a cast bar): castSeconds standing still; moving,
-  // a hit, going down or Shift+N again stops it. e.campCast = { start, until, x, z (where he stands), units } for the bar
+  // Shift+T starts "Preparing fire" (2026-11-26: a short cast with a cast bar): castSeconds standing still; moving,
+  // a hit, going down or Shift+T again stops it. e.campCast = { start, until, x, z (where he stands), units } for the bar
   function cast(e, c) {
     if (!ready(e, c)) return;
     if (e.mounted) dismount(e);

@@ -61,8 +61,8 @@ export const KEY_ACTIONS = [
   A('ability3', 'Ability 3', 'Hero abilities', 'KeyR'),
   A('ability4', 'Ability 4', 'Hero abilities', 'KeyF'),
   A('useItem', 'Use item', 'Hero abilities', 'KeyB'),
-  A('relic', 'Use your worn relic (Relic key); always-on relics need no key', 'Hero abilities', 'KeyN'),   // P4 guarded places (sim/relics.js)
-  A('makeCamp', 'Make camp, light a fire and sit down with your crew to heal on the island out of a war; again to break camp', 'Hero abilities', 'Shift+KeyN'),   // world variety P1 (sim/campfire.js)
+  A('relic', 'Use your worn relic; relics that are always on need no key', 'Hero abilities', 'KeyN'),   // P4 guarded places (sim/relics.js)
+  A('makeCamp', 'Make camp, light a fire and sit down with your crew to heal on the island out of a war; again to break camp', 'Hero abilities', 'Shift+KeyT'),   // Shift+T since 2026-12-01 (was Shift+N, now the dev day/night key); world variety P1 (sim/campfire.js)
   // Horses and vehicles
   A('horse', 'Whistle summon, or hire menu indoors', 'Horses and vehicles', 'KeyH'),
   A('mountGroup', 'Mount up or all off', 'Horses and vehicles', 'Shift+KeyH'),
@@ -91,8 +91,8 @@ export const KEY_ACTIONS = [
   A('rotateBuilding', 'Turn a station or camp gate while placing', 'Building', 'KeyR', { context: 'build' }),
   A('workersHold', 'Selected workers hold', 'Building', 'KeyZ', { context: 'build' }),
   // 2026-12-01: camp palisade shapes and broken pieces
-  A('palisadeL', 'Camp palisade: pull the end out on both sides of the start for an L-shaped wall, its corner placed for you', 'Building', [], { fixed: true, text: 'Left-click the start, then the far corner' }),
-  A('palisadeBox', 'Camp palisade: a closed ring, the two clicks are opposite corners', 'Building', [], { fixed: true, text: 'Ctrl + left-click the far corner' }),
+  A('palisadeL', 'Camp palisade, pull the end out on both sides of the start for an L shape wall, its corner placed for you', 'Building', [], { fixed: true, text: 'Left-click the start, then the far corner' }),
+  A('palisadeBox', 'Camp palisade, a closed ring, the two clicks are opposite corners', 'Building', [], { fixed: true, text: 'Ctrl + left-click the far corner' }),
   A('palisadeRebuild', 'Lay every broken piece of a camp wall again', 'Building', [], { fixed: true, text: 'Left-click a wall piece, then Rebuild' }),
 ];
 const BY_ID = new Map(KEY_ACTIONS.map(a => [a.id, a]));

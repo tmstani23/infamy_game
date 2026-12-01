@@ -37,7 +37,7 @@ function wild() {
   g.step([]);
   return { g, S, hero, crew };
 }
-// Shift+N: break camp at once, or Preparing fire for castSeconds, then the fire catches
+// Shift+T: break camp at once, or Preparing fire for castSeconds, then the fire catches
 const camp = (g, hero) => { g.step([{ id: hero.id, type: 'campfire' }]); for (let i = 0; i < RULES.castSeconds * 20 + 2 && hero.campCast; i++) g.step([]); };
 const fireOf = (S, hero) => Object.values(S.campfires || {}).find(f => f.hero === hero.id && !f.out);
 
@@ -82,7 +82,7 @@ const fireOf = (S, hero) => Object.values(S.campfires || {}).find(f => f.hero ==
   hero.x += 2; g.step([]);
   assert.ok(!fireOf(S, hero) && !hero.sitting, 'walking off breaks camp'); }
 
-// Preparing fire: a short cast with a bar; moving, a hit or Shift+N again stops it and says so
+// Preparing fire: a short cast with a bar; moving, a hit or Shift+T again stops it and says so
 { const { g, S, hero } = wild();
   g.step([{ id: hero.id, type: 'campfire' }]);
   assert.ok(hero.campCast && !fireOf(S, hero), 'Preparing fire first, no fire yet');
@@ -97,7 +97,7 @@ const fireOf = (S, hero) => Object.values(S.campfires || {}).find(f => f.hero ==
   assert.ok(!hero.campCast && !fireOf(S, hero), 'a hit stops the cast');
   delete hero.hitAt; S.tick += RULES.calmSeconds * 20;
   g.step([{ id: hero.id, type: 'campfire' }]); assert.ok(hero.campCast); g.step([{ id: hero.id, type: 'campfire' }]);
-  assert.ok(!hero.campCast, 'Shift+N again stops it');
+  assert.ok(!hero.campCast, 'Shift+T again stops it');
   assert.equal(S.clans.player.notice?.camp, 'no', 'refusals are marked for the callout'); }
 
 // right-click the fire after walking off: back to his seat, the fire keeps going, the crew sit again

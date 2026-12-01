@@ -183,19 +183,20 @@ async function start() {
   // Fog of war: the screen shows only what your clan can see
   const fog = createFog({ vision: game.vision, clan: 'player', on: true });
 
-  // the button flips day and night (N); with the clock running it also shows the time to the next flip
+  // the button flips day and night (Shift+N, test builds; N is the relic key, make camp moved to Shift+T, 2026-12-01); with the clock running it also shows the time to the next flip
   const label = () => {
     const c = game.state.clock, s = c ? Math.ceil(c.left / TICK_RATE) : 0;
     const left = c ? ` in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '';
-    $('daynight').textContent = `${view.isNight() ? 'Day' : 'Night'}${left} (N)`;
+    $('daynight').textContent = `${view.isNight() ? 'Day' : 'Night'}${left} (Shift+N)`;
     document.body.classList.toggle('night', view.isNight());
   };
-  // Day and night belong to the sim (townsfolk follow it): N sends a 'time' command and
+  // Day and night belong to the sim (townsfolk follow it): Shift+N sends a 'time' command and
   // the screen follows the state after each tick
   const pending = [];
   const toggleNight = () => pending.push({ type: 'time' });
   // dev only (test_params.js DEV): flipping day and night by hand
-  if (DEV) onKey('KeyN', toggleNight);
+  // first, because Shift+N would otherwise fall back to the bare N relic binding
+  if (DEV) onKeyFirst(e => e.code === 'KeyN' && e.shiftKey && !e.ctrlKey && !e.altKey ? (toggleNight(), true) : false);
   $('daynight').addEventListener('click', e => { if (DEV) toggleNight(); e.currentTarget.blur(); });
   label();
   if (DEV) onKey('F3', () => view.toggleDebug());

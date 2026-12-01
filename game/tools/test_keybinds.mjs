@@ -31,7 +31,9 @@ for (const a of KEY_ACTIONS) assert.ok(plain(a.name.replace(/[.]/g, '')), a.name
   assert.equal(k.lookup('Enter'), 'use');
   assert.equal(k.lookup('KeyR', ['build', 'world']), 'rotateBuilding', 'build context first');
   assert.equal(k.lookup('KeyR'), 'ability3');
-  assert.equal(k.lookup('KeyN'), null, 'dev keys are not in the table');
+  assert.equal(k.lookup('KeyN'), 'relic');
+  assert.equal(k.lookup('Shift+KeyT'), 'makeCamp');
+  assert.equal(k.lookup('Shift+KeyN'), 'relic', 'dev day/night key (Shift+N) is not in the table; main.js catches it first in test builds');
   assert.equal(k.lookup({ code: 'ShiftLeft', shiftKey: true }), null, 'lone modifier');
   assert.equal(k.lookup({ code: 'KeyH', shiftKey: true }), 'mountGroup');
   assert.deepEqual(k.codesFor('moveUp'), ['KeyW']);

@@ -100,7 +100,7 @@ export function createActionBar({ root, game, units, heroId, tickRate, crewInput
 
   const slots = [];
   // the key text on each slot: the slot's bound key, RMB stays (2026-11-12: Unbound in red when it has none)
-  const keyShown = k => SLOT_ACTION[k] ? keybinds.badge(SLOT_ACTION[k]) : k === 'B' ? keybinds.badge('useItem') : k === 'N' ? keybinds.badge('relic') : k;
+  const keyShown = k => SLOT_ACTION[k] ? keybinds.badge(SLOT_ACTION[k]) : k === 'B' ? keybinds.badge('useItem') : k === 'N' ? keybinds.badge('relic') : k === 'CAMP' ? keybinds.badge('makeCamp') : k;
   const keyEls = [];
   const paintKeys = () => { for (const [n, k] of keyEls) { const t = keyShown(k); n.textContent = t; n.classList.toggle('unbound', t === 'Unbound'); } };
   keybinds.subscribe(paintKeys);
@@ -187,6 +187,29 @@ export function createActionBar({ root, game, units, heroId, tickRate, crewInput
     tip.style.bottom = `${innerHeight - b.top + 10}px`;
   });
   relicSlot.addEventListener('mouseleave', () => { tip.hidden = true; });
+
+  // Make camp, a small button right of the relic slot (2026-12-01): the same order as its key (sim/campfire.js says why
+  // when it cannot be made); dim off the island, lit while the fire is being made or burns
+  const campBtn = el('div', 'camp-sub', row), campIcon = el('div', 'icon', campBtn);
+  let campLit = null;   // laid fire with embers when ready, flames while the camp burns (assets/ui/abilities/campfire*.png)
+  const campKey = el('div', 'key', campBtn, keyShown('CAMP')); keyEls.push([campKey, 'CAMP']); paintKeys();
+  campBtn.addEventListener('click', () => { if (hero()) send({ id: heroId, type: 'campfire', units: crewInput?.selected?.() || [] }); });
+  campBtn.addEventListener('mouseenter', () => {
+    const h = hero(), lit = h && (h.campCast || game.campfires?.at?.(h));
+    tip.innerHTML = `<b>Make camp</b><i${keyShown('CAMP') === 'Unbound' ? ' class="unbound"' : ''}>${keyShown('CAMP')}</i>`
+      + `<p>${lit ? 'Press again to break camp.' : 'Out on the island, away from towns and war circles: light a fire and sit down with your crew to heal. Not right after a fight.'}</p>`;
+    tip.hidden = false;
+    const b = campBtn.getBoundingClientRect();
+    tip.style.left = `${Math.min(innerWidth - 270, Math.max(10, b.left + b.width / 2 - 130))}px`;
+    tip.style.bottom = `${innerHeight - b.top + 10}px`;
+  });
+  campBtn.addEventListener('mouseleave', () => { tip.hidden = true; });
+  function updateCamp(h) {
+    campBtn.classList.toggle('off', h.place !== 'world');
+    const lit = !!(h.campCast || game.campfires?.at?.(h));
+    campBtn.classList.toggle('active', lit);
+    if (lit !== campLit) { campLit = lit; campIcon.innerHTML = hudIcon(lit ? 'campfire' : 'campfire_unlit', 'campfire'); }
+  }
   function updateRelic(h, t) {
     const id = relicId(), r = id && RELICS[id];
     if (id !== relicShown) { relicShown = id; relicIcon.innerHTML = id ? itemArt(id) : '<img src="../assets/items/relic_slot_empty.png" alt="">'; }
@@ -243,6 +266,7 @@ export function createActionBar({ root, game, units, heroId, tickRate, crewInput
 
     updateItem(h, t);
     updateRelic(h, t);
+    updateCamp(h);
 
     // buffs on the hero (and Rally on any of its crew)
     const mine = Object.values(game.state.entities).filter(e => e.owner === h.owner && !e.dead);

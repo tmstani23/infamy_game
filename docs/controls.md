@@ -177,7 +177,7 @@ War bar default position: top 104 px, below the standings bar.
 | Double-click a building with your crew inside | Look inside it. |
 | Interior view limit | Only rooms holding living units of yours can be viewed. |
 | Mouse wheel, or = and - | Zoom in and out |
-| N (dev only) | Switch between day and night (in the sim; townsfolk follow). The button shows the time until the next automatic flip |
+| Shift+N (test builds only, 2026-12-01, was N) | Switch between day and night (in the sim; townsfolk follow). The button shows the time until the next automatic flip |
 | M, or the Map button | Open or close the full game map (Esc closes it too): territory, businesses, police, units, quarters, season score. The game keeps running. Click a spot to move the camera there |
 | Shinobi: H in the village dojo or longhouse | Hire ninja crew (J on the minimap is the dojo) |
 | Shinobi: hover a lit lantern within 7, then left-click or Space | Snuff it and every lantern within 2.5 ("Snuff (N left tonight)"; 3 per night, badge shows N/3; they relight at dawn) |
@@ -246,7 +246,7 @@ War bar default position: top 104 px, below the standings bar.
 | Right-click your own campfire | Walk back to your seat and relight it; your crew sit again (2026-11-26). |
 | N (Relic key) | Use the worn relic (key relics only; always-on relics need no key). Its slot sits right of B on the action bar (2026-11-28). |
 | Hover a rumour wash or hidden place mark (minimap, World map) | Explains what it is and what to do (2026-11-27). |
-| Shift+N (island) | Make camp: 2 s Preparing fire, then a campfire where hero and crew sit and heal; again to break camp. Not in a war circle, a town ring, aboard or within 10 s of a hit. |
+| Shift+T, or the fire button right of the relic slot (island; 2026-12-01, was Shift+N) | Make camp: 2 s Preparing fire, then a campfire where hero and crew sit and heal; again to break camp. Not in a war circle, a town ring, aboard or within 10 s of a hit. |
 | Q or right-click an omnibus or rickshaw | Board or deploy it (the omnibus icon flashes on hover). Omnibus: 8 seats, 3x speed, 800 health; rickshaw: 2 seats, 3.5x, 400 health. Nobody inside fights; hits land on the vehicle and everyone piles out when it is wrecked. |
 | Space at a station | Rickshaw travel: pick one of your stations or the capital; instant, 2 per waiting rickshaw; refused within 10 s of a hit or with enemies within 12. From the city, use the gate menu (3). |
 | Space beside your lieutenant at the island gate (campaign) | Talk to your lieutenant: what he does while you are on the island. Show me opens Deployment → While I'm away; Later closes. |
