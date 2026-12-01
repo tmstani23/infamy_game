@@ -751,9 +751,18 @@ void main() {
         float ring = exp(-rr * rr) * gaps * 0.55 * smoothstep(0.45, 0.7, vnz(p / 13.0, 46u));
         water = mix(water, uWaterFoam, clamp((edgeF * 0.75 + ring) * uWaterDepth.w, 0.0, 0.6));
       }
-      vec2 cq = p * 0.85 + waterNormal.xz * 2.5 + vec2(uTime * 0.07, uTime * 0.045);
-      float cA = sin(cq.x * 2.3 + sin(cq.y * 1.7 + uTime * 0.6)), cB = sin(cq.y * 2.1 + sin(cq.x * 1.9 - uTime * 0.5));
-      float caus = pow(max(0.0, 1.0 - abs(cA)) * max(0.0, 1.0 - abs(cB)), 4.0);
+      // 2026-12-01 ("kelpy things that all follow the same pattern"): the shallows' light was a sine lattice, the same
+      // squiggle every few units. Now soft light drifting over the bed: three noise layers at unrelated scales and
+      // angles, stretched along the flow and multiplied, so it thins into broken strands and fades with no edges or repeats.
+      float caus = 0.0;
+      if (shallow > 0.01) {
+        vec2 cq = p * 1.3 + waterNormal.xz * 2.4, fl = vec2(uTime * 0.10, uTime * 0.04);
+        float dA = vnz(vec2(cq.x * 0.6, cq.y * 1.4) + fl, 52u);
+        float dB = vnz(mat2(0.8, 0.6, -0.6, 0.8) * cq * 1.9 - fl * 0.7, 53u);
+        float dC = vnz(mat2(0.6, -0.8, 0.8, 0.6) * cq * 3.1 + fl * 1.3, 59u);
+        float dap = smoothstep(0.18, 0.75, dA * dB * (0.6 + 0.8 * dC) * 2.0);
+        caus = dap * dap * (0.35 + 0.65 * smoothstep(0.2, 0.8, vnz(p / 11.0 + vec2(uTime * 0.01, 0.0), 56u))) * 0.4;
+      }
       water += vec3(0.45, 0.75, 0.78) * caus * shallow * 0.16;
     } else {
       // Comparison fallback: the accepted seam-safe P3 color-flow appearance.

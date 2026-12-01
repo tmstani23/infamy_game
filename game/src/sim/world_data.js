@@ -26,8 +26,8 @@ export function terrainName(world, x, z) {
 }
 
 // River water is walkable only on the crossing art (2026-11-20): a ford's gravel bar or a bridge deck.
-// Each crossing is a strip across its river: `along` = half its size along the flow (ford: rules.fordAlong,
-// the solid part of the gravel bar in world_crossings.json fordBed; bridge: rules.bridgeHalfWidth, half the
+// Each crossing is a strip across its river: `along` = half its size along the flow (ford: the bounding box of
+// the gravel bar's oval, see below; 2026-12-01 replaced the old rules.fordAlong rectangle; bridge: rules.bridgeHalfWidth, half the
 // plank strip's width in world_crossings.json bridge.width), `lo..hi` = across the river from bank to bank
 // (river terrain cells, plus a margin). passable() tests the exact point; crossingCell() says whether a
 // 50-unit river cell holds part of a crossing, so the route graph keeps it and chunk_gen rasterizes it finely.
@@ -49,8 +49,19 @@ function crossingBands(world) {
       }
     }
     const nx = -tz, nz = tx, edge = sign => { let s = 0; while (s < 400 && rawCode(world, f.x + nx * (s + 5) * sign, f.z + nz * (s + 5) * sign) === 'r') s += 5; return (s + 15) * sign; };
-    const along = f.kind === 'bridge' ? (rules.bridgeHalfWidth ?? 10.5) : (rules.fordAlong ?? 80);
-    return { x: f.x, z: f.z, tx, tz, along, lo: edge(-1), hi: edge(1) };
+    if (f.kind === 'bridge') return { x: f.x, z: f.z, tx, tz, along: rules.bridgeHalfWidth ?? 10.5, lo: edge(-1), hi: edge(1) };
+    // Ford (2026-12-01, "still passable quite a ways beyond the ford"): walk the painted gravel bar's own oval,
+    // not a rectangle across the whole river. Mirrors world_paint.js fordAt / world_crossings.json fordBed:
+    // barAlong = fordBed.along, across = painted water half-width + fordBed.bankMargin (at least acrossMin).
+    // Walkable inside the oval out to rules.fordBarEdge (0.78 = where the bar is about half shown), plus a
+    // neck rules.fordNeck units each side of the centre line so both banks always connect to the bar.
+    const barAlong = rules.fordBarAlong ?? 105, barEdge = rules.fordBarEdge ?? 0.78, neck = rules.fordNeck ?? 20;
+    let half = 0;
+    for (const sign of [-1, 1]) { let last = 0, dry = 0; for (let s = 0; s <= 150; s += 2) { if (drawnWet(world, f.x + nx * s * sign, f.z + nz * s * sign)) { last = s; dry = 0; } else if ((dry += 2) > 12 && s > 12) break; } half = Math.max(half, last); }
+    const across = Math.max(rules.fordAcrossMin ?? 14, half + (rules.fordBankMargin ?? 5));
+    // at a bend the bar can reach river water past the straight bank-to-bank scan, so the band covers the oval too
+    const c = across * barEdge;
+    return { x: f.x, z: f.z, tx, tz, along: Math.max(barAlong * barEdge, neck), lo: Math.min(edge(-1), -c), hi: Math.max(edge(1), c), oval: { a: barAlong * barEdge, c, neck } };
   });
   crossCache.set(world, list);
   return list;
@@ -59,12 +70,25 @@ function rawCode(world, x, z) {
   const g = grid(world), i = Math.floor(z / g.cell), j = Math.floor(x / g.cell);
   return (i < 0 || j < 0 || i >= g.nz || j >= g.nx) ? 'w' : g.rows[i][j];
 }
+// drawn water (shoreline fillets included), as world_paint.js waterAt > 0.5
+function drawnWet(world, x, z) {
+  const raw = rawCode(world, x, z);
+  return 'wr'.includes(world.terrain.shoreline?.radius ? shorelineTopology(world).codeAt(x, z, raw, true) : raw);
+}
 const inBand = (f, x, z, grow) => {
   const dx = x - f.x, dz = z - f.z, u = dx * f.tx + dz * f.tz, v = -dx * f.tz + dz * f.tx;
   return Math.abs(u) <= f.along + grow && v >= f.lo - grow && v <= f.hi + grow;
 };
+// exact walk test: bridge = its deck strip; ford = the bar's oval plus the bank-to-bank neck
+const onCrossing = (f, x, z) => {
+  if (!inBand(f, x, z, 0)) return false;
+  const o = f.oval;
+  if (!o) return true;
+  const dx = x - f.x, dz = z - f.z, u = dx * f.tx + dz * f.tz, v = -dx * f.tz + dz * f.tx;
+  return Math.abs(u) <= o.neck || (u / o.a) ** 2 + (v / o.c) ** 2 <= 1;
+};
 function nearFord(world, x, z) {
-  return crossingBands(world).some(f => inBand(f, x, z, 0));
+  return crossingBands(world).some(f => onCrossing(f, x, z));
 }
 // The 50-unit river cell around (x, z) holds part of a ford bar or bridge deck.
 export function crossingCell(world, x, z) {
