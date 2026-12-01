@@ -105,6 +105,23 @@ export function passable(world, x, z) {
   return true;
 }
 
+// How deep the drawn river water is under a walker (2026-12-01, wading look; render/wade_fx.js draws it): 0 = dry
+// (no river, or a bridge deck), 0.15 on a ford's gravel bar (thin water over it, world_crossings.json fordBed.waterLevel)
+// rising to 0.4 at its rim and 0.45 in the bank-to-bank neck, 1 = open river water
+// (only the Ferryman's charm walks there). Purely a reading of the map; nothing in the sim uses it.
+export function wadeDepth(world, x, z) {
+  if (rawCode(world, x, z) !== 'r' || !drawnWet(world, x, z)) return 0;
+  let d = 1;
+  for (const f of crossingBands(world)) {
+    if (!inBand(f, x, z, 0)) continue;
+    const o = f.oval;
+    if (!o) return 0;   // a bridge: on the deck
+    const dx = x - f.x, dz = z - f.z, u = dx * f.tx + dz * f.tz, v = -dx * f.tz + dz * f.tx, r = Math.sqrt((u / o.a) ** 2 + (v / o.c) ** 2);
+    d = Math.min(d, r <= 1 ? 0.15 + 0.25 * Math.max(0, (r - 0.55) / 0.45) : Math.abs(u) <= o.neck ? 0.45 : 1);
+  }
+  return d;
+}
+
 export function buildable(world, x, z) {
   return !UNBUILDABLE.has(terrainAt(world, x, z));
 }

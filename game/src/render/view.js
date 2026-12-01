@@ -50,6 +50,7 @@ import { cameraDiscontinuity } from '../camera_tracking.js';
 import { groundY, maxGroundY } from '../castle_height.js';
 import { createBossFx } from './boss_fx.js';
 import { createRelicFx } from './relic_fx.js';
+import { createWadeFx } from './wade_fx.js';   // wading in river water (2026-12-01)
 
 const DAY_SKY = new THREE.Color(0x2b2f31), NIGHT_SKY = new THREE.Color(0x06080c);
 
@@ -154,6 +155,7 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
   const shipMarks = createShipMarks({ scene, types: units?.types, holdOf: e => e.hold ?? 0 });
   const shoreLine = world && shore ? createShoreLine({ scene, world }) : null;   // ships S6b: the landable shore while your people are afloat (src/landing_shore.js)
   const boardFx = createBoardFx({ scene, figureSprite: async model => { const s = new CharacterSprite(await loadSheets(catalog, model)); scene.add(s.thing.mesh); return s; } });   // boarding: grappling lines, deck fight, its bar, clan sails and pennants (ships S8)
+  const wadeFx = worldGround ? createWadeFx({ scene, world }) : null;   // wading in river water (render/wade_fx.js)
   const shipFx = createShipFx({ scene, figureSprite: async model => { const s = new CharacterSprite(await loadSheets(catalog, model)); scene.add(s.thing.mesh); return s; } });   // ship guns and hull damage (ships S4)   // war ships: ring, plate, wake (ships S2)
   const ferryShips = worldGround && ships ? createFerryShips({ scene, ...ships, carSprite: async model => { const s = new CharacterSprite(await loadSheets(catalog, model)); scene.add(s.thing.mesh, s.shadow); return s; } }) : null;
   // boats tied up at the castle docks for the look only: a fishing boat, some days a warship (render/moored_boats.js, 2026-11-23)
@@ -499,6 +501,7 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
       if (e.tiny || s.tinyK != null) { s.tinyK = (s.tinyK ?? 1) + ((e.tiny ? 0.45 : 1) - (s.tinyK ?? 1)) * Math.min(1, fdt * 7); if (!e.tiny && s.tinyK > 0.995) s.tinyK = null; }   // the hermit's brew shrank him (sim/wandering_folk.js)
       s.update(fdt, p.x + (e.x - p.x) * alpha, p.z + (e.z - p.z) * alpha, e.dir, anim, swingT,
         (e.place && e.place !== 'street' && e.place !== 'world' ? INDOOR_SIZE * (roomCharacterScales[e.place] || 1) : 1) * (s.tinyK ?? 1) * (e.boss?.scale ?? e.look?.scale ?? 1));   // guarded place bosses drawn bigger (P4)
+      wadeFx?.wade(e, s, fdt);   // in river water: sunk to the ankles or knees, foam, ripples, splashes (render/wade_fx.js); before the coachman follows his cart
       if (e.type === 'rickshaw' || drivers.has(id)) syncDriver(e, s, fdt, loaded);   // its coachman (frontier rickshaw)
       // salute cannons: no health bar; a ridden horse neither: its bar sat on the rider's and the two flickered (2026-11-16), her health shows on her Mount card
       if (e.cannon || (e.guide && !e.owner) || (e.type === 'horse' && e.rider) || (e.folk && e.type === 'civilian')) s.bar.visible = false; else s.setHealth(e.hp, e.maxHp, SIDE_BAR[teamOf(e, state.entities[followId])]);   // nor the clanless guides (2026-11-20)
@@ -594,6 +597,7 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
     }
     shipMarks.update(state, sprites, { colourOf: e => TEAM[teamOf(e, state.entities[followId])], enemyOf: e => teamOf(e, state.entities[followId]) === 'enemy', own: e => e.owner === state.entities[followId]?.owner }, selected, fdt);
     shoreLine?.update(shore, fdt, cameraPlace(state.entities[followId]) === 'world');
+    wadeFx?.update(fdt);
     shipFx.update(state, sprites, fdt, cameraPlace(state.entities[followId]), state.entities[followId]?.owner);   // after the sprites: a listing hull sits lower
     boardFx.update(state, sprites, fdt, cameraPlace(state.entities[followId]), state.entities[followId]?.owner);
     for (const [id, l] of lanternLights) if (!sprites.get(id)?.lanternTint) { lights.splice(lights.indexOf(l), 1); lanternLights.delete(id); }
