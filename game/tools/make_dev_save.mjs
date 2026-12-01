@@ -59,7 +59,7 @@ const SAVES = {
   // Boss test (2026-11-27, world variety P4, 6th of 6): the hero and 6 crew 24 off the Frozen shrine, in front of the
   // pale wolf and his pack, to see a guarded place boss, his sigil and his howl. bossTest names the place.
   boss_test: { clan: 'yakuza', difficulty: 'medium', mode: 'campaign', ticks: 400, realGame: true, cityMix: true, ryo: 3000, renown: 300, crew: 6, crewMix: { swordsman: 4, archer: 2 }, bossTest: 'frozen_shrine' },   // 4 swordsmen + 2 archers (2026-11-28; was a full crew of 20)
-  gear_test: { clan: 'yakuza', difficulty: 'medium', mode: 'campaign', ticks: 400, realGame: true, cityMix: true, ryo: 3000, renown: 300, crew: 6, gearTest: true, findTest: 'arms_cache' },   // 2026-11-29: starts beside the Boshin arms cache, to try the finds (world variety P5); no war (2026-11-30)
+  gear_test: { clan: 'yakuza', difficulty: 'medium', mode: 'campaign', ticks: 400, realGame: true, cityMix: true, ryo: 3000, renown: 300, crew: 6, crewMix: { swordsman: 3, archer: 3 }, gearTest: true, findTest: 'arms_cache' },   // 2026-11-29: starts beside the Boshin arms cache, to try the finds (world variety P5); no war (2026-11-30); 3 swordsmen + 3 archers (2026-12-01)
 };
 
 // A grown tier-2 town for the railway test: founded with the real command, then roads, buildings and zones are
@@ -374,20 +374,33 @@ function warTest(game, heroId) {
 // The train robbery test: two Kuroda Villages a short line apart with stations, the line laid the real way and
 // standing orders on it both ways; a small Shinobi Village off the line; the hero, crew and horse beside the line.
 // the hero and his crew on open ground about 12 from a find (data/hidden_places.json, sim/finds.js), the cache already on his maps
+// open island ground near (x, z) with room round it: no tree, rock or wall box within `room` (else the nearest such spot on a ring, else near)
+function clearSpot(game, x, z, near, room = 1.2) {
+  const nav = game.areas.nav, open = q => q && !game.areas.blockersNear(q[0] - room, q[1] - room, q[0] + room, q[1] + room).some(b => q[0] + room > b.minX && q[0] - room < b.maxX && q[1] + room > b.minZ && q[1] - room < b.maxZ);
+  for (let r = 0; r <= 6; r += 0.75) for (let i = 0; i < (r ? 12 : 1); i++) { const a = i / 12 * Math.PI * 2, q = nav.nearestFree(x + Math.cos(a) * r, z + Math.sin(a) * r); if (open(q)) return q; }
+  return nav.nearestFree(x, z) || near;
+}
 function findTest(game, heroId, placeId, want = 6) {
   const S = game.state, hero = S.entities[heroId], p = data('data/hidden_places.json').places.find(q => q.id === placeId && q.find), nav = game.areas?.nav;
   if (!p || !nav) throw new Error('find test: no find ' + placeId);
   Object.assign(hero, { place: 'world', area: 'world', x: p.x + 12, z: p.z }); delete hero.aboard; delete hero.order; game.areas.update(Object.values(S.entities)); game.step([]);
-  const f = nav.nearestFree(p.x + 12, p.z); if (!f) throw new Error('find test: no open ground by ' + placeId);
+  const f = nav.nearestFree(p.x + 12, p.z) && clearSpot(game, p.x + 12, p.z, null, 1.6); if (!f) throw new Error('find test: no open ground by ' + placeId);
   Object.assign(hero, { x: f[0], z: f[1], anim: 'idle' });
   let k = 0;
   for (const u of Object.values(S.entities)) if (u.owner === hero.owner && ['thug', 'ninja', 'swordsman', 'archer'].includes(u.type) && !u.dead && !u.warTroop && k < want) {
-    const g = nav.nearestFree(f[0] + (k % 5 - 2) * 1.4, f[1] + 1.5 + Math.floor(k / 5) * 1.4) || f;
+    const g = clearSpot(game, f[0] + (k % 3 - 1) * 2.2, f[1] + 2.5 + Math.floor(k / 3) * 2.2, f);   // spread out, clear of trees (2026-12-01: one stood in a tree)
     Object.assign(u, { place: 'world', area: 'world', x: g[0], z: g[1], order: { kind: 'follow', target: hero.id } }); delete u.aboard; delete u.room;
     if (u.deployment) { delete u.deployment.transfer; delete u.deployment.automatic; u.deployment.group = 'hero'; } k++;
   }
   game.areas.update(Object.values(S.entities));
   for (let i = 0; i < 20; i++) game.step([]);
+  // and spread out again after those steps (following pulled them into a knot on the hero)
+  let j = 0;
+  for (const u of Object.values(S.entities)) if (u.owner === hero.owner && u.order?.kind === 'follow' && u.order.target === hero.id && u.place === 'world' && u.type !== 'hero') {
+    const g = clearSpot(game, hero.x + (j % 3 - 1) * 2.2, hero.z + 2.5 + Math.floor(j / 3) * 2.2, [hero.x, hero.z]); j++;
+    Object.assign(u, { x: g[0], z: g[1], anim: 'idle' }); delete u.path; delete u.swing;
+  }
+  game.areas.update(Object.values(S.entities));
   if (!game.hidden.viewFor(hero.owner).some(v => v.id === placeId && v.state === 'found')) throw new Error('find test: ' + placeId + ' is not on the maps');
   if (game.finds.viewFor(hero.owner, placeId).claimed) throw new Error('find test: already searched');
   console.log(`find test: hero ${Math.round(Math.hypot(hero.x - p.x, hero.z - p.z))} from ${p.name}, ${k} crew with him`);

@@ -258,6 +258,7 @@ export function createCrewOrders({ generalOrder = () => false, gateNav = () => n
     return { x: o.x, z: o.z, near: 0.25, walk: !!o.patrol, stroll: !!o.patrol };   // patrol (house guards): walk the whole way
   }
 
+  const stalls = new Map();   // unit id -> ticks in a row it moved (almost) nowhere
   // Walk one tick toward (gx, gz) along a street path; false when there is no way
   function moveTo(e, unit, gx, gz, walk) {
     if (stunned(e, state.tick)) { e.anim = 'idle'; return true; }
@@ -304,8 +305,19 @@ export function createCrewOrders({ generalOrder = () => false, gateNav = () => n
     } else e.dir = want;
     // crew know their own streets: crewSpeed times as fast in their clan's territory (sim/territory.js)
     const d = Math.min(stats.movement(e, e.anim) * DT, len) / len;
+    const ox = e.x, oz = e.z;
     tryMove(e, unit.radius, dx * d, 0);
     tryMove(e, unit.radius, 0, dz * d);
+    // pinned on a corner (2026-12-01: Old Kuma's wide body against a pine at the Hermit's cave ran in place for good): the
+    // x step's corner nudge was undone by the z step every tick. Then one step on both axes at once (world_slide's fillet path)
+    if (e.place === 'world' && Math.hypot(e.x - ox, e.z - oz) < len * d * 0.1) { e.x = ox; e.z = oz; tryMove(e, unit.radius, dx * d, dz * d); }
+    // still not getting anywhere (2026-12-01: the hero ran in place by a campfire after a right-click on a folk standing
+    // in a pine): after 1 s a fresh path, after 2.5 s no way for now (the caller stands or gives up; tried again in 5 s)
+    if (Math.hypot(e.x - ox, e.z - oz) < Math.max(len * d * 0.1, 1e-4)) {
+      const n = (stalls.get(e.id) || 0) + 1; stalls.set(e.id, n);
+      if (n === 20) delete paths[e.id];
+      if (n >= 50) { stalls.delete(e.id); paths[e.id] = { pts: [], gx, gz, at: state.tick + 80, failed: true }; e.anim = 'idle'; return false; }
+    } else if (stalls.size) stalls.delete(e.id);
     return true;
   }
   return { blockOffset, crewGoal, crewOut, followOffset, freeSlot, giveOrder, moveTo };

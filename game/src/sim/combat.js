@@ -238,7 +238,7 @@ export function createCombat({ knockouts = null, options, decide=(k,e,search)=>s
     if (d > reachOf(e, t) * (running ? 0.5 : 1)||(unit.projectile&&!clearShot(e,t))) {
       if (chase) {
         // close in on a spot round the target so several attackers surround it instead of queueing
-        const [sx, sz] = running || (unit.projectile&&!clearShot(e,t)) ? [t.x, t.z] : surroundSpot(e, t);
+        const [sx, sz] = running || (unit.projectile&&!clearShot(e,t)) ? [t.x, t.z] : surroundSpot(e, t, unit);
         if (moveTo(e, unit, sx, sz, false)) return;
       }
       e.anim = 'idle';
@@ -268,10 +268,10 @@ export function createCombat({ knockouts = null, options, decide=(k,e,search)=>s
     for (const id of onIndex.get(t.id) || []) { const u = state.entities[id]; if (u && u.id === id && u.type !== 'hero' && !u.dead && fight[u.id]?.target === t.id) on.push(u.id); }
     return on.sort();
   }
-  function surroundSpot(e, t) {
+  function surroundSpot(e, t, unit) {
     const on = attackersOf(t);
     const n = on.length, k = Math.max(0, on.indexOf(e.id));
-    const r = reachOf(e, t) * 0.8, a = Math.atan2(e.z - t.z, e.x - t.x) + (n > 1 ? (k - (n - 1) / 2) * 0.9 : 0);
+    const r = reachOf(e, t) * (unit?.projectile ? 0.95 : 0.8), a = Math.atan2(e.z - t.z, e.x - t.x) + (n > 1 ? (k - (n - 1) / 2) * 0.9 : 0);   // ranged stop at 95% of their reach (2026-12-01; was 80% for all)
     const spot = [t.x + Math.cos(a) * r, t.z + Math.sin(a) * r];
     return t.place === 'street' ? nav.nearestFree(...spot) || [t.x, t.z] : spot;
   }

@@ -76,6 +76,13 @@ export function createWanderingFolk({ state, data, world = null, areas, roads = 
   const cellKey = (x, z) => { const c = R.restCell ?? 300; return `${Math.floor(x / c)}_${Math.floor(z / c)}`; };
   const face = (e, x, z) => { if (Math.hypot(x - e.x, z - e.z) > 0.05) e.dir = dirIndex(x - e.x, z - e.z); };
   const free = (x, z) => areas.nav.nearestFree(x, z);
+  // a spot to put somebody down on: free ground with no tree, rock or wall within `room` (2026-12-01: Genzo the ronin
+  // stood inside a pine), else the nearest free spot
+  const roomy = (q, room) => q && !areas.blockersNear(q[0] - room, q[1] - room, q[0] + room, q[1] + room).some(b => q[0] + room > b.minX && q[0] - room < b.maxX && q[1] + room > b.minZ && q[1] - room < b.maxZ);
+  function standSpot(x, z, room = 1) {
+    for (let r = 0; r <= 4; r += 0.75) for (let i = 0; i < (r ? 10 : 1); i++) { const a = i / 10 * Math.PI * 2, q = free(x + Math.cos(a) * r, z + Math.sin(a) * r); if (roomy(q, room)) return q; }
+    return free(x, z);
+  }
   const biomeAt = (x, z) => {
     let best = null, bd = Infinity;
     for (const r of world?.regions || []) {
@@ -173,7 +180,7 @@ export function createWanderingFolk({ state, data, world = null, areas, roads = 
   }
   // one of the scene's people: townsfolk to the rules (nobody can touch them), or a real bandit
   function member(sc, model, x, z, extra = {}) {
-    const p = free(x, z) || [x, z], bandit = extra.bandit;
+    const p = standSpot(x, z) || [x, z], bandit = extra.bandit;
     delete extra.bandit;
     if (!bandit && R.names?.length) {   // each his own name (2026-11-26): "Genzo the pilgrim"
       const used = members(sc).map(e => e.given), left = R.names.filter(n => !used.includes(n)), given = pick(left.length ? left : R.names);

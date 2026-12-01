@@ -108,9 +108,9 @@
       "kind": "slam",
       "every": 15,
       "range": 6,
-      "windup": 1.5,
+      "windup": 2,
       "radius": 7,
-      "damage": 160,
+      "damage": 120,
       "stun": 1.5
      }
     }

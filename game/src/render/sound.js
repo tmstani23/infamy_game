@@ -30,6 +30,7 @@ for (let i=1;i<=4;i++) {
 // the bear's paw rake (fix list 2026-11-30): a growl with a heavy whoosh on the swing, claws tearing on the hit;
 // bear_swipe_1/2 and bear_claw_hit_1/2 in assets/sounds; until they are there the old club whoosh and hit play
 for (let i=1;i<=3;i++) { CUSTOM[`bear_swipe_${i}`]=[]; CUSTOM[`bear_claw_hit_${i}`]=[]; }
+const BEAR_RIP_TICKS = 70, bearRipAt = new Map();   // the claw rip at most every 3.5 s per bear (2026-12-01)
 const HEAR = 24, MAX_VOICES = 14;
 
 export function createSound({ base = '../assets/sounds/',storage } = {}) {
@@ -321,7 +322,10 @@ export function createSound({ base = '../assets/sounds/',storage } = {}) {
         if(h.kind==='dynamite'||h.kind==='fire'||h.kind==='train'){if(h.kill)play('knockdown_thud_1',.4*v);continue;}
         if(h.kind==='arrow'){ if(buffers.arrow_hit_1)variant('arrow_hit_1',.5*v,.95+Math.random()*.1); }   // the arrow clips 2026-11-12: a thud where it lands
         else if(h.kind==='geishabolt'||h.kind==='bullet'||h.kind==='pistolShot'){ /* flight and ability cues supply the ranged sound */ }
-        else if (state.entities[h.a]?.species === 'bear' && pickCustom('bear_claw_hit_1').length) variant('bear_claw_hit_1', .6*v, state.entities[h.a].boss ? .85 : 1);
+        else if (state.entities[h.a]?.species === 'bear' && pickCustom('bear_claw_hit_1').length) {   // the rip: not on every hit (2026-12-01), at most once in BEAR_RIP_TICKS per bear, always on a crit
+          if (h.crit || state.tick - (bearRipAt.get(h.a) ?? -Infinity) >= BEAR_RIP_TICKS) { bearRipAt.set(h.a, state.tick); variant('bear_claw_hit_1', .6*v, state.entities[h.a].boss ? .85 : 1); }
+          else play(['club_hit_1', 'club_hit_2', 'club_hit_3'], 0.3 * v, 0.8);   // a dull blow in between
+        }
         else if (SPEARS.has(h.weapon)) { /* Complete spear clip already includes impact. Keep crit/KO layers below. */ }
         else if (SWORDS.has(h.weapon)) play(h.kind === 'dash' ? ['katana_hit_metal_1', 'katana_hit_metal_2'] : 'sword_chop_1', 0.55 * v);
         else if (CLUBS.has(h.weapon)) variant('club_thud_1',.6*v,HEAVY_FISTS.has(h.weapon)?.9:1);

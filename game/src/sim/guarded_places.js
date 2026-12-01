@@ -156,11 +156,21 @@ export function createGuardedPlaces({ state, data, areas, spawn, remove, ai, sta
   function watchAnimals(p, rec, crowd) {
     const pack = rec.members.map(m => state.entities[m.entity]).filter(e => e && !e.dead);
     const near = crowd.filter(e => !e.relicUnseen && !e.hidden && Math.hypot(e.x - p.x, e.z - p.z) <= (G.aggro ?? 16));   // the fox mask: unnoticed until they attack
+    const leash = G.leash ?? 26;
     for (const e of pack) {
-      const far = Math.hypot(e.x - p.x, e.z - p.z) > (G.leash ?? 26);
-      if (far) { delete e.angry; Object.assign(e.wm, { mode: 'walk', x: p.x, z: p.z, until: state.tick + secs(12), home: [p.x, p.z] }); delete e.wm.clan; delete e.wm.prey; continue; }
-      // the pack leader (Shiroga) has a longer reach and always joins once anyone is near him or the place (2026-12-01)
-      const by = e.boss ? near[0] || crowd.find(o => !o.relicUnseen && !o.hidden && Math.hypot(o.x - e.x, o.z - e.z) <= (G.bossAggro ?? 28)) : near[0];
+      const away = Math.hypot(e.x - p.x, e.z - p.z), far = away > leash;
+      // past the leash: walk all the way home, and leave people alone on the way (2026-12-01: someone standing just
+      // past the leash used to set it off again at once, so it ran and walked in place at the edge)
+      if (far) {
+        delete e.angry; delete e.swing; delete e.wm.clan; delete e.wm.prey; delete e.wm.allOut; delete e.wm.provoked; delete e.wm.huntEnd;
+        const home = areas.nav.nearestFree(p.x, p.z) || [p.x, p.z];
+        Object.assign(e.wm, { mode: 'walk', x: home[0], z: home[1], until: state.tick + secs(away / (statsOf(e.type).walk || 1) * 1.5 + 6), home, returning: true });
+        continue;
+      }
+      if (e.wm.returning) { if (e.wm.mode === 'walk' && away > 4) continue; delete e.wm.returning; }
+      // the pack leader (Shiroga) has a longer reach and always joins once anyone is near him or the place (2026-12-01);
+      // only people inside the leash count, or he would go for them and be called straight back
+      const by = e.boss ? near[0] || crowd.find(o => !o.relicUnseen && !o.hidden && Math.hypot(o.x - e.x, o.z - e.z) <= (G.bossAggro ?? 28) && Math.hypot(o.x - p.x, o.z - p.z) <= leash - 2) : near[0];
       if (by && (!e.angry || (e.boss && !e.wm.allOut))) { e.hitBy ||= { id: by.id, tick: state.tick }; wild.provoke(e, by.owner); if (e.boss) e.wm.allOut = true; }
     }
   }

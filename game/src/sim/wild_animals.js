@@ -498,7 +498,11 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
       return;
     }
     if (m.mode === 'walk') {
-      if (Math.hypot(m.x - e.x, m.z - e.z) < 0.6 || state.tick > m.until || !moveTo(e, unit, m.x, m.z, true)) {
+      // blocked (a big body against props the path squeezes past): give up after a second instead of walking in place (2026-12-01)
+      const moved = Math.hypot(e.x - (m.lx ?? Infinity), e.z - (m.lz ?? Infinity)) > 0.02;
+      if (moved) { m.lx = e.x; m.lz = e.z; m.still = 0; } else m.still = (m.still || 0) + 1;
+      if (Math.hypot(m.x - e.x, m.z - e.z) < 0.6 || state.tick > m.until || m.still > secs(1) || !moveTo(e, unit, m.x, m.z, true)) {
+        delete m.lx; delete m.lz; delete m.still;
         stopPath(e);
         const graze = !!speciesOf(e)?.graze && rng() < 0.6;
         Object.assign(m, { mode: graze ? 'graze' : 'idle', until: state.tick + secs(range(R.graze || [4, 10])) });
@@ -512,10 +516,26 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
     if (m.friend && !friend) delete m.friend;
     if (friend) { m.home = [friend.x, friend.z]; if (Math.hypot(friend.x - e.x, friend.z - e.z) > (R.friendReach ?? 7)) m.until = Math.min(m.until, state.tick); }
     if (state.tick < m.until) return;
-    const ang = rng() * Math.PI * 2, d = friend ? 2 + rng() * ((R.friendReach ?? 7) - 3) : rng() * (predator(e) ? P.roam ?? 30 : R.wander ?? 10);
+    const ang = rng() * Math.PI * 2, d = friend ? 2 + rng() * ((R.friendReach ?? 7) - 3) : rng() * (e.guarded ? P.guardedRoam ?? 12 : predator(e) ? P.roam ?? 30 : R.wander ?? 10);   // a guarded place's beasts stay well inside its leash (2026-12-01)
     const p = areas.nav.nearestFree(m.home[0] + Math.cos(ang) * d, m.home[1] + Math.sin(ang) * d);
     if (!p) { m.until = state.tick + secs(2); return; }
     Object.assign(m, { mode: 'walk', x: p[0], z: p[1], until: state.tick + secs(Math.hypot(p[0] - e.x, p[1] - e.z) / (unit.walk || 1) * 2 + 4) });
+  }
+
+  // Running or walking in place (2026-12-01, Old Kuma at the Hermit's cave): a path that says go but a body that
+  // cannot. After 1.5 s it stops, and a hunter side-steps to a free spot nearby before it closes in again.
+  function unstall(e) {
+    const m = e.wm;
+    if (!m || (e.anim !== 'walk' && e.anim !== 'run') || e.swing) { if (m) m.stall = 0; return; }
+    if (Math.hypot(e.x - (m.sx ?? Infinity), e.z - (m.sz ?? Infinity)) > 0.03) { m.sx = e.x; m.sz = e.z; m.stall = 0; return; }
+    if ((m.stall = (m.stall || 0) + 1) < secs(1.5)) return;
+    m.stall = 0; stopPath(e); e.anim = 'idle';
+    if (hunting(e)) {
+      const a = rng() * Math.PI * 2, p = areas.nav.nearestFree(e.x + Math.cos(a) * 3, e.z + Math.sin(a) * 3);
+      if (p && m.mode !== 'stalk') Object.assign(m, { mode: 'back', x: p[0], z: p[1], until: state.tick + secs(1.5) });
+      return;
+    }
+    if (m.mode === 'walk' || m.mode === 'flee') Object.assign(m, { mode: 'idle', until: state.tick + secs(range(R.alert || [3, 6])) });
   }
 
   // Called once per tick after the units moved
@@ -524,7 +544,7 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
     catchTick();
     const people = Object.values(state.entities).filter(p => person(p) && !p.relicUnseen && !p.hidden);   // the fox mask (sim/relics.js): unnoticed until they attack; hidden ones (the lantern's cloud) too
     const noise = noises();
-    for (const e of animals()) if (!e.dead) { if (e.wm?.alertPrey != null) watchAlert(e); step(e, people, noise); }
+    for (const e of animals()) if (!e.dead) { if (e.wm?.alertPrey != null) watchAlert(e); step(e, people, noise); unstall(e); }
     if (state.tick % THINK !== 0) return;
     const marks = anchors(), all = animals().filter(alive);
     // gone again when none of the player's units is near (and it is not in a fight); den animals go with their den
