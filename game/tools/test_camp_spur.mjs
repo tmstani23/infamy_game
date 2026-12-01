@@ -203,7 +203,7 @@ assert.ok(clan.ryo <= 4600, 'nothing refunded to the treasury (lieutenant wages 
   const e = g.frontier.war.campBuildList('w1').find(x => x.type === 'barracks');
   assert.equal(e.count, 0, 'a ruin is not counted');
   const r = g.frontier.war.campCheck('w1', 'barracks', { x: bk.x, z: bk.z });
-  assert.equal(r.reason, 'Erase the ruin first');
+  assert.ok(r.ok, `a ruin no longer stands in the way (2026-12-01): ${r.reason}`);
   w.camp.buildings.splice(w.camp.buildings.indexOf(bk), 1); }
 
 // camp falls: spur gone, the spur gives nothing; camp timber and stone go to the town (up to storage room)

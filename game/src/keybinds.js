@@ -90,6 +90,10 @@ export const KEY_ACTIONS = [
   // Building (only while placing, or with workers selected)
   A('rotateBuilding', 'Turn a station or camp gate while placing', 'Building', 'KeyR', { context: 'build' }),
   A('workersHold', 'Selected workers hold', 'Building', 'KeyZ', { context: 'build' }),
+  // 2026-12-01: camp palisade shapes and broken pieces
+  A('palisadeL', 'Camp palisade: pull the end out on both sides of the start for an L-shaped wall, its corner placed for you', 'Building', [], { fixed: true, text: 'Left-click the start, then the far corner' }),
+  A('palisadeBox', 'Camp palisade: a closed ring, the two clicks are opposite corners', 'Building', [], { fixed: true, text: 'Ctrl + left-click the far corner' }),
+  A('palisadeRebuild', 'Lay every broken piece of a camp wall again', 'Building', [], { fixed: true, text: 'Left-click a wall piece, then Rebuild' }),
 ];
 const BY_ID = new Map(KEY_ACTIONS.map(a => [a.id, a]));
 export const SLOTS = 2;

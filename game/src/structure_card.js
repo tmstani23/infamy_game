@@ -73,8 +73,18 @@ export function createStructureCard({ game, view, heroId, frontierData, send, se
   const WD = () => frontierData?.war || {};
   function sites() {
     const out = [];
-    for (const w of wars()) for (const b of w.camp?.buildings || []) if (b.stage === 'site' && Number.isFinite(b.x))
-      out.push({ key: `site|c|${w.id}|${b.id}`, site: true, kind: 'building', war: w.id, owner: w.attacker, type: b.type, job: b, workers: Array.isArray(w.camp.workers) ? w.camp.workers : [], id: b.id, x: b.x, z: b.z, r: WD().buildings?.[b.type]?.radius ?? 8 });
+    for (const w of wars()) {
+      // 2026-12-01: a palisade run (or L, or ring) is one site: any piece of it shows the whole run, its pieces built and its builders
+      const runs = {};
+      for (const b of w.camp?.buildings || []) if (b.line && WD().buildings?.[b.type]?.line && b.stage !== 'ruined') {
+        const r = runs[b.line] ||= { progress: 0, need: 0, ids: new Set(), n: 0, built: 0 }, need = b.need || WD().buildings?.[b.type]?.buildTicks || 1;
+        r.n++; r.need += need; r.ids.add(b.id); if (b.stage === 'built') { r.built++; r.progress += need; } else r.progress += b.progress || 0;
+      }
+      for (const b of w.camp?.buildings || []) if (b.stage === 'site' && Number.isFinite(b.x)) {
+        const run = b.line && runs[b.line];
+        out.push({ key: `site|c|${w.id}|${b.id}`, site: true, kind: 'building', war: w.id, owner: w.attacker, type: b.type, job: run || b, run: run || null, workers: Array.isArray(w.camp.workers) ? w.camp.workers : [], id: b.id, x: b.x, z: b.z, r: WD().buildings?.[b.type]?.radius ?? 8 });
+      }
+    }
     for (const s of Object.values(game.state.frontier?.settlements || {})) {
       if (!s.grid) continue;
       for (const p of s.projects || []) {
@@ -97,7 +107,7 @@ export function createStructureCard({ game, view, heroId, frontierData, send, se
       return { pct, text: wait || (n ? `${n} of ${frontierData?.rates?.maxBuilders ?? 3} builders, ${n === 1 ? 'one builder pace' : `${n} times as fast as one`}` : 'No builders free'),
         tip: 'A town builds one project at a time. Each builder adds the same amount of work, so 3 builders finish it 3 times as fast as one.' };
     }
-    const ws = (st.workers || []).filter(w => w.project === (st.id ?? st.b?.id)), at = ws.filter(w => !w.trip).length;
+    const ws = (st.workers || []).filter(w => st.run ? st.run.ids.has(w.project) : w.project === (st.id ?? st.b?.id)), at = ws.filter(w => !w.trip).length;
     const left = Math.max(0, (j.need || 0) - (j.progress || 0)), secs = at ? Math.ceil(left / at / 20) : null;
     if (!own) return { pct, text: `${pct}% built`, tip: '' };
     return { pct, text: ws.length ? `${ws.length} builder${ws.length === 1 ? '' : 's'}${ws.length > 1 ? `, ${ws.length} times as fast as one` : ''}${secs != null ? `, about ${secs} s left` : ', walking over'}` : 'No builders. Send camp workers to it.',
@@ -105,10 +115,10 @@ export function createStructureCard({ game, view, heroId, frontierData, send, se
   }
   function drawSite(st) {
     const own = st.owner === owner(), info = buildInfo(st), town = st.town ? game.state.frontier?.settlements?.[st.town] : null;
-    const next = [st.key, info.pct, info.text].join('|'); if (next === sig) return; sig = next;
+    const next = [st.key, info.pct, info.text, st.run?.built].join('|'); if (next === sig) return; sig = next;
     const sub = st.war ? (own ? 'Your war camp' : 'Enemy war camp') : own ? (town?.name || 'Your town') : (town?.name || 'Enemy town');
     root.innerHTML = `<button class="x" data-x="1">Esc</button><div class="sub">${esc(sub)}</div><h1>${esc(nice(st.type))}</h1>
-      <div class="stat">Under construction</div>
+      <div class="stat">Under construction${st.run ? `: ${st.run.built} of ${st.run.n} pieces` : ''}</div>
       <div class="bar build" title="${info.pct}% built"><i style="width:${info.pct}%"></i></div>
       <div class="row"><span class="dim">${info.pct}% built</span></div>
       <div class="dim" style="margin-top:4px"${info.tip ? ` title="${esc(info.tip)}"` : ''}>${esc(info.text)}</div>`;

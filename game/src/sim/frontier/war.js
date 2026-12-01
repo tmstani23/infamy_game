@@ -316,6 +316,7 @@ export function createWar({ state, data, world = null, worldData = null, resourc
   const BD = () => W?.buildings || {};
   const isResourceCamp = type => (data.workers?.gatherBuildings || []).includes(type);
   const radiusOf = type => BD()[type]?.radius ?? 8;
+  const REBUILD = new Set(['camp_station', 'rail_section']);   // ruins rebuilt where they stood (campRebuild); other ruins are cleared by what is placed over them
   const hallOf = camp => camp?.buildings?.find(b => b.type === 'camp_hall') || null;
   const upgraded = camp => (hallOf(camp)?.tier || 1) >= 2;
   const campMax = (camp, type) => tierMax(BD()[type], 'camp', hallOf(camp)?.tier || 1);
@@ -377,13 +378,24 @@ export function createWar({ state, data, world = null, worldData = null, resourc
       if (opts.replace === b || (Array.isArray(opts.replace) && opts.replace.includes(b))) continue;   // a gate takes the place of these palisade pieces
       // palisade and gate pieces stand end to end and meet at corners (centres 0.7 of a piece apart there), so only a real overlap is refused
       const gap = def.line && BD()[b.type]?.line && w === war ? (opts.step ?? Math.min(r, radiusOf(b.type))) * 0.6 : r + radiusOf(b.type);
-      if (dist(b, p) < gap) return w === war ? b.stage === 'ruined' ? 'Erase the ruin first' : `Too close to the ${nice(b.type)}` : 'Too close to another war camp';
+      // 2026-12-01: an own ruin no longer stands in the way; what is placed over it clears it (ruinsUnder), but a
+      // ruined camp station or rail section is rebuilt where it stood
+      if (dist(b, p) < gap) { if (w === war && b.stage === 'ruined' && !REBUILD.has(b.type)) continue; return w === war ? b.stage === 'ruined' ? 'Erase the ruin first' : `Too close to the ${nice(b.type)}` : 'Too close to another war camp'; }
     }
     if (def.shore) { const why = slipSpotWhy(worldData, x, z, def); if (why) return why; }   // ships S3: on the shore, beside water big ships sail
     const k = def.shore ? 0 : r * 0.7;   // a shore building may lean out over the water's edge: only its middle must be buildable
     for (const [dx, dz] of [[0, 0], [k, 0], [-k, 0], [0, k], [0, -k]]) if (!groundOk(x + dx, z + dz)) return 'This ground cannot be built on';
     if (resourceIndex && coversResources({ x, z, grid: { n: 1, cell: r * 2 } }, [0], resourceIndex, 1)) return 'It would cover a resource area';
     return opts.free ? null : canPay(camp, def.cost);
+  }
+  // the own ruins a new camp building or piece at x, z clears (2026-12-01): those placeWhy let it stand over
+  function clearRuinsUnder(war, type, x, z, opts = {}) {
+    const def = BD()[type], r = radiusOf(type), camp = war.camp;
+    for (const b of [...camp.buildings]) {
+      if (b.stage !== 'ruined' || REBUILD.has(b.type) || !Number.isFinite(b.x)) continue;
+      const gap = def?.line && BD()[b.type]?.line ? (opts.step ?? Math.min(r, radiusOf(b.type))) * 0.6 : r + radiusOf(b.type);
+      if (dist(b, { x, z }) < gap) camp.buildings.splice(camp.buildings.indexOf(b), 1);
+    }
   }
   // ---- palisade and gate (checkpoint 6-6) ------------------------------------------------------------------
   // A palisade is placed as a line: pieces every buildings.palisade.length from a to b, each a camp building
@@ -401,12 +413,12 @@ export function createWar({ state, data, world = null, worldData = null, resourc
     return out;
   }
   const r2 = v => Math.round(v * 100) / 100;
-  function campLineCheck(warId, a, b) {
+  function campLineCheck(warId, a, b, opts = {}) {
     const war = byId(warId), def = BD().palisade, camp = war?.camp;
     if (!camp || !def?.line) return { ok: false, reason: 'No such war camp', points: [] };
     if (war.terms) return { ok: false, reason: 'A ceasefire is on: nobody builds while terms are on the table', points: [] };   // 2026-11-18
     if (![a?.x, a?.z, b?.x, b?.z].every(Number.isFinite)) return { ok: false, reason: 'Choose a start and an end', points: [] };
-    const L = def.length || 5, snap = W.lineSnap ?? 4, joints = jointsOf(camp), locks = {};
+    const L = def.length || 5, snap = W.lineSnap ?? 4, joints = [...jointsOf(camp), ...(opts.joints || [])], locks = {};   // opts.joints: ends of runs earlier in the same path (campPathCheck)
     // the start locks onto the nearest piece end within reach
     { let best = null, bd = snap; for (const j of joints) { const d = Math.hypot(j.x - a.x, j.z - a.z); if (d <= bd) { bd = d; best = j; } } if (best) { a = { x: best.x, z: best.z }; locks.start = { x: r2(best.x), z: r2(best.z) }; } }
     // 2026-11-15: a run follows world x or world z (the two diagonals the palisade and gate art is drawn for);
@@ -429,19 +441,72 @@ export function createWar({ state, data, world = null, worldData = null, resourc
     const cost = Object.fromEntries(Object.entries(def.cost || {}).map(([r, v]) => [r, v * n]));
     const chain = W.chainDistance ?? 120;
     if (!points.some(p => camp.buildings.some(c => dist(c, p) <= chain))) return { ok: false, reason: `Start within ${chain} of another camp building`, points, rot, cost, locks };
-    for (let k = 0; k < n; k++) { const why = placeWhy(war, 'palisade', points[k].x, points[k].z, { chained: true, free: true, more: k, step }); if (why) return { ok: false, reason: why, points, rot, cost, bad: k, locks }; }
+    for (let k = 0; k < n; k++) { const why = placeWhy(war, 'palisade', points[k].x, points[k].z, { chained: true, free: true, more: k + (opts.more || 0), step }); if (why) return { ok: false, reason: why, points, rot, cost, bad: k, locks, step }; }
+    if (opts.noPay) return { ok: true, reason: '', points, rot, cost, locks, step };
     const pay = canPay(camp, cost);
-    return { ok: !pay, reason: pay || '', points, rot, cost, locks };
+    return { ok: !pay, reason: pay || '', points, rot, cost, locks, step };
+  }
+  // 2026-12-01: why one palisade piece cannot stand at x, z (null = it can), for the general's camp ring; nothing paid
+  function campPieceWhy(warId, x, z) {
+    const war = byId(warId);
+    if (war?.terms) return 'A ceasefire is on';
+    return placeWhy(war, 'palisade', x, z, { chained: true, free: true, step: BD().palisade?.length || 5 });
+  }
+  // 2026-12-01: a path of runs placed as one, an L or a closed rectangle: path = [{ x, z }, ...] corners in order.
+  // Each run locks onto the end of the run before it (the corner joint), the last of a closed path onto the first.
+  // Read-only: { ok, reason, runs: [{ points, rot, step }], points (all), cost, bad (index into points) }
+  function campPathCheck(warId, path) {
+    const war = byId(warId), def = BD().palisade, camp = war?.camp, L = def?.length || 5;
+    if (!camp || !Array.isArray(path) || path.length < 2) return { ok: false, reason: 'Choose a start and an end', runs: [], points: [] };
+    // the corners snap to whole pieces from the first (each leg along world x or z), so the corners meet and a closed ring meets itself
+    const q = [{ x: path[0].x, z: path[0].z }];
+    for (let i = 1; i < path.length; i++) { const p = q[i - 1], dx = path[i].x - p.x, dz = path[i].z - p.z, onX = Math.abs(dx) >= Math.abs(dz), d = onX ? dx : dz, n = Math.max(1, Math.round(Math.abs(d) / L)) * Math.sign(d || 1); q.push(onX ? { x: r2(p.x + n * L), z: p.z } : { x: p.x, z: r2(p.z + n * L) }); }
+    path = q;
+    const runs = [], points = [], joints = [{ x: path[0].x, z: path[0].z }], cost = {};   // the path starts on its first corner
+    for (let i = 0; i + 1 < path.length; i++) {
+      const r = campLineCheck(warId, path[i], path[i + 1], { joints, more: points.length, noPay: true });
+      if (!r.points?.length && !r.ok) return { ok: false, reason: r.reason, runs, points, cost };
+      if (!r.ok) return { ok: false, reason: r.reason, runs, points: [...points, ...r.points], cost, bad: r.bad === undefined ? undefined : points.length + r.bad };
+      runs.push({ points: r.points, rot: r.rot, step: r.step });
+      for (const p of r.points) { points.push(p); const ax = Math.abs(Math.cos(r.rot)) >= Math.abs(Math.sin(r.rot)), h = r.step / 2; joints.push({ x: p.x - (ax ? h : 0), z: p.z - (ax ? 0 : h) }, { x: p.x + (ax ? h : 0), z: p.z + (ax ? 0 : h) }); }
+      for (const [k, v] of Object.entries(r.cost || {})) cost[k] = (cost[k] || 0) + v;
+    }
+    if (points.length > (def.max ?? Infinity)) return { ok: false, reason: `A camp has at most ${def.max} palisade pieces`, runs, points, cost };
+    const short = canPay(camp, cost);
+    return { ok: !short, reason: short || '', runs, points, cost, step: L };
   }
   function campLine(e, c) {
     const war = byId(c.war);
     if (!owns(e, war)) return { ok: false, reason: 'Not your war camp' };
-    const r = campLineCheck(c.war, { x: c.x0, z: c.z0 }, { x: c.x1, z: c.z1 });
+    const r = Array.isArray(c.path) ? campPathCheck(c.war, c.path) : campLineCheck(c.war, { x: c.x0, z: c.z0 }, { x: c.x1, z: c.z1 });
     if (!r.ok) return r;
     pay(war.camp, r.cost);
-    const line = `${war.id}:line${f().nextId++}`;   // one run = one job: workers sent to a piece build on along it (workers.js)
-    for (const p of r.points) war.camp.buildings.push({ id: `${war.id}:palisade${f().nextId++}`, type: 'palisade', stage: 'site', x: p.x, z: p.z, rot: r.rot, line, progress: 0, need: BD().palisade.buildTicks || 1 });
+    const line = `${war.id}:line${f().nextId++}`;   // one run (or path) = one job and one site: workers sent to a piece build on along it (workers.js)
+    for (const run of r.runs || [r]) {
+      for (const p of run.points) clearRuinsUnder(war, 'palisade', p.x, p.z, { step: run.step });
+      for (const p of run.points) war.camp.buildings.push({ id: `${war.id}:palisade${f().nextId++}`, type: 'palisade', stage: 'site', x: p.x, z: p.z, rot: run.rot, line, progress: 0, need: BD().palisade.buildTicks || 1 });
+    }
     return { ok: true };
+  }
+  // 2026-12-01: the broken pieces of a run (palisade and gates), laid again at full cost, built by camp workers
+  function campLineRuins(war, line) { return (war?.camp?.buildings || []).filter(b => b.line === line && BD()[b.type]?.line && b.stage === 'ruined'); }
+  function campLineRebuildCheck(warId, line) {
+    const war = byId(warId), ruins = campLineRuins(war, line), cost = {};
+    if (!war?.camp) return { ok: false, reason: 'No such war camp', count: 0, cost };
+    if (war.terms) return { ok: false, reason: 'A ceasefire is on: nobody builds while terms are on the table', count: 0, cost };
+    if (!ruins.length) return { ok: false, reason: 'Nothing of this wall is broken', count: 0, cost };
+    for (const b of ruins) for (const [k, v] of Object.entries(BD()[b.type]?.cost || {})) cost[k] = (cost[k] || 0) + v;
+    const short = canPay(war.camp, cost);
+    return { ok: !short, reason: short || '', count: ruins.length, cost };
+  }
+  function campLineRebuild(e, c) {
+    const war = byId(c.war);
+    if (!owns(e, war)) return { ok: false, reason: 'Not your war camp' };
+    const r = campLineRebuildCheck(c.war, c.line);
+    if (!r.ok) return r;
+    pay(war.camp, r.cost);
+    for (const b of campLineRuins(war, c.line)) { b.stage = 'site'; b.progress = 0; b.need = BD()[b.type]?.buildTicks || 1; delete b.hp; delete b.burning; }
+    return { ok: true, count: r.count };
   }
   // Where a gate goes (2026-11-15): { x, z, rot, replace: [pieces], lock } or null for open ground.
   //  - on a palisade: it takes the place of the piece under the cursor and the next one along (a gate is two pieces long),
@@ -514,6 +579,7 @@ export function createWar({ state, data, world = null, worldData = null, resourc
     const gone = (r.replaces || []).map(id => war.camp.buildings.find(b => b.id === id)).filter(Boolean);
     const line = gone.find(b => b.line)?.line || null;   // a gate in a run is built with the run
     for (const b of gone) war.camp.buildings.splice(war.camp.buildings.indexOf(b), 1);
+    clearRuinsUnder(war, c.kind, r.point.x, r.point.z, { step: lenOf('palisade') });
     war.camp.buildings.push({ id: `${war.id}:${c.kind}${f().nextId++}`, type: c.kind, stage: 'site', x: r.point.x, z: r.point.z, ...(r.rot !== undefined ? { rot: r.rot } : {}), ...(line ? { line } : {}), progress: 0, need: def.buildTicks || 1 });
     return { ok: true };
   }
@@ -521,7 +587,6 @@ export function createWar({ state, data, world = null, worldData = null, resourc
   // workers like any site). Cost: the station's build cost; a section war.supply.sectionCost, sectionBuildTicks.
   // the camp's rail line only (2026-11-24: no rebuilding buildings in a war; the slipway, as every other camp
   // building, is erased and placed new; a station or section has no other way back)
-  const REBUILD = new Set(['camp_station', 'rail_section']);
   const rebuildCost = b => b.type === 'rail_section' ? W.supply?.sectionCost || { timber: 60, stone: 20 } : BD()[b.type]?.cost || {};
   function campRebuildCheck(warId, id) {
     const war = byId(warId), b = war?.camp?.buildings.find(x => x.id === id);
@@ -547,6 +612,12 @@ export function createWar({ state, data, world = null, worldData = null, resourc
   function campCancel(e, c) {
     const war = byId(c.war);
     if (!owns(e, war)) return { ok: false, reason: 'Not your war camp' };
+    if (c.line) {   // 2026-12-01: a whole palisade run at once (its pieces still to build; untouched ones paid back)
+      const left = war.camp.buildings.filter(b => b.line === c.line && b.stage === 'site' && BD()[b.type]?.line);
+      if (!left.length) return { ok: false, reason: 'Nothing of this wall is still to build' };
+      for (const b of left) { if (!b.progress) pay(war.camp, BD()[b.type]?.cost, +1); war.camp.buildings.splice(war.camp.buildings.indexOf(b), 1); }
+      return { ok: true };
+    }
     const i = war.camp.buildings.findIndex(b => b.id === c.building && b.stage === 'site');
     if (i < 0) return { ok: false, reason: 'No such building site' };
     const b = war.camp.buildings[i];
@@ -786,8 +857,8 @@ export function createWar({ state, data, world = null, worldData = null, resourc
       if (!r.ok && state.clans?.[e.owner]) state.clans[e.owner].notice = { tick: state.tick, text: r.reason };
       return receipt(e, c, r.ok, r.reason || '');
     }
-    if (['campPlace', 'campLine', 'campCancel', 'campErase', 'campUpgrade', 'campTrain', 'campUntrain', 'campRebuild'].includes(c.action)) {
-      const r = { campPlace, campLine, campCancel, campErase, campUpgrade, campTrain, campUntrain, campRebuild }[c.action](e, c);
+    if (['campPlace', 'campLine', 'campCancel', 'campErase', 'campUpgrade', 'campTrain', 'campUntrain', 'campRebuild', 'campLineRebuild'].includes(c.action)) {
+      const r = { campPlace, campLine, campCancel, campErase, campUpgrade, campTrain, campUntrain, campRebuild, campLineRebuild }[c.action](e, c);
       if (!r.ok && state.clans?.[e.owner]) state.clans[e.owner].notice = { tick: state.tick, text: r.reason };
       return receipt(e, c, r.ok, r.reason || '');
     }
@@ -814,7 +885,7 @@ export function createWar({ state, data, world = null, worldData = null, resourc
     return false;
   }
 
-  const api = { slotsOf, campMax, isResourceCamp, check, plant, end, command, econTick, band, bandOutline, packView, potAt, warsAt, warOn, byId, warsOf, active, cooldownDays, campCheck, campLineCheck, campEraseCheck, campRebuildCheck, campBuildList, upgraded, troopView, trainsAt, crewIn, ryoOf, ticksOf, spawnTroop, tick, attach, setGarrison: g => { garrisonHook = g; }, setGeneral: g => { generalOn = () => !!g?.enabled(); }, generalOn: () => generalOn(), get data() { return W; },
+  const api = { slotsOf, campMax, isResourceCamp, check, plant, end, command, econTick, band, bandOutline, packView, potAt, warsAt, warOn, byId, warsOf, active, cooldownDays, campCheck, campLineCheck, campPathCheck, campLineRebuildCheck, campPieceWhy, campEraseCheck, campRebuildCheck, campBuildList, upgraded, troopView, trainsAt, crewIn, ryoOf, ticksOf, spawnTroop, tick, attach, setGarrison: g => { garrisonHook = g; }, setGeneral: g => { generalOn = () => !!g?.enabled(); }, generalOn: () => generalOn(), get data() { return W; },
     get defense() { return defense; }, get armory() { return armory; }, settleDefense: w => defense.settle(w) };
   defense = createWarDefense({ state, data, war: api, world });   // 8b-2: the defending town's war chest and training
   armory = createWarArmory({ state, data, war: api, world });   // 8e-9: armory upgrades

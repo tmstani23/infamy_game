@@ -195,7 +195,10 @@ export function createWarCampPanel({ game, heroId, view, catalog, frontierData, 
     const hall = c.buildings.find(b => b.type === 'camp_hall'), tier = hall?.tier || 1, town = game.state.frontier.settlements?.[w.town];
     const clan = game.state.clans?.[w.attacker], C = W().camp || {};
     const list = war()?.campBuildList(open) || [], pages = Math.max(1, Math.ceil(list.length / PER_PAGE)); page = Math.min(page, pages - 1);
-    const sites = c.buildings.filter(b => b.stage === 'site' || b.upgrade);
+    // 2026-12-01: a palisade run (or L, or ring) is one site in the list: its first piece still to build stands for it
+    const runOf = line => { const ps = c.buildings.filter(b => b.line === line && B[b.type]?.line && b.stage !== 'ruined'), need = b => b.need || B[b.type]?.buildTicks || 1;
+      return { n: ps.length, built: ps.filter(b => b.stage === 'built').length, progress: ps.reduce((a, b) => a + (b.stage === 'built' ? need(b) : b.progress || 0), 0), need: ps.reduce((a, b) => a + need(b), 0), ids: new Set(ps.map(b => b.id)) }; };
+    const sites = c.buildings.filter((b, i, all) => (b.stage === 'site' || b.upgrade) && !(b.line && all.findIndex(x => x.line === b.line && x.stage === 'site') !== i));
     const mine = game.state.entities[heroId]?.owner;   // checkpoint 7: only this clan's specials show
     const me = hero()?.owner, ryoOf = u => war()?.ryoOf?.(me, u) ?? U[u]?.ryo ?? 0, ticksOf = u => war()?.ticksOf?.(me, u) ?? U[u]?.trainTicks ?? 0;
     const builders = id => (c.workers || []).filter(k => k.project === id).length, maxB = W().builders ?? 3;
@@ -227,13 +230,23 @@ export function createWarCampPanel({ game, heroId, view, catalog, frontierData, 
     const face = model => msConcept(model) || (catalog && typeof document !== 'undefined' ? portrait(catalog, model, () => { sig = ''; }) : null) || '';
     function buildingBody(b) {
       const d = B[b.type] || {}, idx = c.buildings.filter(x => x.type === b.type).indexOf(b) + 1;
+      // 2026-12-01: a palisade or gate piece shows its whole run: pieces built, and its broken pieces laid again at once
+      if (b.line && d.line) {
+        const run = runOf(b.line), rb = war()?.campLineRebuildCheck?.(w.id, b.line) || { ok: false, count: 0, cost: {} }, n = (c.workers || []).filter(k => run.ids.has(k.project)).length;
+        const pct = Math.round(100 * run.progress / Math.max(1, run.need));
+        let h = `<div class="sec"><span>Palisade wall</span><b>${run.built} of ${run.n} pieces built${rb.count ? `, ${rb.count} broken` : ''}</b></div>`;
+        if (run.built < run.n) h += `<div class="prog" style="margin-top:10px"><i style="width:${pct}%"></i></div><div class="small" style="margin-top:8px">${n ? `${n} building` : 'No builders. Select camp workers and right-click any piece: they build along the whole wall.'}</div><div style="margin-top:10px"><button data-cancelline="${esc(b.line)}" title="Cancel the pieces still to build. Pieces not started are paid back; built pieces stay.">Cancel the rest</button></div>`;
+        else h += `<div style="margin-top:10px;font-size:14px">${esc((DOES[b.type] || (() => 'A wall.'))(d))}</div>`;
+        if (rb.count) h += `<div class="sec"><span>Broken pieces</span><b>${rb.count}</b></div><div class="rrow"><div><div class="rn">Rebuild broken pieces</div><div class="rk">${chips(rb.cost || {}, c)}</div></div><span></span><button class="go" data-linerebuild="${esc(b.line)}"${rb.ok ? ' title="Lay every broken piece of this wall again, full price. Camp workers build them."' : ` disabled title="${esc(rb.reason)}"`}>Rebuild</button></div>`;
+        return h;
+      }
       if (b.stage === 'site' || b.upgrade) {
         const j = b.upgrade || b, n = builders(b.id);
         return `<div class="sec"><span>Under construction</span><b>${n} of ${maxB} builders</b></div><div class="prog" style="margin-top:10px"><i style="width:${Math.round(100 * (j.progress || 0) / Math.max(1, j.need))}%"></i></div>
           <div class="small" style="margin-top:8px">${Math.round(100 * (j.progress || 0) / Math.max(1, j.need))}% built. Camp workers build it.</div>
           ${b.upgrade ? '' : `<div style="margin-top:10px"><button data-cancel="${esc(b.id)}" title="${esc(j.progress ? 'Cancel: work has started, nothing comes back' : 'Cancel: everything paid comes back')}">Cancel</button></div>`}`;
       }
-      if (b.stage === 'ruined' && b.type !== 'camp_station') return `<div class="sec"><span>Ruin</span></div><div class="small" style="margin-top:8px">It takes no building slot. Erase it (Eraser on the camp hall menu) to build on this spot again.</div>`;   // 2026-11-17
+      if (b.stage === 'ruined' && b.type !== 'camp_station') return `<div class="sec"><span>Ruin</span></div><div class="small" style="margin-top:8px">It takes no building slot. Build over it: whatever you place here clears it.</div>`;   // 2026-11-17
       if (b.type === 'camp_station') return stationTabs();
       if (b.type === 'armory') return armoryHtml({ game, war: w, owner: w.attacker, artUrl, chip: (r, n) => chips({ [r]: n }, c) });
       const list = war()?.trainsAt(b.type, mine) || [];
@@ -335,10 +348,10 @@ export function createWarCampPanel({ game, heroId, view, catalog, frontierData, 
       }).join('')}</div>
       <div class="foot"><span class="small">Page ${page + 1} of ${pages}</span><span><button data-erase="1" title="Eraser: click a camp building, wall piece, gate or building site to take it down. Everything it cost comes back to the war chest; a ruin is cleared for nothing. The camp hall stays. Keeps erasing until you right-click or press Esc.">Eraser</button> <button data-page="-1"${page ? '' : ' disabled'}>Prev</button> <button data-page="1"${page < pages - 1 ? '' : ' disabled'}>Next</button></span></div>
       <div class="sec"><span>Under construction</span><b>select workers, right-click the site</b></div>
-      ${sites.length ? sites.slice(0, 3).map(b => { const j = b.upgrade || b, n = builders(b.id);
-        return `<div class="site"><div class="thumb"><img src="${esc(artUrl(b.type))}" alt=""></div><div><div style="font-weight:600">${esc(b.upgrade ? 'Camp hall upgrade' : nice(b.type))}</div><div class="prog"><i style="width:${Math.round(100 * (j.progress || 0) / Math.max(1, j.need))}%"></i></div></div>
+      ${sites.length ? sites.slice(0, 3).map(b => { const run = b.line ? runOf(b.line) : null, j = run || b.upgrade || b, n = run ? (c.workers || []).filter(k => run.ids.has(k.project)).length : builders(b.id);
+        return `<div class="site"><div class="thumb"><img src="${esc(artUrl(b.type))}" alt=""></div><div><div style="font-weight:600">${esc(b.upgrade ? 'Camp hall upgrade' : run ? `Palisade, ${run.built} of ${run.n} pieces` : nice(b.type))}</div><div class="prog"><i style="width:${Math.round(100 * (j.progress || 0) / Math.max(1, j.need))}%"></i></div></div>
           <div class="pipw" title="${n} builders. Builders are sent by hand: select camp workers and right-click the site. More workers build faster. A site with nobody on it flashes.">${n ? `${n} building` : 'no workers'}</div>
-          ${b.upgrade ? '<span></span>' : `<button data-cancel="${esc(b.id)}" title="${esc(j.progress ? 'Cancel: work has started, nothing comes back' : 'Cancel: everything paid comes back')}">Cancel</button>`}</div>`; }).join('') + (sites.length > 3 ? `<div class="small" style="margin-top:4px">and ${sites.length - 3} more</div>` : '')
+          ${b.upgrade ? '<span></span>' : run ? `<button data-cancelline="${esc(b.line)}" title="Cancel the pieces still to build. Pieces not started are paid back; built pieces stay.">Cancel</button>` : `<button data-cancel="${esc(b.id)}" title="${esc(j.progress ? 'Cancel: work has started, nothing comes back' : 'Cancel: everything paid comes back')}">Cancel</button>`}</div>`; }).join('') + (sites.length > 3 ? `<div class="small" style="margin-top:4px">and ${sites.length - 3} more</div>` : '')
         : '<div class="small" style="padding:8px 0">Nothing being built. Pick a building above, then click the ground near your camp.</div>'}`;
     } else if (tab === 'workers') {
       body = workersH;
@@ -395,7 +408,7 @@ export function createWarCampPanel({ game, heroId, view, catalog, frontierData, 
   root.addEventListener('change', e => { if (!e.target?.dataset?.tkeep || !open) return; const n = Math.floor(Number(e.target.value)); delete counts.tkeep; sig = ''; if (!Number.isSafeInteger(n) || n < 0) why = 'Type 0 or more'; else { why = ''; send({ id: heroId, type: 'frontier', action: 'ship', mode: 'treasuryKeep', ryo: n }); } fill(); });   // 8e-2
   root.addEventListener('change', e => { const a = e.target.closest?.('[data-act]'); if (!a || !open) return; const ui = buildUI(), s = ui?.campSite?.(open); if (s && ui.change?.(a.dataset, e.target.value, s)) { sig = ''; fill(); } });
   root.addEventListener('click', e => {
-    const b = e.target.closest?.('[data-gpage],[data-logopen],[data-logback],[data-lpage],[data-close],[data-tab],[data-stab],[data-ypage],[data-takeout],[data-recall],[data-recallall],[data-page],[data-tpage],[data-build],[data-erase],[data-cancel],[data-armcancel],[data-train],[data-untrain],[data-upgrade],[data-hire],[data-surrender],[data-terms],[data-strategy],[data-rsend],[data-rcancel],[data-armup],[data-campord],[data-campsell],[data-rebuild],[data-sttab],[data-campledger],[data-stationopen],[data-shelterone],[data-shelterall],[data-spage]'); if (!b || !open) return;
+    const b = e.target.closest?.('[data-gpage],[data-logopen],[data-logback],[data-lpage],[data-close],[data-tab],[data-stab],[data-ypage],[data-takeout],[data-recall],[data-recallall],[data-page],[data-tpage],[data-build],[data-erase],[data-cancel],[data-cancelline],[data-linerebuild],[data-armcancel],[data-train],[data-untrain],[data-upgrade],[data-hire],[data-surrender],[data-terms],[data-strategy],[data-rsend],[data-rcancel],[data-armup],[data-campord],[data-campsell],[data-rebuild],[data-sttab],[data-campledger],[data-stationopen],[data-shelterone],[data-shelterall],[data-spage]'); if (!b || !open) return;
     const d = b.dataset; why = ''; sig = '';
     if (d.rsend || d.rcancel) { why = chestSendClick(d, { war: rec(open), heroId, counts, send }) || ''; fill(); return; }   // 8e-3
     if (d.armcancel != null && open) { send({ id: heroId, type: 'frontier', action: 'armoryCancel', war: open, index: Number(d.armcancel) }); fill(); return; }   // armory queue (2026-11-18)
@@ -424,6 +437,8 @@ export function createWarCampPanel({ game, heroId, view, catalog, frontierData, 
     else if (d.build) { const x = (war()?.campBuildList(open) || []).find(y => y.type === d.build); if (x?.need.length) why = `Needs ${x.need.join(' and ')}`; else startPlacing(open, d.build); }
     else if (d.erase) startPlacing(open, 'eraser');
     else if (d.cancel) send({ id: heroId, type: 'frontier', action: 'campCancel', war: open, building: d.cancel });
+    else if (d.cancelline) send({ id: heroId, type: 'frontier', action: 'campCancel', war: open, line: d.cancelline });   // 2026-12-01: a whole palisade run
+    else if (d.linerebuild) send({ id: heroId, type: 'frontier', action: 'campLineRebuild', war: open, line: d.linerebuild });   // 2026-12-01
     else if (d.rebuild) send({ id: heroId, type: 'frontier', action: 'campRebuild', war: open, building: d.rebuild });   // 2026-11-17
     else if (d.train) { const n = count(`t:${d.train}:${d.unit}`); if (n) send({ id: heroId, type: 'frontier', action: 'campTrain', war: open, building: d.train, unit: d.unit, count: n }); else why = 'Type how many'; }
     else if (d.strategy) send({ id: heroId, type: 'frontier', action: 'warStrategy', strategy: d.strategy });
@@ -441,6 +456,14 @@ export function createWarCampPanel({ game, heroId, view, catalog, frontierData, 
   let placing = null, mouse = null, preview = null, key = '';
   const keybinds = sharedKeybinds();
   // a gold diamond where a run or a gate has locked onto the end of a wall (2026-11-15)
+  // the corners of a palisade path from a to b (2026-12-01): a straight run, an L when b is off to both sides of a by at
+  // least two pieces (the longer side first), or with ring a closed rectangle with a and b at opposite corners
+  const palisadePath = (a, b, ring) => {
+    const L = W().buildings?.palisade?.length || 5, dx = b.x - a.x, dz = b.z - a.z;
+    if (Math.min(Math.abs(dx), Math.abs(dz)) < 2 * L) return [a, b];
+    if (ring) return [a, { x: b.x, z: a.z }, b, { x: a.x, z: b.z }, a];
+    return Math.abs(dx) >= Math.abs(dz) ? [a, { x: b.x, z: a.z }, b] : [a, { x: a.x, z: b.z }, b];
+  };
   const lockMark = (ctx, q) => { if (!q) return; const c = view.unitToScreen(q.x, q.z, 0); ctx.beginPath(); ctx.moveTo(c.x, c.y - 9); ctx.lineTo(c.x + 11, c.y); ctx.lineTo(c.x, c.y + 9); ctx.lineTo(c.x - 11, c.y); ctx.closePath(); ctx.fillStyle = '#ffd34d55'; ctx.fill(); ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 2.5; ctx.stroke(); };
   function startPlacing(warId, kind) { placing = { war: warId, kind }; root.hidden = true; key = ''; draw(); }
   function cancelPlacing(reopen = true) { const was = placing; placing = null; mouse = null; preview = null; key = ''; ghost.hidden = hint.hidden = true; if (reopen && was && open) { root.hidden = false; sig = ''; fill(); } }
@@ -474,16 +497,18 @@ export function createWarCampPanel({ game, heroId, view, catalog, frontierData, 
     // a palisade is a line (checkpoint 6-6): the first click sets the start, the second the end; every piece is shown
     if (placing.kind === 'palisade') {
       const a = placing.from || { x: Math.round(p.x), z: Math.round(p.z) }, b = { x: Math.round(p.x), z: Math.round(p.z) };
-      if (next !== key) { key = next; preview = war()?.campLineCheck(placing.war, a, b); }
+      // 2026-12-01: pulled out on both sides of the start, an L (along the longer side first); Ctrl, a closed ring
+      const path = placing.from ? palisadePath(a, b, !!mouse?.ctrl) : null;
+      if (`${next}|${path ? path.length : 0}` !== key) { key = `${next}|${path ? path.length : 0}`; preview = path && path.length > 2 ? war()?.campPathCheck(placing.war, path) : war()?.campLineCheck(placing.war, a, b); if (preview) preview.path = path && path.length > 2 ? path : null; }
       const color = preview?.ok ? '#65ef88' : '#ff655f';
       (preview?.points || []).forEach((q, k) => { const c = view.unitToScreen(q.x, q.z, 0); ctx.beginPath(); ctx.ellipse(c.x, c.y, 7, 4, 0, 0, Math.PI * 2); ctx.fillStyle = (preview.bad === k ? '#ff655f' : color) + '66'; ctx.fill(); ctx.strokeStyle = preview.bad === k ? '#ff655f' : color; ctx.lineWidth = 2; ctx.stroke(); });
       lockMark(ctx, preview?.locks?.start); lockMark(ctx, preview?.locks?.end);
       const locked = !placing.from ? (preview?.locks?.start ? ' Locked onto the wall end.' : '') : preview?.locks?.end ? (preview.locks.end.level ? ' End level with the other wall.' : ' End locked onto the wall.') : '';
-      if (placing.from && !preview?.locks?.start) { const c0 = view.unitToScreen(a.x, a.z, 0), c1 = view.unitToScreen(b.x, b.z, 0); ctx.beginPath(); ctx.moveTo(c0.x, c0.y); ctx.lineTo(c1.x, c1.y); ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.setLineDash([6, 6]); ctx.stroke(); ctx.setLineDash([]); }
+      if (placing.from && !preview?.locks?.start && !preview?.path) { const c0 = view.unitToScreen(a.x, a.z, 0), c1 = view.unitToScreen(b.x, b.z, 0); ctx.beginPath(); ctx.moveTo(c0.x, c0.y); ctx.lineTo(c1.x, c1.y); ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.setLineDash([6, 6]); ctx.stroke(); ctx.setLineDash([]); }
       const costText = Object.entries(preview?.cost || {}).map(([r, v]) => `${v} ${r}`).join(', ');
       hint.hidden = false; hint.style.color = color; hint.style.borderColor = color;
       hint.textContent = !placing.from ? (preview?.ok ? `Palisade: left-click where the line starts.${locked} Right-click or Esc cancels.` : `${preview?.reason || 'Not here'}. Right-click or Esc cancels.`)
-        : preview?.ok ? `Palisade: ${preview.points.length} pieces, ${costText}. Left-click to build the line, Shift carries on from its end, right-click or Esc cancels.${locked}` : `${preview?.reason || 'Not here'}. Right-click or Esc cancels.`;
+        : preview?.ok ? `Palisade${preview.path ? preview.path.length > 3 ? ' ring' : ', L-shaped' : ''}: ${preview.points.length} pieces, ${costText}. Left-click to build it${preview.path?.length > 3 ? '' : ', Shift carries on from its end'}; pull out on both sides for an L, Ctrl for a closed ring; right-click or Esc cancels.${preview.path ? '' : locked}` : `${preview?.reason || 'Not here'}. Right-click or Esc cancels.`;
       hint.style.left = `${Math.max(8, Math.min(innerWidth - 320, mouse.x + 18))}px`; hint.style.top = `${Math.max(8, Math.min(innerHeight - 100, mouse.y + 18))}px`;
       return;
     }
@@ -502,7 +527,9 @@ export function createWarCampPanel({ game, heroId, view, catalog, frontierData, 
     hint.style.left = `${Math.max(8, Math.min(innerWidth - 320, mouse.x + 18))}px`; hint.style.top = `${Math.max(8, Math.min(innerHeight - 100, mouse.y + 18))}px`;
   }
   const consume = e => { e.preventDefault(); e.stopImmediatePropagation(); };
-  addEventListener('mousemove', e => { if (placing) { mouse = e.target?.closest?.('canvas#view') ? { x: e.clientX, y: e.clientY } : null; draw(); } });
+  addEventListener('mousemove', e => { if (placing) { mouse = e.target?.closest?.('canvas#view') ? { x: e.clientX, y: e.clientY, ctrl: e.ctrlKey } : null; draw(); } });
+  // Ctrl turns an L or a line into a closed ring while placing a palisade (2026-12-01)
+  for (const t of ['keydown', 'keyup']) addEventListener(t, e => { if (placing?.kind === 'palisade' && placing.from && mouse && (e.key === 'Control') && mouse.ctrl !== (t === 'keydown')) { mouse = { ...mouse, ctrl: t === 'keydown' }; key = ''; draw(); } });
   addEventListener('mousedown', e => {
     if (!placing || blocked() || !e.target?.closest?.('canvas#view')) return;
     if (e.button === 2) { cancelPlacing(); consume(e); return; }
@@ -514,8 +541,10 @@ export function createWarCampPanel({ game, heroId, view, catalog, frontierData, 
       const here = { x: Math.round(p.x), z: Math.round(p.z) };
       if (!placing.from) { if (preview?.ok || preview?.points?.length) { placing.from = here; key = ''; draw(); } return; }
       if (!preview?.ok) return;
-      send({ id: heroId, type: 'frontier', action: 'campLine', war: placing.war, x0: placing.from.x, z0: placing.from.z, x1: here.x, z1: here.z });
-      if (e.shiftKey) { placing.from = here; key = ''; } else { cancelPlacing(false); close(); }   // 7c: placing closes the build menu (2026-11-12)
+      const path = palisadePath(placing.from, here, e.ctrlKey);
+      if (path.length > 2) send({ id: heroId, type: 'frontier', action: 'campLine', war: placing.war, path });   // 2026-12-01: an L or a ring, one site
+      else send({ id: heroId, type: 'frontier', action: 'campLine', war: placing.war, x0: placing.from.x, z0: placing.from.z, x1: here.x, z1: here.z });
+      if (e.shiftKey && path.length <= 3) { placing.from = here; key = ''; } else { cancelPlacing(false); close(); }   // 7c: placing closes the build menu (2026-11-12)
       return;
     }
     if (!preview?.ok) return;

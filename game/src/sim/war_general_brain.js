@@ -477,10 +477,29 @@ export function createGeneralBrain(game, { clan }) {
     }
     const front = ['barracks', 'watchtower', 'cannon_tower', 'rifle_range', 'clan_hall', 'stockade'].includes(type), a0 = front ? toTown : toTown + Math.PI;
     for (let r = 26; r <= (W().chainDistance ?? 120) - 6; r += 14) for (let k = 0; k < 12; k++) { const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 6; tries.push([hall.x + Math.cos(a) * r, hall.z + Math.sin(a) * r]); }
-    for (const [x, z] of tries) { const r = War.campCheck(w.id, type, { x, z }); if (r?.ok) return { x: Math.round(x), z: Math.round(z) }; }
+    // 2026-12-01: once the camp has its palisade ring, new buildings (not gather camps) go inside it
+    const ring = memory(w, 'attacker').ring, inside = (x, z) => { if (!ring || takes) return true; const k = (W().buildings?.[type]?.radius ?? 8) + 4; return x - k >= ring.x0 && x + k <= ring.x1 && z - k >= ring.z0 && z + k <= ring.z1; };
+    for (const [x, z] of tries) { if (!inside(x, z)) continue; const r = War.campCheck(w.id, type, { x, z }); if (r?.ok) return { x: Math.round(x), z: Math.round(z) }; }
     return null;
   }
   // the next building of the strategy's list (and the camp hall upgrade when one needs it), a few sites at a time
+  // the camp's palisade ring (2026-12-01): a rectangle margin outside every camp building (not gather camps, the
+  // slipway or rail sections), its sides a whole number of pieces long, runs along world x and z (the art's two
+  // directions); a gate in the middle of the side facing the town and of the side opposite. Fixed once worked out.
+  function campRing(w, PL) {
+    const BD = W().buildings || {}, L = BD.palisade?.length || 5, t = town(w.town), War = F().war;
+    const bs = (w.camp?.buildings || []).filter(b => Number.isFinite(b.x) && !BD[b.type]?.line && !BD[b.type]?.unchained && b.type !== 'rail_section' && !War.isResourceCamp(b.type));
+    if (!bs.length || !t) return null;
+    const r = b => BD[b.type]?.radius ?? 8, M = PL.margin ?? 10;
+    const x0 = Math.round(Math.min(...bs.map(b => b.x - r(b))) - M), z0 = Math.round(Math.min(...bs.map(b => b.z - r(b))) - M);
+    const nx = Math.ceil((Math.max(...bs.map(b => b.x + r(b))) + M - x0) / L), nz = Math.ceil((Math.max(...bs.map(b => b.z + r(b))) + M - z0) / L);
+    const x1 = x0 + nx * L, z1 = z0 + nz * L;
+    const sides = [{ key: 'n', x: x0, z: z0, dx: 1, dz: 0, n: nx }, { key: 'e', x: x1, z: z0, dx: 0, dz: 1, n: nz }, { key: 's', x: x0, z: z1, dx: 1, dz: 0, n: nx }, { key: 'w', x: x0, z: z0, dx: 0, dz: 1, n: nz }];
+    const vx = t.x - (x0 + x1) / 2, vz = t.z - (z0 + z1) / 2, front = Math.abs(vx) >= Math.abs(vz) ? (vx > 0 ? 'e' : 'w') : (vz > 0 ? 's' : 'n');
+    const back = { n: 's', s: 'n', e: 'w', w: 'e' }[front];
+    const gates = [front, back].map(k => { const sd = sides.find(q => q.key === k), j = Math.floor(sd.n / 2); return { x: sd.x + sd.dx * L * j, z: sd.z + sd.dz * L * j }; });
+    return { x0, z0, x1, z1, sides, gates };
+  }
   // the siege answer (8d-10): once the town it attacks has a stockade, the camp builds attack.siegeUp.build first
   // and its mix trains siege guns (role siege) at least attack.siegeUp.siege; it keeps to that for the rest of the war
   const siegeUp = (w, m) => { const SU = gen().rules().attack?.siegeUp; if (SU && !m.siegeUp && (town(w.town)?.buildings || []).some(b => b.type === 'stockade' && b.stage === 'built')) m.siegeUp = true; return m.siegeUp ? SU : null; };
@@ -514,7 +533,7 @@ export function createGeneralBrain(game, { clan }) {
         if (camp.buildings.filter(b => b.type === type && b.stage === 'built').length < Math.min(tally[type], e.max || Infinity)) left++;
         if (!next && camp.buildings.filter(b => b.type === type && b.stage !== 'ruined').length < Math.min(tally[type], e.max || Infinity)) next = e;
       }
-      m.left = left; nextCost = next?.cost || null;
+      m.left = left; m.ownTotal = Object.values(tally).length ? own.filter(t => list.some(x => x.type === t)).length : 0; nextCost = next?.cost || null;
       m.upgradeFor = !War.upgraded(camp) && plan.some(t => list.some(x => x.type === t) && (BD[t]?.needs || []).some(n => n === 'upgrade' || n === 'tier2')); }
     // 2026-11-17: the timber and stone the next attack.supply.planAhead buildings of its plan need (not standing,
     // its camp may hold them: a building that needs the camp hall upgrade counts once the upgrade is bought or is
@@ -533,26 +552,59 @@ export function createGeneralBrain(game, { clan }) {
       }
       m.planNeed = need; }
     m.want = null;   // what it is saving for (campSupply orders it in by train)
-    if (camp.buildings.filter(b => b.stage === 'site').length >= (A.sites ?? 2)) return;
+    if (new Set(camp.buildings.filter(b => b.stage === 'site').map(b => b.line || b.id)).size >= (A.sites ?? 2)) return;   // (2026-12-01: a palisade run is one site)
     const extra = head.length;
-    // a palisade line between the camp and the town (Siege; any strategy once it digs in): after its own list, before the tail
+    // a palisade ring round the camp (2026-12-01; was one straight line toward the town, always blocked by the
+    // camp's own front buildings): Siege always, any strategy once it digs in, when attack.palisade.at of its own list
+    // stands. A rectangle margin outside its buildings (campRing), one side's run at a time (a run waits for the sites
+    // before it), the gates last. Pieces that cannot stand (water, cliffs, rail, a building, out of the circle) are left out.
     const PL = A.palisade || (m.fort ? FT.palisade : null);
     const palisade = () => {
-      if (!PL || m.wall || camp.buildings.some(b => b.type === 'palisade')) return false;
-      const hall = campHall(w), t = town(w.town), a = Math.atan2(t.z - hall.z, t.x - hall.x), d = PL.out ?? 55, half = (PL.length ?? 60) / 2;
-      const cx = hall.x + Math.cos(a) * d, cz = hall.z + Math.sin(a) * d, across = Math.abs(Math.cos(a)) >= Math.abs(Math.sin(a));
-      const p0 = across ? { x: cx, z: cz - half } : { x: cx - half, z: cz }, p1 = across ? { x: cx, z: cz + half } : { x: cx + half, z: cz };
-      const r = War.campLineCheck(w.id, p0, p1);
-      if (!r?.ok) {   // only the timber is short: it saves for the line (the tail waits); no room for it: the tail goes on
-        const short = r?.points?.length && r.bad === undefined && Object.entries(r.cost || {}).some(([k, v]) => (camp.stock?.[k] || 0) < v);
-        if (short) m.want = r.cost;
-        return !!short;
+      if (!PL) return false;
+      if (m.wall) {   // standing: a ruined piece or gate is laid again (cleared by the new run) while no enemy is near it
+        if (!m.ring || !camp.buildings.some(b => BD[b.type]?.line && b.stage === 'ruined')) return false;
+        m.wall = false; for (const sd of m.ring.sides) sd.done = false; for (const g of m.ring.gates) g.done = false;
       }
-      out.push(cmd({ action: 'campLine', war: w.id, x0: p0.x, z0: p0.z, x1: p1.x, z1: p1.z })); m.wall = true;
-      return true;
+      const near = PL.clearOfFoes ?? 40, foes = Object.values(state.entities).filter(e => !e.dead && !e.hidden && e.owner === w.defender && (e.warTroop === w.id || e.type === 'hero') && Number.isFinite(e.x));
+      const foeAt = (x, z) => foes.some(e => Math.hypot(e.x - x, e.z - z) < near);
+      if (!m.ring && (m.ownTotal ? 1 - m.left / m.ownTotal : 1) < (PL.at ?? 0.75)) return false;
+      const R = m.ring ||= campRing(w, PL); if (!R) return false;
+      const L = BD.palisade?.length || 5, pc = BD.palisade?.cost?.timber ?? 4, why = (x, z) => War.campPieceWhy(w.id, x, z);
+      R.skip ||= [];
+      for (const side of R.sides) {
+        if (side.done) continue;
+        // the first stretch of pieces in a row that can stand (pieces already up, or standing in the way, end a stretch)
+        const run = [];
+        for (let k = 0; k < side.n; k++) {
+          const p = { x: side.x + side.dx * L * (k + 0.5), z: side.z + side.dz * L * (k + 0.5) };
+          const ok = !R.skip.includes(`${side.key}:${k}`) && !foeAt(p.x, p.z) && !why(p.x, p.z);
+          if (ok && run.length < (BD.palisade?.lineMax ?? 40)) { run.push(k); continue; }
+          if (run.length) break;
+        }
+        if (!run.length) { side.done = true; continue; }
+        const k0 = run[0], k1 = run[run.length - 1];
+        const a = { x: side.x + side.dx * L * (k0 + 0.5), z: side.z + side.dz * L * (k0 + 0.5) }, b = { x: side.x + side.dx * L * (k1 + 1), z: side.z + side.dz * L * (k1 + 1) };
+        const r = War.campLineCheck(w.id, a, b);
+        if (!r?.ok) {
+          if (r?.points?.length && r.bad === undefined && (camp.stock?.timber || 0) < run.length * pc) { m.want = r.cost; return true; }   // saving for this run
+          for (const k of run) R.skip.push(`${side.key}:${k}`);   // it would not go down as worked out: those pieces are left out
+          return true;
+        }
+        out.push(cmd({ action: 'campLine', war: w.id, x0: a.x, z0: a.z, x1: b.x, z1: b.z }));
+        return true;
+      }
+      for (const g of R.gates) {
+        if (g.done) continue;
+        const r = War.campCheck(w.id, 'gate', g);
+        if (!r?.ok && r?.replaces?.length && /^Needs /.test(r.reason || '')) { m.want = BD.gate?.cost; return true; }   // saving for the gate
+        g.done = true;
+        if (r?.ok && r.replaces?.length) { out.push(cmd({ action: 'campPlace', war: w.id, kind: 'gate', x: g.x, z: g.z })); return true; }
+      }
+      m.wall = true;   // the ring is done (what could stand of it)
+      return false;
     };
+    if (palisade()) return;
     for (const [i, type] of plan.entries()) {
-      if (i === head.length + own.length && palisade()) return;
       if (!(tentNow && i === 0)) seen[type] = (seen[type] || 0) + 1;   // (the supply tents wanted now are one more than it has, wherever the plan stands)
       if (!(tentNow && i === 0) && camp.buildings.filter(b => b.type === type && b.stage !== 'ruined').length >= seen[type]) continue;   // 2026-11-17: a ruin is a gap in the plan again
       const e = list.find(x => x.type === type); if (!e || (e.max && e.count >= e.max)) continue;
@@ -577,7 +629,6 @@ export function createGeneralBrain(game, { clan }) {
       const p = campSpot(w, type, A);
       if (p) { out.push(cmd({ action: 'campPlace', war: w.id, kind: type, x: p.x, z: p.z })); return; }
     }
-    palisade();
   }
   // hire workers up to the strategy's number; a player's camp workers are sent to the building sites (a bot's go by
   // themselves); fires and damage are seen to

@@ -27,7 +27,8 @@ export function generalLine(c, s, w) {
     case 'rebuild': return ['war', `Rebuilding the ruined ${nice(of(c.building) || 'building')}`, 'In a war he rebuilds ruins of his list, one at a time, from town stock.'];
     case 'campPlace': return ['build', `Placed ${a(c.kind)} at the war camp`, 'Paid from the camp\'s war chest and stock.'];
     case 'campUpgrade': return ['build', 'Upgraded the camp hall', 'It unlocks more supply tents and the camp\'s second tier buildings.'];
-    case 'campLine': return ['land', 'Put up a palisade line', 'The camp digs in once the fight drags on or a push is beaten back.'];
+    case 'campLine': return ['land', 'Put up a palisade wall', 'Its ring round the camp, once most of its list stands (Siege), or when the camp digs in. Broken pieces are laid again when no enemy is near.'];
+    case 'campLineRebuild': return ['war', 'Rebuilding the broken pieces of a palisade', 'Paid from the camp stock.'];
     case 'campRebuild': return ['war', `Rebuilding the ruined ${nice(of(c.building) || 'building')}`, 'Paid from the camp\'s war chest and stock.'];
     default: return null;
   }

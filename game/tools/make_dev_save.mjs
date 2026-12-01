@@ -233,6 +233,15 @@ function warDefend(game, heroId) {
   // 2026-11-18: the camp starts from nothing (hall and the tier-2 pack only); the bot builds its own camp station and
   // spur to Kurosaki (was: barracks, camp station and a linked spur, 2026-11-17)
   void place;
+  // 2026-12-01 (palisades): a Siege camp three quarters through its list (all but its camp station, which the bot
+  // still lays with its spur), so its general puts up the palisade ring round it soon after loading
+  S.clans[rival].warStrategy = 'siege';
+  { const own = W.general.strategies.siege.attack.build, list = war.campBuildList(rec.id), BD = W.buildings || {};
+    hall.tier = 2;   // the camp hall upgrade (supply tents, foundry and the like need it)
+    rec.camp.chest = (rec.camp.chest || 0) + 20000; rec.camp.stock.timber = (rec.camp.stock.timber || 0) + 20000; rec.camp.stock.stone = (rec.camp.stock.stone || 0) + 20000;
+    let built = 0; const want = Math.ceil(own.filter(t => list.some(x => x.type === t)).length * (W.general.strategies.siege.attack.palisade?.at ?? 0.75));
+    for (const t of own) { if (built >= want) break; if (t === 'camp_station' || !list.some(x => x.type === t) || BD[t]?.line) continue; place(t); built++; }
+    rec.camp.chest = 2400; rec.camp.stock.timber = 1200; rec.camp.stock.stone = 600; }
   // Tetsumichi puts 1000 ryo from its coffers in its war chest
   rec.defense = { ...(rec.defense || {}), chest: (rec.defense?.chest || 0) + 1000, put: (rec.defense?.put || 0) + 1000 };
   town.stock.ryo = Math.max(0, (town.stock.ryo || 0) - 1000);

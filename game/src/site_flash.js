@@ -11,8 +11,11 @@ export function createSiteFlash({ root, game, view, heroId }) {
     const h = game.state.entities[heroId], want = new Set();
     if (root && h?.place === 'world') for (const w of Object.values(game.state.frontier?.wars?.list || {})) {
       if (w.attacker !== h.owner || !w.camp) continue;
+      const runs = new Set();   // 2026-12-01: a palisade run is one site: one mark for it, on its first idle piece, and none while any piece of it has builders
+      for (const b of w.camp.buildings || []) if (b.line && b.stage === 'site' && !b.idle) runs.add(b.line);
       for (const b of w.camp.buildings || []) {
         if (!b.idle || !(b.stage === 'site' || b.upgrade)) continue;
+        if (b.line) { if (runs.has(b.line)) continue; runs.add(b.line); }
         const c = view.unitToScreen(b.x, b.z, 0), e = view.unitToScreen(b.x + 5, b.z, 0), r = Math.max(14, Math.abs(e.x - c.x));
         if (c.x < -60 || c.y < -60 || c.x > innerWidth + 60 || c.y > innerHeight + 60) continue;
         const id = `${w.id}:${b.id}`; want.add(id);
