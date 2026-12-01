@@ -58,11 +58,12 @@ export function createCharacterPanel({ game, heroId, catalog, button, send, onOp
   function openSlip(index, button, event) {
     const hero = game.state.entities[heroId], id = game.inventory.status(hero).bag?.[index]; if (!ITEMS[id]) return;
     slipAt = index; hovered = null; card.hide();
-    const can = game.groundItems?.canDrop(hero), mins = Math.round(GROUND_ITEMS.lifeSeconds / 60);
+    // a relic never leaves the clan (sim/ground_items.js refuses it, 2026-11-27): Drop is greyed out with the reason (2026-12-01)
+    const relic = !!ITEMS[id].relic, can = !relic && game.groundItems?.canDrop(hero), mins = Math.round(GROUND_ITEMS.lifeSeconds / 60);
     slip.querySelector('.slip-name').textContent = ITEMS[id].name;
     const d = slip.querySelector('[data-do="drop"]'); d.disabled = !can;
-    d.title = can ? `It lies there as a small bundle for ${mins} minutes, then is gone. Anyone can pick it up with Space, rivals too.` : 'Only outdoors: on a street or out on the island';
-    slip.querySelector('.slip-why').textContent = can ? '' : 'Drop outdoors only';
+    d.title = can ? `It lies there as a small bundle for ${mins} minutes, then is gone. Anyone can pick it up with Space, rivals too.` : relic ? 'A relic stays with your clan: it cannot be dropped' : 'Only outdoors: on a street or out on the island';
+    slip.querySelector('.slip-why').textContent = can ? '' : relic ? 'A relic stays with your clan' : 'Drop outdoors only';
     const box = $('.character-window').getBoundingClientRect(); slip.hidden = false;
     const w = slip.getBoundingClientRect();
     slip.style.left = `${Math.min(event.clientX - box.left, box.width - w.width - 8)}px`; slip.style.top = `${Math.min(event.clientY - box.top, box.height - w.height - 8)}px`;
@@ -163,7 +164,7 @@ export function createCharacterPanel({ game, heroId, catalog, button, send, onOp
         const slot = item.slot, rows = gearPreview(game, hero, slot, hovered.worn ? null : id), now = ITEMS[inv.equipment?.[slot]];
         changes = new Map(rows.map(r => [r.key, r]));
         card.show(hovered.button, itemCardHtml(id, { worn: hovered.worn, rows, replaces: !hovered.worn && now ? now.name : null,
-          action: hovered.worn ? (inv.bag?.includes(null) ? 'Right-click to take off' : 'Bag full') : 'Click to wear, right-click to drop' }));
+          action: hovered.worn ? (inv.bag?.includes(null) ? 'Right-click to take off' : 'Bag full') : item.relic ? 'Click to wear; a relic cannot be dropped' : 'Click to wear, right-click to drop' }));
       }
     }
     for (const row of snapshot.rows) {

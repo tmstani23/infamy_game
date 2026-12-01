@@ -17,6 +17,8 @@ bag[3] = 'honed_weapon';
 // indoors: refused, item stays
 h.place = 'room_1'; assert.equal(ground.command(h, { action: 'drop', index: 3 }), false); assert.equal(bag[3], 'honed_weapon');
 h.place = 'world';
+// a relic never leaves the clan (2026-11-27): refused outdoors too, stays in the bag, nothing on the ground
+bag[5] = 'relic_fox_mask'; assert.equal(ground.command(h, { action: 'drop', index: 5 }), false); assert.equal(bag[5], 'relic_fox_mask'); assert.equal(Object.keys(state.groundItems?.items || {}).length, 0); bag[5] = null;
 const id = ground.command(h, { action: 'drop', index: 3 });
 assert.ok(id, 'dropped outdoors'); assert.equal(bag[3], null);
 const b = state.groundItems.items[id];
