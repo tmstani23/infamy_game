@@ -39,9 +39,14 @@ export const GAME_TRACKS=[...INTRO_TRACKS,
 export function createMenuMusic({audio=new Audio(),storage,events=globalThis,doc=globalThis.document,
   random=Math.random,onChange=()=>{},timers=globalThis,now=()=>performance.now()}={}) {
   const track=INTRO_TRACKS[Math.min(INTRO_TRACKS.length-1,Math.floor(random()*INTRO_TRACKS.length))];
-  let settings=readAudioSettings(storage),closed=false,userPaused=false,blocked=false,failed=false,fadeTimer=null;
+  // the title screen plays by default (2026-11-30): the in-game Pause music switch (musicEnabled) no longer silences it;
+  // only its own Pause button does, remembered across reloads under infamy.menuMusic.paused
+  const store=()=>storage||globalThis.localStorage,PAUSED_KEY='infamy.menuMusic.paused';
+  const savedPause=()=>{try{return store()?.getItem(PAUSED_KEY)==='1';}catch{return false;}};
+  const savePause=on=>{try{if(on)store()?.setItem(PAUSED_KEY,'1');else store()?.removeItem(PAUSED_KEY);}catch{}};
+  let settings=readAudioSettings(storage),closed=false,userPaused=savedPause(),blocked=false,failed=false,fadeTimer=null;
   audio.src=`../assets/music/${track.file}`;audio.loop=true;audio.preload='none';
-  const level=()=>settings.muted||!settings.musicEnabled?0:settings.master*settings.music;
+  const level=()=>settings.muted?0:settings.master*settings.music;
   const status=()=>({track,volume:settings.music,playing:!audio.paused&&!failed,blocked,unavailable:failed,muted:level()===0});
   const publish=()=>{if(!closed)onChange(status());};
   async function play(){
@@ -83,9 +88,9 @@ export function createMenuMusic({audio=new Audio(),storage,events=globalThis,doc
   return {status,stop,
     toggle(){
       if(closed||failed)return;
-      if(!audio.paused&&!blocked){userPaused=true;audio.pause();publish();}
+      if(!audio.paused&&!blocked){userPaused=true;savePause(true);audio.pause();publish();}
       else{
-        userPaused=false;settings.muted=false;settings.musicEnabled=true;
+        userPaused=false;savePause(false);settings.muted=false;
         if(!settings.master)settings.master=1;if(!settings.music)settings.music=.45;
         saveAudioSettings(settings,storage);void play();
       }
