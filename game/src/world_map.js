@@ -6,7 +6,7 @@ import { drawHiddenPlace, drawRumourWash } from './hidden_marks.js';   // hidden
 import { drawRobberyMark } from './minimap_icons.js';
 import { drawShore } from './landing_shore.js';   // ships S6b
 import { pointAt } from './sim/frontier/rail_route.js';
-import { ATLAS_LAYERS, ATLAS_DEV_LAYERS, atlasItems, drawAtlasGlyph, drawTownBadge, drawCapitalBadge, atlasFeatureName, createAtlasBiomes, atlasRegionAt, atlasZoneLabels } from './world_atlas.js';
+import { ATLAS_LAYERS, ATLAS_DEV_LAYERS, atlasItems, drawAtlasGlyph, drawTownBadge, drawCapitalBadge, atlasFeatureName, createAtlasBiomes, atlasRegionAt } from './world_atlas.js';
 import { makeSpotIndex } from './sim/resource_spots.js';
 import { visibleSpots } from './resource_spot_props.js';
 import { drawZoneGround, drawZoneLabels, drawZoneGoal } from './zone_map.js';
@@ -200,14 +200,6 @@ export function createWorldMap({ canvas, world, resourceSpots = null, paintConfi
       for (let z = 0; z <= world.size.h; z += G) path([[0, z], [world.size.w, z]]);
     }
     const items=hitItems();
-    if (layers.names) {
-      ctx.save(); ctx.font='italic 12px Georgia, serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
-      ctx.lineWidth=3; ctx.lineJoin='round'; ctx.strokeStyle='rgba(16,33,37,.85)'; ctx.fillStyle='#f5e5ba';
-      const obstacles=[...items,...(st.hero ? [st.hero] : [])].map(it=>{const p=worldToCanvas(it.x,it.z,view);return it.kind==='capital' ? {left:p.px-18,right:p.px+100,top:p.py-18,bottom:p.py+18} : {left:p.px-10,right:p.px+10,top:p.py-10,bottom:p.py+10};});   // the capital's seal and banner are big
-      const labels=atlasZoneLabels(world,(x,z)=>worldToCanvas(x,z,view),s=>ctx.measureText(s).width,{left:MARGIN+5,top:MARGIN+5,right:view.w-5,bottom:view.h-5},obstacles);
-      for (const label of labels) label.lines.forEach((line,i)=>{const y=label.py+(i-(label.lines.length-1)/2)*label.lineHeight;ctx.strokeText(line,label.px,y);ctx.fillText(line,label.px,y);});
-      ctx.restore();
-    }
     for (const it of items) { const p=worldToCanvas(it.x,it.z,view); if (it.kind === 'spot') drawSpotMarker(ctx,p.px,p.py,it.deposit ? it.nodeKind || it.featureKind : it.featureKind,!!it.deposit); else if (it.kind === 'resource') drawSpotMarker(ctx,p.px,p.py,it.featureKind,true); else if (it.kind === 'town') drawTownBadge(ctx,p.px,p.py,it.color,it.mine); else if (it.kind === 'capital') drawCapitalBadge(ctx,p.px,p.py); else if (it.kind === 'hidden') drawHiddenPlace(ctx,it,p.px,p.py,{scale:1.15}); else drawAtlasGlyph(ctx,it.kind,p.px,p.py,it.kind==='site' && !!st.discovered && !scouted.has(it.id) || it.kind==='camp' && !!st.campsCleared?.[it.id],it.featureKind); }
     // your railway lines (2026-11-07): laid track glows, the rest of the route dashed, progress at the railhead
     if (st.rail && layers.rail) drawRailLines(ctx, st.rail.links, (x, z) => { const p = worldToCanvas(x, z, view); return [p.px, p.py]; }, { width: 3, seconds: st.rail.seconds, wars: st.rail.wars, me: st.rail.me, clans: st.rail.clans, inked: true });
@@ -243,7 +235,7 @@ export function createWorldMap({ canvas, world, resourceSpots = null, paintConfi
         ctx.font = 'bold 18px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = '#2a1d0c';
         ctx.strokeText('!', p.px, p.py - r - 10); ctx.fillStyle = '#f0c85a'; ctx.fillText('!', p.px, p.py - r - 10); ctx.restore(); }
       dirty = true; }
-    if (layers.zones && st.zones) drawZoneLabels(ctx, st.zones, zproj);   // zone chips and the castles you know
+    if (layers.zones && st.zones) drawZoneLabels(ctx, st.zones, zproj, { scale: view.scale, hover, onReady: () => { dirty = true; } });   // zone names, holder seals, the castles you know (2026-12-01)
     for (const m of st.robbery || []) { const p = worldToCanvas(m.x, m.z, view); drawRobberyMark(ctx, m, p.px, p.py, 1.5); }   // train robbery: last down spot, dropped chest
     if (st.shore?.length) drawShore(ctx, st.shore, (x, z) => { const p = worldToCanvas(x, z, view); return [p.px, p.py]; }, 2.2, 6.5);   // ships S6b: landable shore while your people are afloat
     if (st.hero) { const p=worldToCanvas(st.hero.x,st.hero.z,view); drawAtlasGlyph(ctx,'hero',p.px,p.py); }
@@ -261,7 +253,8 @@ export function createWorldMap({ canvas, world, resourceSpots = null, paintConfi
     const label = hover && canvasToWorld(hover.px, hover.py, view);
     if (label && hover.px>=MARGIN && hover.py>=MARGIN && inWorld(label)) {
       const feature=hitTest(items,hover.px,hover.py,view,10);
-      onHover({ ...label, grid:gridLabel(label.x,label.z), zone:atlasRegionAt(world,label.x,label.z)?.name || '', biome:biomes.at(label.x,label.z).name, feature:worldFeatureName(feature) || ((h => h ? `Rumour: ${h.name}, somewhere in this area (${h.where}). Ride in and it flashes on your minimap` : '')((st.hidden || []).find(h => h.state === 'rumour' && Math.hypot(h.smudge.x - label.x, h.smudge.z - label.z) <= h.smudge.r))) || (st.rail && layers.rail && supplySectionAt(st.rail.links, st.rail.wars, label.x, label.z, 10 / view.scale) ? 'Camp supply line: destroy to cut the camp off' : '') });
+      const zid = st.zones?.zoneAt?.(label.x,label.z), bio = biomes.at(label.x,label.z);   // the campaign zone and its status go on the hover plaque (2026-12-01)
+      onHover({ ...label, grid:gridLabel(label.x,label.z), zone:atlasRegionAt(world,label.x,label.z)?.name || '', campaignZone:zid ? st.zones.rows.find(r => r.id === zid) || null : null, biome:bio.name, biomeColor:bio.color, feature:worldFeatureName(feature) || ((h => h ? `Rumour: ${h.name}, somewhere in this area (${h.where}). Ride in and it flashes on your minimap` : '')((st.hidden || []).find(h => h.state === 'rumour' && Math.hypot(h.smudge.x - label.x, h.smudge.z - label.z) <= h.smudge.r))) || (st.rail && layers.rail && supplySectionAt(st.rail.links, st.rail.wars, label.x, label.z, 10 / view.scale) ? 'Camp supply line: destroy to cut the camp off' : '') });
     } else onHover(null);
     dirty = false;
   }

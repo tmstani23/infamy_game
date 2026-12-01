@@ -53,7 +53,7 @@ export function homeField({ world, zones, initial = 'east_plains', held = [], ra
       c.clearRect(0, 0, W, H);
       c.fillStyle = '#0d1824'; c.fillRect(0, 0, W, H);
       c.save(); c.filter = 'saturate(.7) brightness(.62)'; c.drawImage(worldTerrainCache(world), 0, 0, W, H); c.restore();
-      if (rules) drawZoneGround(c, world, rules, zoneMapState({ rules, world, settlements: {}, clans: {}, clan: 'player' }), p);
+      if (rules) drawZoneGround(c, world, rules, zoneMapState({ rules, world, settlements: {}, clans: {}, clan: 'player' }), p, { plain: true });
       const cap = world.capital?.port || world.capital;
       if (cap) { const q = p(cap.x, cap.z); c.fillStyle = '#f0a050'; c.beginPath(); c.arc(q.px, q.py, 3.5, 0, 7); c.fill();
         label(c, 'The city', q.px - 8, q.py + 4, 'right', '#d8c6a4'); }

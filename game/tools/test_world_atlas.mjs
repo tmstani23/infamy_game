@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { atlasItems, ATLAS_MARKERS, ATLAS_LAYERS, atlasGlyphSVG, createAtlasBiomes, atlasRegionAt, atlasZoneLabels } from '../src/world_atlas.js';
+import { atlasItems, ATLAS_MARKERS, ATLAS_LAYERS, atlasGlyphSVG, createAtlasBiomes, atlasRegionAt } from '../src/world_atlas.js';
 import { createPaint } from '../src/world_paint.js';
 import { createWorldMap, worldToCanvas, isDiscovered, fitView } from '../src/world_map.js';
 const read=p=>readFileSync(new URL('../../'+p,import.meta.url));
@@ -36,20 +36,8 @@ for (const region of world.regions) {
 }
 assert.equal(atlasRegionAt(world,-1,0),null);
 assert.equal(atlasRegionAt(world,world.size.w,world.size.h),null);
-const intersects=(a,b)=>a.left<b.right && a.right>b.left && a.top<b.bottom && a.bottom>b.top;
-for (const [w,h] of [[480,300],[800,460],[1400,800]]) {
-  const view=fitView(world,w,h),project=(x,z)=>worldToCanvas(x,z,view),p=project(2625,1900);
-  const obstacle={left:p.px-10,right:p.px+10,top:p.py-10,bottom:p.py+10};
-  const labels=atlasZoneLabels(world,project,s=>s.length*7,{left:29,top:29,right:w-5,bottom:h-5},[obstacle]);
-  if(w>=800)assert.ok(labels.length>0,'zone names fit normal atlas sizes');
-  for (const [i,l] of labels.entries()) {
-    assert.equal(l.lines.join(' '),l.region.name,'labels use source zone names');
-    const [x0,z0,x1,z1]=l.region.box,a=project(x0,z0),b=project(x1,z1);
-    assert.ok(l.box.left>=Math.max(29,a.px) && l.box.right<=Math.min(w-5,b.px) && l.box.top>=Math.max(29,a.py) && l.box.bottom<=Math.min(h-5,b.py),'label stays inside its own zone and visible viewport');
-    assert.ok(!intersects(l.box,obstacle),'zone label avoids map symbols');
-    for(const previous of labels.slice(0,i))assert.ok(!intersects(l.box,previous.box),'zone names never overlap each other');
-  }
-}
+// region names moved to the hover (2026-12-01): no region labels on the map
+assert.ok(!ATLAS_LAYERS.some(l=>l.id==='names'),'no separate Zone names layer');
 const biomes=createAtlasBiomes(world,cfg),paint=createPaint(world,cfg),weights=new Float32Array(cfg.biomes.length);
 for (const [x,z] of [[0,0],[6486.37,3735.21],...world.sites.map(s=>[s.x+.3,s.z+.7]),...world.passes.map(p=>[p.x,p.z])]) {
   paint.fieldAt(x,z,weights);let best=0;for(let i=1;i<weights.length;i++)if(weights[i]>weights[best])best=i;
@@ -88,10 +76,7 @@ try {
   map.setLayer('sites',true);assert.equal(map.hit(p.px,p.py)?.id,target.id);
   events.pointermove({clientX:p.px+.01,clientY:p.py+.02,buttons:0});map.frame(2);
   assert.ok(hover.feature.includes(target.id));assert.equal(hover.biome,biomes.at(hover.x,hover.z).name);
-  assert.ok(calls.some(c=>c[0]==='strokeText'),'zone labels are drawn by default');
-  map.setLayer('names',false);calls.length=0;map.frame(3);
-  assert.ok(!calls.some(c=>c[0]==='strokeText'),'Zone names toggle hides labels');
-  assert.equal(hover.zone,atlasRegionAt(world,hover.x,hover.z)?.name || '','zone hover survives hiding labels');
+  assert.equal(hover.zone,atlasRegionAt(world,hover.x,hover.z)?.name || '','hover names the region');
   assert.ok(isDiscovered(world,'0',world.capital.x,world.capital.z)===false);
 } finally {for(const [k,v] of Object.entries(globals))if(v===undefined)delete globalThis[k];else globalThis[k]=v;}
 

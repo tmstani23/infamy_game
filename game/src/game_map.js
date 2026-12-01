@@ -282,6 +282,22 @@ export function createGameMap({ openTown = () => {}, viewTown = null, openGoal =
   }
   const TRAIT = v => '<i class="tdot on"></i>'.repeat(v) + '<i class="tdot"></i>'.repeat(Math.max(0, 3 - v));   // drawn dots, no glyphs
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  // World map hover plaque (2026-12-01): a colour mixed toward the plaque's cream so dark biome and clan colours read
+  const lighten = (hex, t) => { const n = parseInt(String(hex).slice(1), 16), c = [n >> 16, n >> 8 & 255, n & 255], m = [243, 226, 191];
+    return `rgb(${c.map((v, i) => Math.round(v + (m[i] - v) * t)).join(',')})`; };
+  const hoverHtml = info => {
+    const head = String(info.feature || info.zone || info.biome).replace(' · ', ' '), z = info.campaignZone, out = [];
+    if (info.feature && info.zone) out.push(`<span>${esc(info.zone)}</span>`);
+    if (z) {
+      const who = z.status === 'rival' ? `held by the <i style="color:${lighten(z.color, 0.35)}">${esc(z.text.replace(/^Held by the /, ''))}</i>`
+        : z.status === 'you' ? `<i style="color:${lighten(z.color, 0.2)}">held by you</i>` : z.status === 'contested' ? '<i style="color:#e58a6a">contested</i>'
+        : z.status === 'free' ? 'free' : 'no towns known';
+      out.push(`<span class="zl">${esc(z.name)}, ${who}</span><span class="zt">Your towns here ${z.mine} of ${z.cap}</span>`);
+    }
+    out.push(`<span class="bio" style="color:${lighten(info.biomeColor || '#a9b9a0', 0.3)}">${esc(info.biome)}<small>square ${esc(info.grid)}</small></span>`);
+    const text = `<div class="ztext"><b>${esc(head)}</b>${out.join('')}</div>`;
+    return z?.faction ? `<div class="zcrest" style="--pc:url(../assets/ui/crests/${esc(z.faction)}_96.png);background:${lighten(z.color || '#888888', 0.3)}"></div>${text}` : text;
+  };
   // W4.4: scouting report lines (nodes within 600 units, nearest bandit camp)
   function siteReportHtml(site) {
     const r = siteReport(world, site), parts = Object.entries(r.nodes).map(([k, n]) => `${n} ${esc(k)}`).join(', ');
@@ -360,7 +376,7 @@ export function createGameMap({ openTown = () => {}, viewTown = null, openGoal =
     const hiddenRows = Object.entries(HIDDEN_KEY).filter(([k]) => places[k]).map(([k, h]) => `<span title="${h.tip}">${atlasGlyphSVG(k)}${h.label} <small>${places[k]}</small></span>`).join('');
     const html=Object.entries(ATLAS_MARKERS).filter(([kind])=>counts[kind]).map(([kind,s])=>kind==='hidden' ? hiddenRows : `<span title="${kind==='site' ? 'Faded: not scouted. Walk close to learn its traits.' : kind==='camp' ? 'Crossed blades: a bandit camp. Faded: cleared.' : s.label}">${kind === 'resource' ? richKeyImg() : atlasGlyphSVG(kind)}${s.label} <small>${counts[kind]}</small></span>`).join('') + (counts.spot ? `<span>Spots <small>${counts.spot} in view, small symbols like the rich ones</small></span>` : '')
       + railKey();
-    if (el._html !== html) { el._html = html; el.innerHTML = html; }   // last string: SVG re-serialises, so an innerHTML compare never matched
+    if (el._html !== html) { el._html = html; el.innerHTML = html; el.classList.toggle('crested', html.startsWith('<div class="zcrest"')); }   // last string: SVG re-serialises, so an innerHTML compare never matched
   }
   function ensureWorldMap() {
     if (worldMap) return;
@@ -395,10 +411,11 @@ export function createGameMap({ openTown = () => {}, viewTown = null, openGoal =
     worldCanvas.width = worldCanvas.clientWidth || 1200; worldCanvas.height = worldCanvas.clientHeight || 686;
     worldMap = createWorldMap({ canvas: worldCanvas, world, resourceSpots, paintConfig, atlasConfig, getState: worldState, onHover: info => {
       const el=root.querySelector('.atlas-hud .atlas-hover'); if (!el) return;
-      // the place name large, then zone, biome and grid square, the coordinates small (2026-11-23)
-      const head = info ? String(info.feature || info.zone || info.biome).replace(' · ', ' ') : 'Hover the map', rest = info ? [info.feature && info.zone, info.biome, info.grid].filter(Boolean).join(', ') : 'Zone, biome and grid square';
-      const html = `<b>${esc(head)}</b><span>${esc(rest)}</span>`;
-      if (el._html !== html) { el._html = html; el.innerHTML = html; }
+      // the place name large (2026-11-23); then (2026-12-01, zone labels rework) the region when a mark is hovered, the
+      // campaign zone and who holds it, your towns there, and the biome in its own colour with the grid square small;
+      // the holder's crest on the left
+      const html = info ? hoverHtml(info) : '<b>Hover the map</b><span>Zone, biome and grid square</span>';
+      if (el._html !== html) { el._html = html; el.innerHTML = html; el.classList.toggle('crested', html.startsWith('<div class="zcrest"')); }
     } }); worldMap.attach();
     const local = e => { const r = worldCanvas.getBoundingClientRect(); return [(e.clientX - r.left) * worldMap.view.w / r.width, (e.clientY - r.top) * worldMap.view.h / r.height]; };
     const scouted0 = () => worldState().scoutedSites || [];

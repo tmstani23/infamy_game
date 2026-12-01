@@ -426,7 +426,7 @@ Planned, not built. Map: ![Six zones and castle sites](images/frontier/six_zones
 | Western Reach | 13, 14, 19, 20, C4, C8, C9, C5 west of x 5250 | 14 |
 
 - Which zones touch: East Plains touches Northern Thaw, Sutra Heartland and Southern Wilds. Red Desert touches Northern Thaw, Sutra Heartland and Western Reach. Western Reach touches Red Desert, Sutra Heartland and Southern Wilds. Sutra Heartland touches every other zone. Northern Thaw and Southern Wilds do not touch each other.
-- A clan may hold about 2 towns per zone.
+- A clan may hold about 2 towns per zone. Rule (2026-12-01): the 2-town cap applies only to founding and to claiming empty towns; captures in war may go past it, on purpose.
 - Zone control: a zone is a clan's when it has a town there and every rival town there has been captured or destroyed. A sack does not count. A castle is not a town.
 
 **City and castles**
