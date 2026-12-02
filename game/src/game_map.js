@@ -282,29 +282,46 @@ export function createGameMap({ openTown = () => {}, viewTown = null, openGoal =
   }
   const TRAIT = v => '<i class="tdot on"></i>'.repeat(v) + '<i class="tdot"></i>'.repeat(Math.max(0, 3 - v));   // drawn dots, no glyphs
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  // World map hover plaque (2026-12-01): a colour mixed toward the plaque's cream so dark biome and clan colours read
-  const lighten = (hex, t) => { const n = parseInt(String(hex).slice(1), 16), c = [n >> 16, n >> 8 & 255, n & 255], m = [243, 226, 191];
+  // World map hover scroll (2026-12-02, replaces the bottom plaque): a small hanging scroll in the right margin.
+  // Nothing hovered: it is rolled up to its top rod, which says where your hero is. Hovering: it unrolls, always the
+  // same size, so it never jumps. Ink colours on the paper are the clan and biome colours mixed toward dark ink.
+  const darken = (hex, t) => { const n = parseInt(String(hex).slice(1), 16), c = [n >> 16, n >> 8 & 255, n & 255], m = [28, 15, 6];
     return `rgb(${c.map((v, i) => Math.round(v + (m[i] - v) * t)).join(',')})`; };
-  // The plaque never changes size (2026-12-01): a crest slot and six one-line rows, always all present, cut with
-  // an ellipsis when long. Row 2 holds a hovered mark's details (a ford's river, a site's soil, a spot), which used
-  // to open a second card at the cursor; plaqueDetail is set by the map's mousemove handler below.
+  // a biome colour as dark ink that reads on the scroll's brown paper (2026-12-02: pale biomes were hard to
+  // read): same hue, lightness pinned low, saturation raised; near-grey colours (snow) become a cold slate ink
+  const biomeInk = hex => {
+    const n = parseInt(String(hex).slice(1), 16), [r, g, b] = [n >> 16, n >> 8 & 255, n & 255].map(v => v / 255);
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, l0 = (mx + mn) / 2, s0 = d ? d / (1 - Math.abs(2 * l0 - 1)) : 0;
+    let h = !d ? 0 : mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    let s = Math.max(s0, 0.7), l = 19; if (s0 < 0.25 && l0 > 0.75) { h = 3.6; s = 0.45; l = 22; }   // near white (snow): slate blue
+    if (h >= 0.85 && h < 1.3) l = 16;   // yellow greens (grassland) go darker to stand off the paper
+    if (h >= 0.3 && h < 0.85) { h = 0.3; l = 22; }   // tan and orange (drylands, hills) as rust red, apart from the paper's own brown
+    return `hsl(${Math.round(h * 60)} ${Math.round(Math.min(s, 0.85) * 100)}% ${l}%)`;
+  };
+  // Row 2 holds a hovered mark's details (a ford's river, a site's soil, a spot); plaqueDetail is set by the map's
+  // mousemove handler below.
   let plaqueDetail = '';
-  const NB = ' ';
-  const plaqueRows = (crest, title, detail, zone, towns, bio) => `${crest || '<div class="zcrest none"></div>'}<div class="ztext"><b>${title}</b>`
-    + `<span class="zd">${detail || NB}</span><span class="zl">${zone || NB}</span><span class="zt">${towns || NB}</span>${bio || `<span class="bio">${NB}</span>`}</div>`;
-  const hoverIdle = plaqueRows('', 'Hover the map', 'Zone, biome and grid square');
+  const SCROLL_CORD = '<svg class="sc-cord" viewBox="0 0 64 16" aria-hidden="true"><path d="M4 16 L32 2 L60 16" fill="none" stroke="#6a2416" stroke-width="2"/><circle cx="32" cy="2.5" r="2.5" fill="#a8843f"/></svg>';
+  const SCROLL_KNOT = '<svg class="sc-knot" width="128" height="10" viewBox="0 0 128 10" aria-hidden="true"><path d="M2 5 C 30 4, 50 6, 58 5" stroke="#7a2416" stroke-width="1.6" fill="none"/><path d="M70 5 C 80 4, 100 6, 126 5" stroke="#7a2416" stroke-width="1.6" fill="none"/>'
+    + '<path d="M58 5 C 60 0, 68 0, 70 5 C 68 10, 60 10, 58 5 Z M58 5 C 62 3, 66 7, 70 5" stroke="#7a2416" stroke-width="1.6" fill="#8e2c1a"/><circle cx="64" cy="5" r="1.6" fill="#c69a50"/></svg>';
+  // rough paper edge and stamped-ink filters, used by the scroll's CSS
+  const SCROLL_FILTERS = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="sc-ragged" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.09 0.03" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="5" xChannelSelector="R" yChannelSelector="G"/></filter>'
+    + '<filter id="sc-ink"><feTurbulence type="fractalNoise" baseFrequency="0.6" numOctaves="2" seed="9" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.6" xChannelSelector="R" yChannelSelector="G" result="d"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -0.7 1.25" result="m"/><feComposite in="d" in2="m" operator="in"/></filter></svg>';
+  // the scroll's text: [paper html, bottom rod line]
   const hoverHtml = info => {
     const z = info.campaignZone, feat = info.feature ? String(info.feature).replace(' · ', ' ') : '', long = feat.length > 38;
-    const title = feat && !long ? feat : info.zone || info.biome, detail = long ? feat : plaqueDetail;
-    const region = feat && !long && info.zone ? `${esc(info.zone)}, ` : '';   // a mark's title on top, so its region leads the zone row
-    const who = !z ? '' : z.status === 'rival' ? `held by the <i style="color:${lighten(z.color, 0.35)}">${esc(z.text.replace(/^Held by the /, ''))}</i>`
-      : z.status === 'you' ? `<i style="color:${lighten(z.color, 0.2)}">held by you</i>` : z.status === 'contested' ? '<i style="color:#e58a6a">contested</i>'
+    const title = feat && !long ? feat : info.zone || info.biome;
+    const region = feat && !long && info.zone ? info.zone : '';   // a mark's title on top, so its region goes on the details row
+    const detail = [long ? feat : plaqueDetail, region].filter(Boolean).join(', ');
+    const who = !z ? '' : z.status === 'rival' ? `held by the <b style="color:${darken(z.color || '#888888', 0.35)}">${esc(z.text.replace(/^Held by the /, ''))}</b>`
+      : z.status === 'you' ? `<b style="color:${darken(z.color || '#e2b84a', 0.55)}">held by you</b>` : z.status === 'contested' ? '<b style="color:#8a2414">contested</b>'
       : z.status === 'free' ? 'free' : 'no towns known';
-    const zone = z ? `${region}${esc(z.name)}, ${who}` : region.replace(/, $/, '');
+    const crest = z?.faction ? `<span class="sc-seal" style="--sc:${darken(z.color || '#888888', 0.4)}"><i style="--pc:url(../assets/ui/crests/${esc(z.faction)}_96.png)"></i></span>` : '';
     const coords = Number.isFinite(info.x) ? `, x ${Math.round(info.x).toLocaleString('en-US')} z ${Math.round(info.z).toLocaleString('en-US')}` : '';
-    const bio = `<span class="bio" style="color:${lighten(info.biomeColor || '#a9b9a0', 0.3)}">${esc(info.biome)}<small>square ${esc(info.grid)}${coords}</small></span>`;
-    const crest = z?.faction ? `<div class="zcrest" style="--pc:url(../assets/ui/crests/${esc(z.faction)}_96.png);background:${lighten(z.color || '#888888', 0.3)}"></div>` : '';
-    return plaqueRows(crest, esc(title), esc(detail), zone, z ? `Your towns here ${z.mine} of ${z.cap}` : '', bio);
+    const html = `<div class="sc-head">${crest}<div class="sc-title">${esc(title).replace(/ (\S+)$/, '&nbsp;$1')}</div></div><div class="sc-detail">${esc(detail)}</div>${SCROLL_KNOT}`
+      + `<div class="sc-line sc-zone">${z ? esc(z.name) : ''}</div><div class="sc-line">${who}</div><div class="sc-line">${z ? `your towns ${z.mine}&nbsp;of&nbsp;${z.cap}` : ''}</div>`
+      + `<div class="sc-line sc-bio" style="color:${biomeInk(info.biomeColor || '#a9b9a0')}">${esc(info.biome)}</div>`;
+    return [html, `${esc(info.grid)}${coords}`];
   };
   // W4.4: scouting report lines (nodes within 600 units, nearest bandit camp)
   function siteReportHtml(site) {
@@ -360,10 +377,11 @@ export function createGameMap({ openTown = () => {}, viewTown = null, openGoal =
     }
   }
   function updateWorldLocation() {
-    const h = game.state.entities[heroId], p = h && game.discovery?.worldPos?.(h), el = root.querySelector('.atlas-hud .worldlocation');
+    const h = game.state.entities[heroId], p = h && game.discovery?.worldPos?.(h), el = root.querySelector('.atlas-hud .sc-where');
     if (!el) return;
-    const label = p ? `You are in ${gridLabel(p.x, p.z)}` : '';
-    if (el.textContent !== label) el.textContent = label;
+    // the scroll's top rod (2026-12-02): your square on a small red seal
+    const label = p ? `You are in <span class="sc-hanko">${esc(gridLabel(p.x, p.z))}</span>` : 'World map';
+    if (el._label !== label) { el._label = label; el.innerHTML = label; }
   }
   // the railway key (2026-11-08): shown while the Railways switch is on and you have a line
   function railKey() {
@@ -405,7 +423,7 @@ export function createGameMap({ openTown = () => {}, viewTown = null, openGoal =
     // that folds away with its button (remembered); the how-to line lives in the key button's hover
     const hud = document.createElement('div'); hud.className = 'atlas-hud';
     let keyShut = false; try { keyShut = localStorage.getItem('infamy.atlasKeyShut') === '1'; } catch {}
-    hud.innerHTML = `<div class="atlas-plaque"><div class="atlas-hover">${hoverIdle}</div><div class="worldlocation"></div></div>`
+    hud.innerHTML = `${SCROLL_FILTERS}<div class="atlas-scroll rolled">${SCROLL_CORD}<div class="sc-rod sc-where"></div><div class="sc-sheet"><div class="sc-paper"></div><div class="sc-text"></div></div><div class="sc-rod sc-bot"></div></div>`
       + `<div class="atlas-keybox${keyShut ? ' shut' : ''}"><button type="button" class="atlas-keytoggle" aria-expanded="${!keyShut}" title="North up, 500-unit squares. Drag to pan, wheel to zoom, right-click to pin. Click to fold the key.">Key</button><div class="atlas-legend" aria-label="Map key"></div></div>`;
     root.querySelector('.mapbox').appendChild(hud);
     hud.addEventListener('mousedown', e => e.stopPropagation());
@@ -418,12 +436,14 @@ export function createGameMap({ openTown = () => {}, viewTown = null, openGoal =
     canvas.after(worldCanvas);
     worldCanvas.width = worldCanvas.clientWidth || 1200; worldCanvas.height = worldCanvas.clientHeight || 686;
     worldMap = createWorldMap({ canvas: worldCanvas, world, resourceSpots, paintConfig, atlasConfig, getState: worldState, onHover: info => {
-      const el=root.querySelector('.atlas-hud .atlas-hover'); if (!el) return;
-      // the place name large (2026-11-23); then (2026-12-01, zone labels rework) the region when a mark is hovered, the
-      // campaign zone and who holds it, your towns there, and the biome in its own colour with the grid square small;
-      // the holder's crest on the left; the x and z after the grid square (2026-12-01)
-      const html = info ? hoverHtml(info) : hoverIdle;
-      if (el._html !== html) { el._html = html; el.innerHTML = html; }
+      const scroll=root.querySelector('.atlas-hud .atlas-scroll'); if (!scroll) return;
+      // hover scroll (2026-12-02): unrolls while something is hovered, rolls up a moment after the cursor leaves
+      clearTimeout(scroll._roll);
+      if (!info) { scroll._roll = setTimeout(() => scroll.classList.add('rolled'), 250); return; }
+      const [html, foot] = hoverHtml(info), text = scroll.querySelector('.sc-text'), bot = scroll.querySelector('.sc-bot');
+      if (text._html !== html) { text._html = html; text.innerHTML = html; }
+      if (bot.textContent !== foot) bot.textContent = foot;
+      scroll.classList.remove('rolled');
     } }); worldMap.attach();
     const local = e => { const r = worldCanvas.getBoundingClientRect(); return [(e.clientX - r.left) * worldMap.view.w / r.width, (e.clientY - r.top) * worldMap.view.h / r.height]; };
     const scouted0 = () => worldState().scoutedSites || [];
