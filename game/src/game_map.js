@@ -465,7 +465,7 @@ export function createGameMap({ openTown = () => {}, viewTown = null, openGoal =
       if (hit?.kind === 'spot') detail = spotInfo({ ...hit, kind: hit.featureKind }, game.state.frontier?.spots?.[hit.id]).lines.filter(Boolean).join(', ');
       const tipKind = { site: 'site', resource: 'node', camp: 'camp', bridge: 'bridge', ford: 'ford', pass: 'pass' }[hit?.kind];
       if (!c && tipKind) {
-        const w = game.state.world, t = featureTip(tipKind, { ...hit, kind: hit.featureKind }, { camps: w?.camps, scouted: worldMap.layers.revealAll ? world.sites.map(s => s.id) : [...scouted0()], rules: game.settings?.bandits?.worldCamps, rivers: world.rivers, world });
+        const w = game.state.world, t = featureTip(tipKind, { ...hit, kind: hit.featureKind }, { camps: w?.camps, scouted: worldMap.layers.revealAll ? world.sites.map(s => s.id) : [...scouted0()], rules: game.settings?.bandits?.worldCamps, rivers: world.rivers, world, bridges: game.state.frontier?.bridges });
         detail = t.lines.filter(Boolean).join(', ').replace(/ · /g, ', ');
       }
       if (detail !== plaqueDetail) { plaqueDetail = detail; worldMap.invalidate(); }

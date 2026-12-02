@@ -6,7 +6,7 @@
 // Deterministic: each random draw is seeded from (seed, kind, cell), so the same inputs give byte-identical output.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { buildable, terrainAt, passable } from '../game/src/sim/world_data.js';
+import { buildable, terrainAt, passable, streamEdge } from '../game/src/sim/world_data.js';
 import { islandBiome } from '../game/src/sim/island_art.js';
 
 const WORLD = 'game/data/world.json', CONF = 'game/data/resource_spots.json', CHUNKS = 'game/data/world_chunks.json';
@@ -252,6 +252,30 @@ for (const id of Object.keys(ANCHOR)) {
   }
 }
 
+// 3e. stable ids (P7 lakes, 2026-12-01): a spot that sits exactly where one in the file on disk sat (same kind, x, z)
+// keeps that one's id, so towns and saved workers keep their spots when the map changes in one place (new lakes); new
+// spots get fresh numbers after the highest one on disk, spots now under water drop out. Rerunning changes nothing.
+{
+  let prev = []; try { prev = JSON.parse(readFileSync(OUT, 'utf8')).spots || []; } catch { /* first run */ }
+  const key = s => `${s.kind}|${s.x}|${s.z}`, had = new Map(prev.filter(s => !s.deposit).map(s => [key(s), s.id])), top = {};
+  for (const s of prev) { const m = /^([A-Z])(\d+)$/.exec(s.id); if (m && !s.deposit) top[m[1]] = Math.max(top[m[1]] || 0, +m[2]); }
+  if (prev.length) for (const s of spots) {
+    if (s.deposit) continue;
+    const old = had.get(key(s));
+    if (old) { s.id = old; continue; }
+    const L = s.kind[0].toUpperCase(); top[L] = (top[L] || 0) + 1; s.id = `${L}${String(top[L]).padStart(4, '0')}`;
+  }
+}
+// 3f. streams (P7f, 2026-12-02): no tree, rock or bush of a land spot stands in a stream or on its edge
+// (world_crossings.json streamBed.clear). Only pieces drop, after everything is placed, so no id or position moves.
+{
+  let clear = 3; try { clear = JSON.parse(readFileSync(new URL('../game/data/world_crossings.json', import.meta.url), 'utf8')).streamBed?.clear ?? 3; } catch { /* default */ }
+  for (const s of spots) {
+    if (s.kind === 'fish') continue;
+    const kept = s.pieces.filter(([dx, dz]) => streamEdge(world, s.x + dx, s.z + dz) >= clear);
+    if (kept.length && kept.length < s.pieces.length) s.pieces = kept;
+  }
+}
 // 4. output (sorted, one spot per line)
 spots.sort((a, b) => (a.id < b.id ? -1 : 1));
 const byChunk = {};

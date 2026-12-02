@@ -31,6 +31,7 @@ Keys shown in the tables below are defaults; Settings > Controls changes them, a
 | Shift (hold) | Walk instead of run |
 | Space (or Enter) | Go through a door (enter or leave a building); selected crew come along, the rest stay. At the clinic ring it opens the clinic menu (1 heals, 2 and up revive); at the police box (blue ring) it bribes; at the police HQ it pays bail (1 and up; jailed crew stay in jail until bailed) |
 | Left-click the old surveyor, your lieutenant, a governor or the Land Office (standing beside it) | Talk to them or open it. Space where rings overlap picks the closest one. |
+| Left-click a winch hut (2026-12-02) | Open the swing bridge card: Open, Close, Hold open, Hold shut |
 | Left-click a building | Show the building panel. At the door ring it has Buy (unowned business), Attack (unowned, night only), Raid (rival-owned, night only, needs a War Lantern) and, at the moneylender (M on the minimap), Buy War Lantern. At the neutral blacksmith, open Shop to buy/sell gear. |
 | Space at the blacksmith or the Shop marker | Open the shop: Buy and Sell tabs; hover or click an item for its detail pane; the Buy or Sell button confirms the picked item; Esc clears the pick, then closes. |
 | Space by a built market in one of your towns (2026-11-24) | Sells all your hides and gall (prompt: "Sell the hides here: N ryo"); the ryo goes to the clan treasury. |

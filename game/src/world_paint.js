@@ -8,6 +8,7 @@ import { islandBiome } from './sim/island_art.js';
 import { shorelineTopology } from './sim/shoreline.js';
 import { riverDirection } from './world_features.js';
 import { roadClearSegments } from './road_strips.js';
+import { streamEdge } from './sim/world_data.js';
 
 // ---------- seeded value noise (no tables, so it is the same in every chunk) ----------
 export function hash2(ix, iz, seed) {
@@ -202,6 +203,23 @@ export function createPaint(world, cfg) {
     return best;
   }
 
+  // P7f streams (2026-12-02): every world.streams line is a shallow, clear stream over a patchy pebble bed with a
+  // muddy rim (world_crossings.json streamBed; the line and its width are sim/world_data.js streamEdge). Pure drawing:
+  // streams sit on land, so walking is never blocked; wadeDepth reads the same line.
+  const SB = cfg.streamBed?.enabled && (world.streams || []).length ? cfg.streamBed : null;
+  // -> signed distance to the drawn stream edge with a ragged wobble (below 0 in the water), Infinity far away
+  function streamAt(x, z) {
+    if (!SB) return Infinity;
+    const e = streamEdge(world, x, z);
+    return e === Infinity ? e : e + (vnoise(x, z, SB.noiseScale, seed + 91) - 0.5) * 2 * SB.ragged;
+  }
+  // blend a patchy bed (list of { id, weight }) into w by `amount`, patches picked by noise so no one texture covers it
+  function blendBed(w, x, z, amount, set, patchScale, patchWidth, salt) {
+    const n = vnoise(x, z, patchScale, seed + salt);
+    let tot = 0; const wt = set.map((m, k) => { const c = (k + 0.5) / set.length, v = Math.max(0, 1 - Math.abs(n - c) / patchWidth) * m.weight; tot += v; return v; });
+    if (tot > 0) { for (let mi = 0; mi < NM; mi++) w[mi] *= 1 - amount; set.forEach((m, k) => { w[M[m.id]] += amount * wt[k] / tot; }); }
+  }
+
   // layers 2-3 and 5: the material weights of one point (sum 1) into w[0..NM). Returns the forest weight.
   const byBiome = cfg.biomes.map(() => []);
   matIds.forEach((id, mi) => { const m = cfg.materials[id]; for (const [b, v] of Object.entries(m.w)) if (v > 0 && B[b] != null) byBiome[B[b]].push([mi, v]); });
@@ -235,11 +253,11 @@ export function createPaint(world, cfg) {
     if (st.material) { const a = st.amount; for (let mi = 0; mi < NM; mi++) w[mi] *= 1 - a; w[M[st.material]] += a; }
     if (fordZones.length) {
       const fd = fordAt(x, z) * FD.amount;
-      if (fd > 0) {   // a patchy mix of bed materials, so no single texture covers the whole ford
-        const n = vnoise(x, z, FD.patchScale, seed + 72), set = FD.mix;
-        let tot = 0; const wt = set.map((m, k) => { const c = (k + 0.5) / set.length, v = Math.max(0, 1 - Math.abs(n - c) / FD.patchWidth) * m.weight; tot += v; return v; });
-        if (tot > 0) { for (let mi = 0; mi < NM; mi++) w[mi] *= 1 - fd; set.forEach((m, k) => { w[M[m.id]] += fd * wt[k] / tot; }); }
-      }
+      if (fd > 0) blendBed(w, x, z, fd, FD.mix, FD.patchScale, FD.patchWidth, 72);   // a patchy mix of bed materials
+    }
+    if (SB) {
+      const e = streamAt(x, z);
+      if (e < SB.bankMargin) blendBed(w, x, z, (1 - smooth(-1, SB.bankMargin, e)) * SB.amount, SB.mix, SB.patchScale, SB.patchWidth, 92);
     }
     // with road strips (src/road_strips.js) the roads are meshes, not painted into the ground
     const [tr, vg] = T.strips ? [0, 0] : trailAt(segs, x, z);
@@ -282,11 +300,18 @@ export function createPaint(world, cfg) {
       let wet = waterAt(x, z);
       const fd = fordZones.length ? fordAt(x, z) : 0;
       if (fd > 0 && wet > FD.waterLevel) wet += (FD.waterLevel - wet) * fd;   // thin water: the gravel shows through
+      const se = SB ? streamAt(x, z) : Infinity;   // a stream: thin clear water, its bed showing through
+      // its mouth (2026-12-02, "coastline cleared where they meet rivers"): within SB.mouth units of the river or
+      // lake the channel fills to full water and its depth follows the channel, so no shore line runs across the mouth
+      let mouth = 0;
+      if (se < SB?.edge && shore && SB.mouth) mouth = baseWaterAt(x, z) > 0.5 ? 1 : 1 - smooth(0, SB.mouth, shore.distanceAt(x, z, SB.mouth, null));
+      if (se < SB?.edge) wet = Math.max(wet, Math.min(SB.waterLevel + (1 - SB.waterLevel) * mouth, 1, 0.5 - se / (2 * SB.edge)));
       O[k * 4] = Math.round(wet * 255);
       if (wet > 0.5) {
         let dd = DM;
         if (shore) { const own = baseWaterAt(x, z); dd = own > 0.5 ? shore.distanceAt(x, z, DM, null) : 0; }
         if (extra.length) { const e = extraWet(x, z); if (e > 0) dd = Math.max(shore ? Math.min(dd, DM) : 0, Math.min(e, DM)); }
+        if (mouth > 0 && se < 0) dd = Math.max(dd, Math.min(DM, -se * (SB.mouthDepth ?? 2) * mouth));
         D[k] = Math.round(Math.min(1, dd / DM) * 255);
       }
       // Reuse the actual local ground mosaic; this mask only adjusts its tone.
@@ -307,6 +332,7 @@ export function createPaint(world, cfg) {
         }
       }
       if (fd > 0) O[k * 4 + 1] = Math.max(O[k * 4 + 1], Math.round(fd * FD.shallow * 255));   // clearer, greener shallows
+      if (se < SB?.bankMargin) O[k * 4 + 1] = Math.max(O[k * 4 + 1], Math.round((1 - smooth(-1, SB.bankMargin, se)) * SB.shallow * 255));
     }
     // W3.11 P4: materials seen on the shared border pixels go first, so a busy chunk (coast cliffs + lowland mosaic)
     // never drops a material its neighbour keeps; the rest rank by coverage.
@@ -329,7 +355,7 @@ export function createPaint(world, cfg) {
 
   const paint = {
     cfg, seed, biomes: cfg.biomes, blockedAt, B, matIds, M, gridAt, fieldAt, waterAt, waterFrac, trailAt, trailDist, trailClear, grove,
-    stampsIn, stampAt, stampClear, materialsAt, paintChunk, fordAt, NB, NM, setExtraWater,
+    stampsIn, stampAt, stampClear, materialsAt, paintChunk, fordAt, streamAt, NB, NM, setExtraWater,
   };
   made.set(cfg, { world, paint });
   return paint;

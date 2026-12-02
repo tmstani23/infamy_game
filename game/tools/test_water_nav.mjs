@@ -16,9 +16,12 @@ const length = p => p.reduce((n, q, i) => i ? n + Math.hypot(q[0] - p[i - 1][0],
 const tangent = f => { const r = world.rivers.find(v => v.id === f.river); let best = Infinity, t = [1, 0];
   for (let k = 0; k < r.points.length - 1; k++) { const a = r.points[k], b = r.points[k + 1], dx = b[0] - a[0], dz = b[1] - a[1], l = dx * dx + dz * dz, u = Math.max(0, Math.min(1, ((f.x - a[0]) * dx + (f.z - a[1]) * dz) / l)), d = Math.hypot(a[0] + u * dx - f.x, a[1] + u * dz - f.z); if (d < best) { best = d; t = [dx / Math.sqrt(l), dz / Math.sqrt(l)]; } } return t; };
 
-// kinds: open sea is big water; lakes are fishing boat water only (no main river runs into one); streams too
+// kinds: open sea is big water; every lake is big water too (P7 2026-12-01), a puddle under lakeMinArea is not; streams are fishing boat water only
 assert.equal(waterAt(g, 100, 100), 'sea'); assert.ok(sailable(g, 100, 100, 'big'));
-for (const l of world.lakes) { assert.equal(waterAt(g, l.x, l.z), 'lake', l.id); assert.ok(!sailable(g, l.x, l.z, 'big') && sailable(g, l.x, l.z, 'small'), `${l.id}: fishing boats only`); }
+for (const l of world.lakes) { assert.equal(waterAt(g, l.x, l.z), 'lake', l.id); assert.ok(sailable(g, l.x, l.z, 'big') && sailable(g, l.x, l.z, 'small'), `${l.id}: warships and fishing boats`); }
+{ const gs = waterGrid(world, { cell: 25, lakeMinArea: 1e9 }); for (const l of world.lakes) assert.ok(!sailable(gs, l.x, l.z, 'big'), `${l.id}: under lakeMinArea (and fed by no river) it is fishing boat water only`); }
+{ const L1 = world.lakes[0], [x0, z0, x1, z1] = L1.bounds, p = shipPath(g, [x0 + 120, (z0 + z1) / 2], [x1 - 120, (z0 + z1) / 2], { water: 'big' });
+  assert.ok(p && p.every(([x, z]) => sailable(g, x, z, 'big')), `${L1.id}: a warship sails across the lake`); }
 { let n = 0; for (const s of world.streams) for (let k = 1; k < s.points.length - 1; k++) { const [x, z] = s.points[k]; if (waterAt(g, x, z) !== 'stream') continue; n++; assert.ok(sailable(g, x, z, 'small') && !sailable(g, x, z, 'big')); } assert.ok(n > 40, `stream points are stream water (${n})`); }
 // every bridge and ford stops big ships and lets fishing boats through (plan 1.4)
 for (const f of world.fords) {
@@ -63,4 +66,5 @@ for (const f of world.fords) {
   assert.ok(q && sailable(g, ...q.at(-1), 'big'), 'sails to the berth'); }
 // no water path: null
 assert.equal(shipPath(g, [3700, 2150], [100, 100], { water: 'big' }), null, 'a lake is not joined to the sea for big ships');
+assert.equal(shipPath(g, [3700, 2150], [10430, 4970], { water: 'big' }), null, 'the two lakes are not joined');
 console.log('water nav: ok');

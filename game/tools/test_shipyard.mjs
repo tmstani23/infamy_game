@@ -64,6 +64,8 @@ town.buildings.push(yard); town.grid.use = use0;
   assert.ok(sw?.stage === 'built', 'ship_test has a built slipway'); assert.equal(slipSpotWhy(world, sw.x, sw.z, W.buildings.slipway), null);
   rec.camp.buildings.splice(rec.camp.buildings.indexOf(sw), 1); }
 assert.ok(circleShore(world, town, W.circleRadius, 300, W.buildings.slipway));
+// P7 2026-12-01: lake towns have ship water (the Lake of Still Bells by S02 and S04: a town shipyard on the lake)
+for (const id of ['S02', 'S04']) { const s = world.sites.find(q => q.id === id); assert.ok(yardWater(world, { id, x: s.x, z: s.z, site: id }, W.buildings.shipyard), `${id}: lake water for a town shipyard`); }
 assert.ok(world.sites.some(s => !circleShore(world, { id: 'c' + s.id, x: s.x, z: s.z }, W.circleRadius, 0)), 'some circles hold no ship water');
 assert.ok(war.campBuildList(rec.id).some(x => x.type === 'slipway'), 'the camp menu offers a slipway');
 assert.ok(!war.campBuildList(rec.id).some(x => x.type === 'shipyard'), 'never a shipyard');

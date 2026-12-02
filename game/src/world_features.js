@@ -1,4 +1,6 @@
 import { RICH_NAME, RICH_GIVES } from './sim/resource_spots.js';
+import { bridgeGeometry } from './sim/frontier/swing_bridges.js';
+import { SCREEN_RIGHT } from './sim/geometry.js';
 // Basic camp dressing, read from authored locations. Decorative only; no navigation changes.
 export function campPropsInChunk(world,x0,z0,size) {
   return (world.camps || []).filter(c=>c.kind==='bandit' && c.x>=x0 && c.z>=z0 && c.x<x0+size && c.z<z0+size)
@@ -32,22 +34,55 @@ export function riverDirection(world,f) {
   return {tx,tz,width:r.width||100};
 }
 
-// Plain plank strip across the river at each bridge (flat ground decal, drawn by render/world_ground.js).
-// Its length follows the painted water (wetAt(x,z) -> 0..1, world_paint.js waterAt), not the authored river
-// width, so it only overhangs each bank a little. `reach` = half length, so the view test keeps a long strip alive.
-// Fords have no prop: world_paint.js paints their gravel bed.
-export function crossingPropsInChunk(world,x0,z0,size,cfg={},wetAt=null) {
-  const over=cfg.overhang??6,w=cfg.width??3;
-  return (world.fords||[]).filter(f=>f.kind==='bridge' && f.x>=x0 && f.z>=z0 && f.x<x0+size && f.z<z0+size).map(f=>{
-    const {tx,tz,width}=riverDirection(world,f),nx=-tz,nz=tx;
-    let lo=-width/2,hi=width/2;
-    if(wetAt){   // walk out from the crossing along each side until the water ends (a river mouth's sea never counts)
-      const edge=sign=>{let last=0,dry=0;for(let s=0;s<=200;s+=2){if(wetAt(f.x+nx*s*sign,f.z+nz*s*sign)>0.5){last=s;dry=0;}else if((dry+=2)>12&&s>12)break;}return last*sign;};
-      lo=edge(-1);hi=edge(1);
+// Swing road bridges (P7, 2026-12-01; was a plain plank strip). Every road bridge is a deck turning on a stone pier in
+// mid river (sim/frontier/swing_bridges.js). bridgeSpans = each bridge's drawn line: its length follows the painted
+// water (wetAt(x,z) -> 0..1, world_paint.js waterAt), not the authored river width, so it only overhangs each bank a
+// little; mid = the middle of the water there (the pier), n = across the river, t = along the flow, end = length of
+// each stone landing at a bank (ABUT, mostly on land), deck = length of the turning deck, with at least FIXED_MIN of
+// fixed boards each side between it and the landing. render/swing_bridge_fx.js draws the whole bridge from small
+// repeating pieces (2026-12-02); crossingPropsInChunk only places the winch hut (a standing prop at the sim's hut
+// spot, flipped so its chain runs toward the bridge). Fords have no prop: world_paint.js paints their gravel bed.
+const ABUT = 8, FIXED_MIN = 4;
+const DECK_MAX = 96;   // the turning deck's longest; a longer crossing (V1-F3 over a lake corner) gets longer fixed parts
+export function bridgeSpans(world, cfg = {}, wetAt = null) {
+  const over = cfg.overhang ?? 6, w = cfg.width ?? 3, end = ABUT;
+  const geo = new Map(bridgeGeometry(world).map(g => [g.id, g]));
+  return (world.fords || []).filter(f => f.kind === 'bridge').map(f => {
+    const { tx, tz, width } = riverDirection(world, f), nx = -tz, nz = tx;
+    let lo = -width / 2, hi = width / 2;
+    if (wetAt) {   // walk out from the crossing along each side until the water ends (a river mouth's sea never counts)
+      const edge = sign => { let last = 0, dry = 0; for (let s = 0; s <= 200; s += 2) { if (wetAt(f.x + nx * s * sign, f.z + nz * s * sign) > 0.5) { last = s; dry = 0; } else if ((dry += 2) > 12 && s > 12) break; } return last * sign; };
+      lo = edge(-1); hi = edge(1);
     }
-    const mid=(lo+hi)/2,len=hi-lo+over*2;
-    return {kind:'bridge',art:'bridge_planks',decal:true,x:f.x+nx*mid,z:f.z+nz*mid,width:len,height:w,reach:len/2,angle:Math.atan2(tx,-tz),feature:f.id};
+    const mid = (lo + hi) / 2, len = hi - lo + over * 2, x = f.x + nx * mid, z = f.z + nz * mid;
+    // shore = how far out from the middle each end must reach before the whole width is on land: the shore runs across
+    // the bridge at a slant, so the edge lines (e = +-w/2) can meet it well after the centre line (2026-12-02)
+    let shore = [hi - mid, hi - mid];
+    if (wetAt) shore = [-1, 1].map(sign => Math.max(...[-w / 2, 0, w / 2].map(e => {
+      let last = 0, dry = 0;
+      for (let s = 0; s <= 260; s += 1) { if (wetAt(x + nx * s * sign + tx * e, z + nz * s * sign + tz * e) > 0.5) { last = s; dry = 0; } else if ((dry += 1) > 10 && s > (hi - mid)) break; }
+      return last;
+    })));
+    return { id: f.id, f, x, z, tx, tz, nx, nz, len, w, end, shore, deck: Math.max(w, Math.min(DECK_MAX, len - 2 * end - 2 * FIXED_MIN)), angle: Math.atan2(tx, -tz), hut: geo.get(f.id)?.hut || null,
+      fold: geo.get(f.id)?.leaves?.map(l => l.fold) || [1, -1] };   // 2026-12-02: each leaf's fold along the flow (sim/frontier/swing_bridges.js)
   });
+}
+export function crossingPropsInChunk(world,x0,z0,size,cfg={},wetAt=null) {
+  const out = [], inChunk = (x, z) => x >= x0 && z >= z0 && x < x0 + size && z < z0 + size;
+  for (const s of bridgeSpans(world, cfg, wetAt)) {
+    if (!inChunk(s.f.x, s.f.z)) continue;
+    if (s.hut) {   // the painted chain runs out to the lower left; flip when the bridge lies to the right on screen
+      const dx = s.x - s.hut.x, dz = s.z - s.hut.z;
+      out.push({ kind: 'winch_hut', art: 'winch_hut', x: s.hut.x, z: s.hut.z, flip: dx * SCREEN_RIGHT.x + dz * SCREEN_RIGHT.z > 0, feature: s.f.id });
+    }
+    // lantern posts (2026-12-02: "line the bridges with lantern posts"): a pair flanking the road at each bank end, just
+    // past where a folded leaf lies (pivot shore + w/4, the leaf w/2 either side of it), so they never stand in its way
+    for (const k of [-1, 1]) for (const side of [-1, 1]) {
+      const d = k * ((s.shore?.[k < 0 ? 0 : 1] ?? s.len / 2) + s.w / 4 + s.w / 2 + 2), e = side * (s.w / 2 + 1.5);
+      out.push({ kind: 'lantern_post', art: 'lantern_post', x: s.x + s.nx * d + s.tx * e, z: s.z + s.nz * d + s.tz * e, feature: s.f.id });
+    }
+  }
+  return out;
 }
 
 // W4.3 resource nodes and unclaimed settlement sites, drawn from props that already exist.
@@ -116,7 +151,11 @@ export function featureTip(kind, f, ctx = {}) {
     for (const t of ctx.world?.sites || []) { const d = Math.hypot(t.x - f.x, t.z - f.z); if (!near || d < near.d) near = { id: t.id, d: Math.round(d) }; }
     return { title: KIND_NAME[f.kind] || f.kind, lines: [`Gives ${RICH_GIVES[f.kind] || f.kind} · richness ${f.richness} of 3`, near ? `Nearest site ${placeNo(near.id)}, ${near.d} away${near.d <= 600 ? ' (a town there could work it)' : ''}` : '', 'Gathering comes with town building'].filter(Boolean) };
   }
-  if (kind === 'bridge' || kind === 'ford') return { title: `${kind === 'bridge' ? 'Bridge' : 'Ford'} ${f.id}`, lines: [`Crosses the ${(ctx.rivers || []).find(r => r.id === f.river)?.name || 'river'}`] };
+  if (kind === 'bridge') {   // P7: every road bridge swings; ctx.bridges = state.frontier.bridges
+    const t = ctx.bridges?.[f.id]?.turn ?? 0, how = t <= 0 ? 'Swing bridge, shut, walkers cross' : t >= 1 ? 'Swing bridge, open, big ships pass' : 'Swing bridge, turning';
+    return { title: `Bridge ${f.id}`, lines: [`Crosses the ${(ctx.rivers || []).find(r => r.id === f.river)?.name || 'river'}`, how] };
+  }
+  if (kind === 'ford') return { title: `Ford ${f.id}`, lines: [`Crosses the ${(ctx.rivers || []).find(r => r.id === f.river)?.name || 'river'}`] };
   if (kind === 'pass') return { title: `Mountain pass ${f.id}`, lines: ['A way through the range'] };
   return { title: String(f.id || kind), lines: [] };
 }

@@ -31,7 +31,7 @@ import { addCampStock } from './camp_stock.js';
 import { stockadeHp } from './garrison.js';
 import { campTier } from './art_blocks.js';
 
-export function createStructures({ state, data, world, war, garrison = null, workers = null }) {
+export function createStructures({ state, data, world, war, garrison = null, workers = null, bridges = null }) {
   const R = () => data.war?.structures || null;
   let rt = null;   // { moveTo, fight, paths, damageOf, intervalOf } from the game
   const f = () => state.frontier;
@@ -603,6 +603,7 @@ export function createStructures({ state, data, world, war, garrison = null, wor
       if (w.attacker === clan) { const s = town(w.town); if (s?.grid && Number.isFinite(s.x)) out.push(...townGateBoxes(s)); }
       else if (w.defender === clan) out.push(...campGateBoxes(w));
     }
+    if (bridges) { const decks = bridges.deckBoxes(); if (decks.length) out = [...out, ...decks]; }   // P7: a swing bridge deck not fully shut stops everyone
     gateMemo.set(clan, out);
     return out;
   }

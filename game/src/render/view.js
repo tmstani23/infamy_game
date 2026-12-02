@@ -38,6 +38,7 @@ import { createChestCashFx } from './chest_cash_fx.js';
 import { islandBiome } from '../sim/island_art.js';
 import { pointAt } from '../sim/frontier/rail_route.js';
 import { createFerryShips, seaSpot } from './ferry_ships.js';
+import { createSwingBridgeFx } from './swing_bridge_fx.js';
 import { createMooredBoats } from './moored_boats.js';
 import { buildCityDocks } from './city_docks.js';
 import { createShipMarks } from './ship_marks.js';
@@ -159,11 +160,13 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
   const shipFx = createShipFx({ scene, figureSprite: async model => { const s = new CharacterSprite(await loadSheets(catalog, model)); scene.add(s.thing.mesh); return s; } });   // ship guns and hull damage (ships S4)   // war ships: ring, plate, wake (ships S2)
   const ferryShips = worldGround && ships ? createFerryShips({ scene, ...ships, carSprite: async model => { const s = new CharacterSprite(await loadSheets(catalog, model)); scene.add(s.thing.mesh, s.shadow); return s; } }) : null;
   // boats tied up at the castle docks for the look only: a fishing boat, some days a warship (render/moored_boats.js, 2026-11-23)
+  let swingBridges = null;   // made once the light list is ready (below): its lantern posts light the ground
   const mooredBoats = worldGround && ships ? createMooredBoats({ scene, rules: ships.rules, carSprite: async model => { const s = new CharacterSprite(await loadSheets(catalog, model)); scene.add(s.thing.mesh, s.shadow); return s; } }) : null;
   // night in the wild: a soft, cool glow around the hero's group keeps the ground readable (2026-11-02)
   const wildGlow = { pos: new THREE.Vector3(), radius: worldChunks?.nightGlow?.radius ?? 12, color: new THREE.Color(...(worldChunks?.nightGlow?.color ?? [0.3, 0.36, 0.5])), fire: false, seed: 1 };
   for (const t of things) scene.add(t.mesh, ...t.extras);
   const lights = [...things.flatMap(t => t.lights), ...roomLights];
+  swingBridges = worldGround ? createSwingBridgeFx({ scene, spans: () => worldGround.bridges(), artThing: p => worldGround.artThing(p) || null, lights }) : null;   // P7: the swing bridges' leaves and lantern posts (render/swing_bridge_fx.js)
   // lanterns by prop index, so a snuffed one (state.lightsOut, sim/stealth.js) can go dark
   const propLights = new Map();
   for (const t of things) if (t.prop !== null && t.lights.length) propLights.set(t.prop, t.lights);
@@ -649,14 +652,21 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
     cityStation?.update(state.frontier, (heroPlace === 'street' || cityView) && !worldView, dt, state.entities[followId]?.owner, shared.uNight.value);
     ferryShips?.update(state, (heroPlace === 'street' || cityView) && !worldView, (heroPlace === 'world' && !cityView) || worldView, dt, alpha);
     mooredBoats?.update(state, (heroPlace === 'world' && !cityView) || worldView, dt);
+    swingBridges?.update(state.frontier, (heroPlace === 'world' && !cityView) || worldView, dt);
     mark('rail');
     updateLights(time);
     updateCutaway(hero, dt);
     updateBlueprintWalls(state, presentationId, sprites.get(presentationId)||hero, dt);
     mark('lights');
     // buildings, props and banners stand still, so only the units are re-checked each frame (render/draw_order.js)
-    sorter.sort([...things, ...banners.things, ...(worldGround?.things() || []), ...campfireFx.things(), ...folkFx.things(), ...findsFx.things()], [...[...sprites.values()].filter(Boolean).map(s => s.thing), ...(railTrack?.things() || []), ...(cityStation?.things() || []), ...(ferryShips?.things() || []), ...(mooredBoats?.things() || []), ...(crowFx?.things() || [])]);
+    sorter.sort([...things, ...banners.things, ...(worldGround?.things() || []), ...campfireFx.things(), ...folkFx.things(), ...findsFx.things(), ...(swingBridges?.things() || [])], [...[...sprites.values()].filter(Boolean).map(s => s.thing), ...(railTrack?.things() || []), ...(cityStation?.things() || []), ...(ferryShips?.things() || []), ...(mooredBoats?.things() || []), ...(crowFx?.things() || [])]);
     for (const d of drivers.values()) if (d?.cart) d.thing.mesh.renderOrder = d.cart.renderOrder + (d.behind ? -1 : 1);   // the coachman just before or after his rickshaw
+    // P7: boats under a rail trestle or a road bridge deck draw below it (both draw just under the sorted sprites)
+    if (railTrack || swingBridges) for (const [id, sp] of sprites) {
+      const e = state.entities[id]; if (!sp || !e || e.place !== 'world' || !/^(ship_|boat_)/.test(e.type || '')) continue;
+      const p = sp.pos; if (!p || !(railTrack?.underBridge(p.x, p.z) || swingBridges?.underDeck(p.x, p.z))) continue;
+      sp.thing.mesh.renderOrder = 9; sp.thing.extras.forEach((m, i) => { m.renderOrder = 9.01 + i * 0.01; });
+    }
     mark('sort');
     // effect particles are sized in world units: pixels per unit of each target drawn
     const px = renderer.getDrawingBufferSize(bufSize).y / (camera.top - camera.bottom);
@@ -700,6 +710,12 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
         else if (c.kind === 'relicHeal') relicFx.heal(() => { const p = sprites.get(c.a)?.pos; return p ? [p.x, p.z] : null; }, { seconds: c.seconds });
         else if (c.kind === 'relicConch') relicFx.conch(c.x, c.z);
         else if (c.kind === 'relicClimb') relicFx.climb(c.x, c.z, c.x1, c.z1, { seconds: c.seconds });
+      }
+      if (c.kind === 'folkBlow') {   // the ronin duel's blows (sim/wandering_folk.js DUEL.blows): steel on steel, a cut that lands, a dash or a heavy cut
+        const a = castState?.entities?.[c.a];
+        hitFx.hit({ x: c.x, z: c.z, a: c.a, t: c.t, crit: !!c.crit, weapon: 'ronin' }, a, false, true, !c.parry);
+        if (a && !c.parry) { const d = Math.hypot(c.x - a.x, c.z - a.z) || 1; sprites.get(c.t)?.struck((c.x - a.x) / d, (c.z - a.z) / d, !!c.crit); }
+        if (c.dash) abilityFx.cut({ x: c.x, z: c.z, crit: true }, { x: c.fx ?? a?.x ?? c.x - 1, z: c.fz ?? a?.z ?? c.z });
       }
       if (c.kind === 'folkHit') {   // a bandit's blow on the peddler: blood and the struck jolt, no number (sim/wandering_folk.js)
         const a = castState?.entities?.[c.a];

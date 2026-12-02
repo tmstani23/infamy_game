@@ -51,6 +51,7 @@ export const KEY_ACTIONS = [
   A('shipUnload', 'Let everyone off the selected ships; a ship on the water sails in to shore first', 'Crew orders', [], { fixed: true, text: 'Q with ships selected' }),
   A('talkClick', 'Talk to the old surveyor, your lieutenant or a governor, or open the Land Office, standing beside it', 'Panels and menus', [], { fixed: true, text: 'Left-click them' }),   // 2026-11-20
   A('buildingMenu', 'Open the menu of your military building, stockade or war camp building', 'Panels and menus', [], { fixed: true, text: 'Left-click it' }),
+  A('winchCard', 'Open a swing bridge winch hut card to open, close or hold the bridge in a war, with a unit of yours at the hut', 'Panels and menus', [], { fixed: true, text: 'Left-click the winch hut' }),   // P7d 2026-12-01
   // Crew groups
   ...[1, 2, 3, 4].map(n => A(`group${n}`, `Select group ${n}`, 'Crew groups', `Digit${n}`)),
   ...[1, 2, 3, 4].map(n => A(`assignGroup${n}`, `Make group ${n}`, 'Crew groups', `Ctrl+Digit${n}`)),

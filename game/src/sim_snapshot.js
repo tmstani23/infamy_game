@@ -88,6 +88,7 @@ export function frontierFor(f, clan, discovery, recent, spotIndex, workerPositio
     history: (f.wars.history || []).slice(-4).map(({ id, town, attacker, defender, result, ended }) => ({ id, town, attacker, defender, result, ended })) };
   return { version: f.version, econTick: f.econTick, settlements, spots, ...(wars ? { wars } : {}), ...(structures?.length ? { structures } : {}),   // structures: damaged or burning ones of this clan's wars (checkpoint 6)
     roads: f.roads || {}, townOrder: f.townOrder?.[clan] || [],
+    bridges: f.bridges || {},   // P7 swing bridges (2026-12-02): every bridge's turn, open, want and hold are public (the deck is in plain sight); the card and render/swing_bridge_fx.js read them
     shipments: Object.fromEntries(Object.entries(f.shipments || {}).filter(([, h]) => h.owner === clan)),
     // rail shipments (S1-S4): this clan's orders
     shipping: { orders: Object.fromEntries(Object.entries(f.shipping?.orders || {}).filter(([, o]) => o.owner === clan)),

@@ -33,6 +33,7 @@ import { createWarTerms } from './war_terms.js';
 import { createWarOutcomes } from './war_outcomes.js';
 import { createEmptyTowns } from './empty_towns.js';
 import { createWarGeneral } from './war_general.js';
+import { createSwingBridges } from './swing_bridges.js';
 
 import { logAct, generalLine } from './action_log.js';
 export function createFrontier({ state, data, world: worldData = null, spotData = null, spotRules = null, removeUnit = () => {}, capitalYard = null, civilians = null, dayTicks = 12000 }) {
@@ -89,7 +90,9 @@ export function createFrontier({ state, data, world: worldData = null, spotData 
   modules.push({ name: 'war', war, econTick: () => war.econTick(), command: (e, c) => war.command(e, c) });
   rail.setRobbery({ war: () => war, shipments: () => shipments, world: () => live });   // train robbery: guards' armory, the loot, cashing chests
   zones.setFrozen(s => !!war.warOn(s.id));   // 7c: zone cells do not grow or grow back while a war is on the town
-  const structures = createStructures({ state, data, world: live, war, garrison, workers });   // F6 checkpoint 6: structure health, attacks, ruins
+  const swing = createSwingBridges({ state, data, worldData, war: () => war });   // P7: road bridges that swing open for big ships
+  modules.push({ name: 'swing', swing, command: (e, c) => swing.command(e, c) });
+  const structures = createStructures({ state, data, world: live, war, garrison, workers, bridges: swing });   // F6 checkpoint 6: structure health, attacks, ruins
   modules.push({ name: 'hallShelter', command: (e, c) => structures.shelterCommand(e, c) });   // 2026-11-19: workers into the town hall by hand
   const warMorale = createWarMorale({ state, data, war });   // F6 checkpoint 8a-1: the morale bar of each side of a war
   const warEnd = createWarEnd({ state, data, war, world: live, morale: warMorale, garrison });   // F6 checkpoint 8a-3: the hall channel and the end of a war
@@ -150,6 +153,7 @@ export function createFrontier({ state, data, world: worldData = null, spotData 
     rail.tick();                   // the rail gang at each railhead
     workers.tick();                // integer sim ticks, independent of economy cadence and the camera
     war.tick();                    // F6: camp training queues
+    swing.tick();                  // P7: swing bridges turn, winches, the water grid under open decks
     structures.tick();             // F6: fires on torched structures
     warMorale.tick();              // F6 8a: morale drops as counted buildings fall
     warEnd.tick();                 // F6 8a: hall channels, the end of a war, routed troops
@@ -180,5 +184,5 @@ export function createFrontier({ state, data, world: worldData = null, spotData 
   }
 
   function attach(services) {runtime=services;Object.assign(trade,services.trade||{});workers.attach(services);arrivals.attach(services);townsfolk.attach(services);rail.attach(services);founding?.attach(services);rivalCampaign?.attach(services);war.attach(services);structures.attach(services);warEnd.attach(services);warTerms.attach(services);warOutcomes.attach(services);}
-  return { get world() { return ensure(); }, tick, command, modules, data, founding, campaignZones, rivalCampaign, warOutcomes, emptyTowns, clanOut: (clan, by) => warOutcomes.clanOut(clan, by), garrison, infirmary, stable, rail, shipments, war, structures, warMorale, warEnd, warTerms, warGeneral, attach };
+  return { get world() { return ensure(); }, tick, command, modules, data, founding, campaignZones, rivalCampaign, warOutcomes, emptyTowns, clanOut: (clan, by) => warOutcomes.clanOut(clan, by), garrison, infirmary, stable, rail, shipments, war, structures, warMorale, warEnd, warTerms, warGeneral, swing, attach };
 }

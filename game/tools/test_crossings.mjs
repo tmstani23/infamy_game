@@ -6,7 +6,7 @@ import { createAreas } from '../src/sim/areas.js';
 import { existsSync } from 'node:fs';
 import { terrainAt, passable } from '../src/sim/world_data.js';
 import { createPaint } from '../src/world_paint.js';
-import { crossingPropsInChunk, riverDirection } from '../src/world_features.js';
+import { crossingPropsInChunk, riverDirection, bridgeSpans } from '../src/world_features.js';
 
 const data = f => JSON.parse(readFileSync(new URL(`../data/${f}.json`, import.meta.url)));
 const world = data('world'), cfg = data('world_chunks');
@@ -96,13 +96,16 @@ for (const f of world.fords.filter(f => f.kind === 'ford')) {
 for (const f of world.fords.filter(f => f.kind === 'bridge')) assert.equal(paint.fordAt(f.x, f.z), 0, `${f.id} bridges get no gravel bar`);
 const decals = [];
 for (let z = 0; z < world.size.h; z += 250) for (let x = 0; x < world.size.w; x += 250) decals.push(...crossingPropsInChunk(world, x, z, 250, pc.bridge, paint.waterAt));
-assert.equal(decals.length, 9, 'one plank strip per bridge');
-assert.ok(existsSync(new URL('../art/props/bridge_planks.png', import.meta.url)), 'plank art exists');
-for (const d of decals) {
-  const f = world.fords.find(f => f.id === d.feature), r = riverDirection(world, f);
-  assert.ok(Math.abs(Math.cos(d.angle) * r.tx + Math.sin(d.angle) * r.tz) < 1e-6, `${d.feature} strip runs across the river`);
-  assert.ok(d.width > 8 && d.width < 280, `${d.feature} strip spans the painted water, not far past it (${d.width.toFixed(0)} u)`);
-  assert.equal(d.reach, d.width / 2);
+// P7 swing bridges (2026-12-01; 2026-12-02 built from small repeating pieces by render/swing_bridge_fx.js): only the
+// winch hut is a prop; the stone landings, fixed boards and the turning deck come from the same spans
+assert.equal(decals.filter(d => d.decal && d.kind === 'bridge').length, 0, 'no stretched bridge decals');
+assert.equal(decals.filter(d => d.art === 'winch_hut').length, 9, 'one winch hut per bridge');
+for (const a of ['props/bridge_boards.png', 'props/bridge_rail.png', 'props/swing_ring.png', 'props/truss_side.png', 'ground/cobbles.jpg', 'props/winch_hut.png', 'props/bridge_landing.png']) assert.ok(existsSync(new URL(`../art/${a}`, import.meta.url)), `${a} art exists`);
+for (const s of bridgeSpans(world, pc.bridge, paint.waterAt)) {
+  const r = riverDirection(world, s.f);
+  assert.ok(Math.abs(Math.cos(s.angle) * r.tx + Math.sin(s.angle) * r.tz) < 1e-6, `${s.id} runs across the river`);
+  assert.ok(s.len > 8 && s.len < 280, `${s.id} spans the painted water, not far past it (${s.len.toFixed(0)} u)`);
+  assert.ok(s.deck >= s.w && s.deck <= 96 && s.deck + 2 * s.end + 8 <= s.len + 1e-6, `${s.id} deck fits between its landings with fixed boards each side`);
 }
 console.log('crossings routed through another crossing:', bad.length ? bad.join('; ') : 'none');
-console.log('test_crossings: 17 crossings on the river, banks walkable, routes only wade on the crossing art, water beside it blocks, 8 gravel fords, 9 plank bridges');
+console.log('test_crossings: 17 crossings on the river, banks walkable, routes only wade on the crossing art, water beside it blocks, 8 gravel fords, 9 swing bridges (landings, deck and winch huts)');

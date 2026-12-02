@@ -21,7 +21,7 @@ import { createPaint } from '../world_paint.js';
 import { createIslandPainter } from './island_ground.js';
 import { createCoastlineRenderer } from './coastline.js';
 import { createWaterEffects } from './water_effects.js';
-import { campPropsInChunk, findPropsInChunk, dressPropsInChunk, crossingPropsInChunk, nodePropsInChunk, sitePropsInChunk } from '../world_features.js';
+import { campPropsInChunk, findPropsInChunk, dressPropsInChunk, crossingPropsInChunk, bridgeSpans, nodePropsInChunk, sitePropsInChunk } from '../world_features.js';
 import { makeSpotIndex } from '../sim/resource_spots.js';
 import { spotPiecesToProps, visibleSpots, coveredBySpot } from '../resource_spot_props.js';
 import { isDiscovered } from '../world_map.js';
@@ -563,5 +563,7 @@ export function createWorldGround({ scene, renderer, world, cfg, catalog, cutout
       u.uTint.value.copy(white).lerp(black, GATE_FADE.dark * f);
     }
   }
-  return { update, spotsInView: () => shownSpots, setTowns, captureWater, thingAt, fadeGates, artThing, waterStats: () => waterEffects?.stats(), things: () => list, lights: () => list.flatMap(t => t.lights), chunks: () => loaded.size };
+  let spans = null;   // P7 swing bridges: each bridge's drawn line (render/swing_bridge_fx.js draws the pier and the turning deck on it)
+  const bridges = () => spans ||= bridgeSpans(world, cfg.paint?.bridge, cfg.paint?.enabled ? createPaint(world, cfg.paint).waterAt : null);
+  return { update, bridges, spotsInView: () => shownSpots, setTowns, captureWater, thingAt, fadeGates, artThing, waterStats: () => waterEffects?.stats(), things: () => list, lights: () => list.flatMap(t => t.lights), chunks: () => loaded.size };
 }

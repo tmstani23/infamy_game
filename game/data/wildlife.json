@@ -95,8 +95,8 @@
   "folk": {
     "_note": "Wandering folk (world variety P2, sim/wandering_folk.js). Scenes come round the player's own units on the island, out of sight, by the place they need and the biome; gone once nobody of his is near; they scatter from shots, armies and war circles. Placeholders, tune in play.",
     "rules": { "names": ["Genzo", "Tasuke", "Hikobei", "Yohei", "Kansuke", "Mosaku", "Seibei", "Tokuji", "Gonta", "Jinbei", "Matsuzo", "Kichiji", "Sanpei", "Denbei", "Isuke", "Bunkichi", "Heisuke", "Ryoan", "Chobei", "Usaburo"],
-      "thinkSeconds": 3, "firstSeconds": [15, 40], "everySeconds": [80, 150], "retrySeconds": 6, "maxScenes": 2, "anchors": 3, "anchorGap": 120,
-      "spawnRing": [70, 110], "aheadCone": 0.6, "headingMove": 3, "landmarkReach": 2, "roadReach": 45, "offRoad": 14, "despawnDistance": 170, "restCell": 300, "restSeconds": 420,
+      "thinkSeconds": 3, "firstSeconds": [20, 50], "everySeconds": [110, 200], "retrySeconds": 6, "maxScenes": 2, "anchors": 3, "anchorGap": 120,
+      "spawnRing": [70, 110], "aheadCone": 0.6, "headingMove": 3, "landmarkReach": 2, "roadReach": 45, "offRoad": 14, "despawnDistance": 170, "restCell": 300, "restSeconds": 510,
       "leaveDistance": 70, "leaveSeconds": 60, "goneDistance": 40, "frightSeconds": 0.8, "armyRadius": 50, "armySize": 8,
       "scatter": { "shot": 45, "melee": 15, "rifleshot": 50, "bullet": 45, "gatlingShot": 50, "gatlingFire": 50, "cannonFire": 70, "shipBroadside": 70, "shipCannon": 60, "dynamiteBlast": 60, "railBlast": 70, "firebombBurst": 40 } },
     "scenes": {
@@ -104,7 +104,9 @@
         "models": ["monk", "monk2"], "animal": "deer", "clips": { "pick": "pick", "mix": "mix", "feed": "feed" }, "patchDistance": [7, 16], "pickSeconds": 4, "pauseSeconds": [1, 2.5], "picksPerBrew": [2, 2],
         "mixSeconds": [4.67, 9.3], "brews": 5, "mishaps": { "pop": 0.4, "big": 0.25, "shrink": 0.2, "knock": 0.15 }, "tinySeconds": [5, 8], "downSeconds": 3.5, "feedChance": 0.35, "feedSeconds": 2.67, "paperEvery": [1.8, 3.4], "herbs": ["forest_cream_mushrooms", "forest_brown_mushrooms", "forest_russet_mushrooms"], "herbReach": 0.7, "pickAt": 0.5, "scurry": 6, "flinchSeconds": 1.6, "watchRange": 12, "bowRange": 5, "lingerSeconds": 2, "bowSeconds": 2.4, "bowGap": 30 },
       "duel": { "name": "Ronin", "lines": { "folkShout": ["Draw your blade | I have waited long for this", "Today one of us falls | Then let it be you", "You shamed my master | Your master shamed himself"], "folkFall": ["Well struck"] }, "weight": 1, "time": "day", "biomes": { "plain": 1.3, "hills": 1.1, "forest": 1, "dry": 1, "snow": 0.7, "marsh": 0.8 },
-        "models": ["ronin", "swordsman"], "gap": 4.4, "rounds": [2, 3], "faceSeconds": 3, "circleSeconds": 3.5, "circleTurn": 0.9, "clashSeconds": 1.4, "clashGap": 0.75,
+        "models": ["ronin", "swordsman"], "gap": 3, "rounds": [2, 3], "faceSeconds": 3, "circleSeconds": 3.5, "circleTurn": 0.9, "clashSeconds": 2.4, "clashGap": 0.7,
+        "_blowsNote": "2026-12-02 (closer, real hits, now and then a special): in a clash the blows alternate every blowSeconds while within reach; cutChance of them land (blood, jolt), the rest are parried (sparks); specialChance of rounds open after specialDelay s with a dash cut through to his back (dashPast units) or a heavy cut that drives him back knockBack units. Looks only: the loser is picked at the start",
+        "blowSeconds": [0.35, 0.6], "reach": 2.4, "cutChance": 0.25, "specialChance": 0.5, "specialDelay": 0.5, "dashPast": 1.8, "knockBack": 1.2,
         "partSeconds": 1.5, "standOverSeconds": 3, "stareRange": 12, "stareHold": 1.5, "bodySeconds": 120 },
       "peddler": { "name": "Peddler", "weight": 1, "biomes": { "hills": 1.4, "snow": 1.1, "dry": 1.2, "forest": 1, "plain": 0.9, "marsh": 0.8 },
         "models": ["merchant"], "bandits": [2, 3], "ring": 2.6, "spread": 0.9, "threatSeconds": [30, 45], "shoveEvery": [2.5, 4], "shoveSeconds": 1, "strikeReach": 1.1, "hurtAfter": 0.35, "hurtSeconds": 1.1, "pleadEvery": 3, "coinChance": 0.5, "strikeTalk": 0.6, "tradeSeconds": 120, "tradeStay": 10,

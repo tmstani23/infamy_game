@@ -12,7 +12,7 @@ const data = f => JSON.parse(readFileSync(new URL(`../${f}`, import.meta.url)));
 const world = data('data/world.json'), W = data('data/wildlife.json'), art = data('data/art.json');
 const FOLK = structuredClone(W.folk);
 FOLK.rules.firstSeconds = [0, 0];
-FOLK.rules.everySeconds = [80, 150]; FOLK.rules.restSeconds = 420;   // the shipped pace, whatever the data is set to for playtests
+FOLK.rules.everySeconds = [110, 200]; FOLK.rules.restSeconds = 510;   // the shipped pace, whatever the data is set to for playtests
 FOLK.scenes.peddler.threatSeconds = [10, 10];   // quick to the robbery
 const options = { district: data('data/port_town.json'), catalog: art, cutouts: data('art/cutouts.json'),
   interiors: data('data/interiors.json'), parts: data('data/interior_parts.json'), recipes: data('data/room_recipes.json'),
@@ -147,13 +147,39 @@ S.world.folk.rest = {};
   for (let i = 0; i < 1200 && sc.phase !== 'fallen'; i++) { g.step([]); seen.add(sc.phase); for (const c of S.casts) if (c.scene === sc.id) casts.add(c.kind); }
   assert.equal(sc.phase, 'fallen', 'the duel ends');
   for (const p of ['face', 'circle', 'clash', 'part']) assert.ok(seen.has(p), `they ${p}`);
-  for (const k of ['folkShout', 'folkClash', 'folkFall']) assert.ok(casts.has(k), `a ${k} for the sound`);
+  for (const k of ['folkShout', 'folkClash', 'folkFall', 'folkBlow']) assert.ok(casts.has(k), `a ${k} for the sound`);
   const loser = [a, b][sc.loser], winner = [a, b][1 - sc.loser];
   assert.equal(loser.anim, 'death', 'one falls');
   const w0 = [winner.x, winner.z];
   run(200);
   assert.ok(Math.hypot(winner.x - w0[0], winner.z - w0[1]) > 5, 'the winner walks off');
   assert.equal(loser.anim, 'death', 'the body lies there');
+}
+
+// swing bridges (2026-12-02, the ronin fought on an open bridge over the water): an open bridge's duel is on the shore,
+// a shut one's on the deck, and when the deck swings under them they go to the shore
+{ const SBG = (await import('../src/sim/frontier/swing_bridges.js')).bridgeGeometry(world), { terrainAt } = await import('../src/sim/world_data.js');
+  const br = world.fords.find(f => f.kind === 'bridge' && Math.hypot(f.x - gx, f.z - gz) > 700 && (world.sites || []).every(c => Math.hypot(c.x - f.x, c.z - f.z) > 400) && (world.camps || []).every(c => Math.hypot(c.x - f.x, c.z - f.z) > 300));
+  assert.ok(br && S.frontier, 'a swing bridge out in the wild');
+  const geo = SBG.find(b => b.id === br.id);
+  const standBy = () => { let q = null; for (let k = 0; k < 16 && !q; k++) { const a = k / 16 * Math.PI * 2, x = br.x + Math.cos(a) * 110, z = br.z + Math.sin(a) * 110; if (terrainAt(world, x, z) === 'r') continue; for (const u of [hero, ...crew]) Object.assign(u, { x, z }); g.areas.update(Object.values(S.entities)); q = g.areas.nav.nearestFree(x, z); }
+    assert.ok(q, 'dry ground by the bridge'); for (const u of [hero, ...crew]) Object.assign(u, { x: q[0], z: q[1] }); run(3); };
+  const duelAt = () => { for (let k = 0; k < 20; k++) { S.world.folk.rest = {}; for (const sc of g.folk.scenes()) g.folk.end(sc.id); const sc = g.folk.startScene('duel', { x: hero.x, z: hero.z }); if (sc?.bridge === br.id) return sc; } return null; };
+  S.frontier.bridges ||= {};
+  S.frontier.bridges[br.id] = { turn: 1, open: true }; standBy();
+  let sc = duelAt();
+  assert.ok(sc, 'a duel by the open bridge');
+  for (const e of sc.members.map(id => S.entities[id])) assert.notEqual(terrainAt(world, e.x, e.z), 'r', 'open bridge: the duel is on the shore');
+  S.frontier.bridges[br.id] = { turn: 0, open: false };
+  sc = duelAt();
+  assert.ok(sc && !sc.ashore, 'a duel on the shut bridge');
+  assert.ok(sc.members.some(id => terrainAt(world, S.entities[id].x, S.entities[id].z) === 'r'), 'shut bridge: they stand on the deck');
+  S.frontier.bridges[br.id] = { turn: 0, open: true }; run(2);
+  assert.ok(sc.ashore, 'the deck swings: the duel moves');
+  for (const id of sc.members) assert.notEqual(terrainAt(world, S.entities[id].x, S.entities[id].z), 'r', 'off the swinging deck onto the shore');
+  S.frontier.bridges[br.id] = { turn: 0, open: false }; run(80);
+  for (const s2 of g.folk.scenes()) g.folk.end(s2.id);
+  void geo;
 }
 
 // a rider coming close stops the duel: both stare him down, then go on once he has passed

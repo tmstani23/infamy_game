@@ -17,7 +17,17 @@ import { createTrainFx, carriageGlow } from './train_fx.js';
 // world units. The strips are scaled so the rails sit GAUGE apart (153 of the image's 362 px); both strips share
 // the scale so the rails line up where track meets bridge. One image = TILE units along the track.
 const IMG_W = 362, IMG_H = 1026, RAILS_PX = 153, GAUGE = 1.4;
-const TRACK_W = IMG_W / RAILS_PX * GAUGE, BRIDGE_W = TRACK_W, TILE = TRACK_W * IMG_H / IMG_W, STEP = 2;
+const TRACK_W = IMG_W / RAILS_PX * GAUGE, TILE = TRACK_W * IMG_H / IMG_W, STEP = 2;
+// P7e (2026-12-01): the painted timber trestle (art/ground/rail_bridge.png, 726 x 1095, six bays, rails 102 px apart)
+// at the same gauge, with its own tile length. Drawn over the ships (renderOrder ABOVE_WATER, just under every
+// sorted sprite) so a ship sailing under a rail bridge shows its bow and stern either side of the deck; view.js
+// drops ships under a span (underBridge) below it. A dark copy offset toward the camera is its shadow on the water.
+const BRIDGE_W = 726 / 102 * GAUGE, BRIDGE_TILE = BRIDGE_W * 1095 / 726, ABOVE_WATER = 9.5, SHADOW_OFF = 3;
+// Each bank end of a trestle (2026-12-01): art/ground/rail_bridge_end.png (896 x 1200, track up the picture, rails
+// 102 px apart): an earth embankment ending in a stone abutment with boulders at the waterline, trestle deck at the top.
+// END_LAND units of it lie on the land side of the water's edge, END_WATER over the water; the trestle starts END_LAP
+// before its end. Spans shorter than END_MIN keep plain trestle.
+const END_W = 896 / 102 * GAUGE, END_L = 1200 / 102 * GAUGE, END_WATER = END_L * 400 / 1200, END_LAND = END_L - END_WATER, END_LAP = 2, END_MIN = 2 * END_WATER + 4;
 
 function stripTexture(url) {
   const t = new THREE.TextureLoader().load(url);
@@ -26,12 +36,12 @@ function stripTexture(url) {
 }
 
 // a flat strip `width` wide along `line` between distances d0 and d1, uv.y in tiles of TILE units
-function ribbon(line, d0, d1, width, y) {
+function ribbon(line, d0, d1, width, y, tile = TILE) {
   const n = Math.max(1, Math.ceil((d1 - d0) / STEP)), pos = new Float32Array((n + 1) * 6), uv = new Float32Array((n + 1) * 4), idx = [];
   for (let i = 0; i <= n; i++) {
     const d = Math.min(d1, d0 + i * STEP), p = pointAt(line, d), nx = Math.cos(p.heading) * width / 2, nz = -Math.sin(p.heading) * width / 2;
     pos.set([p.x - nx, y, p.z - nz, p.x + nx, y, p.z + nz], i * 6);
-    uv.set([0, d / TILE, 1, d / TILE], i * 4);
+    uv.set([0, d / tile, 1, d / tile], i * 4);
     if (i < n) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
   }
   const geo = new THREE.BufferGeometry();
@@ -134,9 +144,10 @@ function carPose(sp, dx, dz) {
 // 220 px apart, drawn over the gap while the line is repaired (sim/frontier/rail_blast.js)
 const BLOWN_W = 1024 / 220 * GAUGE, BLOWN_L = BLOWN_W * 1536 / 1024;
 export function createRailTrack({ scene, carSprite = null, hide = null, snow = null }) {   // snow(x, z): the snow biome, for the blown track art   // hide(x, z): behind the city wall, where cars are not drawn (2026-11-10)
-  let track = null, bridge = null; const blown = [null, null];
+  let track = null, bridge = null, bridgeShade = null, bridgeEnd = null; const blown = [null, null];
+  const spansShown = new Map();   // link id -> [[line, d0, d1]] over water, for underBridge
   const shown = new Map();   // link id -> { key, meshes: [{ mesh, d0, n }] }
-  const mats = () => { track ||= groundMaterial(stripTexture('art/ground/rail_track.png')); bridge ||= groundMaterial(stripTexture('art/ground/rail_bridge.png')); };
+  const mats = () => { track ||= groundMaterial(stripTexture('art/ground/rail_track.png')); if (!bridge) { const t = stripTexture('art/ground/rail_bridge.png'); bridge = groundMaterial(t); bridgeShade = groundMaterial(t); bridgeShade.uniforms.uTint.value.setRGB(0, 0, 0); bridgeShade.uniforms.uOpacity.value = 0.45; bridgeEnd = groundMaterial(Object.assign(stripTexture('art/ground/rail_bridge_end.png'), { wrapT: THREE.ClampToEdgeWrapping })); } };
   function build(l0) {
     mats();
     const l = l0.r;
@@ -154,11 +165,22 @@ export function createRailTrack({ scene, carSprite = null, hide = null, snow = n
       }
       from = Math.max(from, b);
     }
-    for (const [a, b] of spans) {
-      const r = ribbon(l, a, b, BRIDGE_W, 0.032), m = new THREE.Mesh(r.geo, bridge);
-      m.renderOrder = -0.41; m.frustumCulled = false;
+    for (const [w0, w1] of l.bridges || []) {   // the water's edges along the line
+      const capped = w1 - w0 >= END_MIN, a = capped ? w0 + END_WATER - END_LAP : Math.max(0, w0 - 3), b = capped ? w1 - END_WATER + END_LAP : Math.min(l.length, w1 + 3);
+      if (capped) for (const [c0, c1, flip] of [[w0 - END_LAND, w0 + END_WATER, false], [w1 - END_WATER, w1 + END_LAND, true]]) {   // the bank ends, trestle end toward the water
+        const e0 = Math.max(0, c0), e1 = Math.min(l.length, c1), r = ribbon(l, e0, e1, END_W, 0.031), uv = r.geo.attributes.uv;
+        for (let i = 0; i < uv.count; i++) { const d = Math.min(e1, e0 + (i >> 1) * STEP), v = (d - c0) / END_L; uv.setY(i, flip ? 1 - v : v); }
+        const m = new THREE.Mesh(r.geo, bridgeEnd); m.renderOrder = -0.395; m.frustumCulled = false;
+        parts.push({ mesh: m, d0: e0, n: r.n });
+      }
+      const r = ribbon(l, a, b, BRIDGE_W, 0.032, BRIDGE_TILE), m = new THREE.Mesh(r.geo, bridge);
+      m.renderOrder = ABOVE_WATER; m.frustumCulled = false;
       parts.push({ mesh: m, d0: a, n: r.n });
+      const sh = new THREE.Mesh(r.geo.clone(), bridgeShade); sh.position.set(SHADOW_OFF, -0.001, SHADOW_OFF);   // toward the camera: reads as height
+      sh.renderOrder = -0.42; sh.frustumCulled = false;
+      parts.push({ mesh: sh, d0: a, n: r.n });
     }
+    spansShown.set(l0.id, (l.bridges || []).map(([a, b]) => [l, a, b]));
     if (l0.gap != null) {   // the blown stretch: one painted piece along the line, top to bottom of the picture
       const g0 = Math.max(0, l0.gap * l.k - BLOWN_L / 2), g1 = Math.min(l.length, g0 + BLOWN_L), mid = pointAt(l, (g0 + g1) / 2);
       const r = ribbon(l, g0, g1, BLOWN_W, 0.031), uv = r.geo.attributes.uv;
@@ -171,7 +193,7 @@ export function createRailTrack({ scene, carSprite = null, hide = null, snow = n
     for (const p of parts) scene.add(p.mesh);
     return parts;
   }
-  function drop(id) { const s = shown.get(id); if (!s) return; for (const p of s.meshes) { scene.remove(p.mesh); p.mesh.geometry.dispose(); } shown.delete(id); }
+  function drop(id) { spansShown.delete(id); const s = shown.get(id); if (!s) return; for (const p of s.meshes) { scene.remove(p.mesh); p.mesh.geometry.dispose(); } shown.delete(id); }
   const trains = new Map();   // train id -> { group, cars: [mesh], d, snapD, snapAt, len }
   let carMat = null;
   // sprite cars: middle of each car measured back from the engine's middle
@@ -304,10 +326,17 @@ export function createRailTrack({ scene, carSprite = null, hide = null, snow = n
   }
   // the cars to sort with the units this frame (render/view.js)
   const things = () => [...trains.values()].flatMap(s => s.sprites ? s.cars.filter(c => c.sprite?.thing.mesh.visible).map(c => c.sprite.thing) : s.cars.filter(c => c.mesh.visible && c.thing).map(c => c.thing));
-  function dispose() { for (const id of [...shown.keys()]) drop(id); for (const s of trains.values()) dropTrain(s); trains.clear(); track?.dispose(); bridge?.dispose(); }
+  function dispose() { for (const id of [...shown.keys()]) drop(id); for (const s of trains.values()) dropTrain(s); trains.clear(); track?.dispose(); bridge?.dispose(); bridgeShade?.dispose(); bridgeEnd?.dispose(); }
   const lights = () => [...trains.values()].flatMap(s => s.fx?.lights || []);
   const focus = id => trains.get(id)?.focus || null;   // where train id's engine is drawn, or null
-  return { update, things, lights, focus, carSpots: () => carSpots, dispose };
+  // is (x, z) under a shown rail bridge over water (within pad of its deck)? render/view.js draws ships there under it
+  function underBridge(x, z, pad = 3) {
+    for (const list of spansShown.values()) for (const [l, a, b] of list) for (let d = a; d <= b; d += 3) {
+      const p = pointAt(l, d); if (Math.hypot(p.x - x, p.z - z) < BRIDGE_W / 2 + pad) return true;
+    }
+    return false;
+  }
+  return { update, things, lights, focus, carSpots: () => carSpots, underBridge, dispose };
 }
 
 // The capital's railway station (2026-11-07): a track out of the station's open east front over the edge of the city

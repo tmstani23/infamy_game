@@ -160,6 +160,7 @@ export function createGeneralShips(game, { clan, memory, rules, strategy, campHa
     for (const sides of Object.values(mem.wars || {})) for (const m of Object.values(sides || {})) {
       for (const ids of Object.values(m.sea?.party || {})) for (const id of ids) out.add(id);
       for (const id of m.sea?.land?.ids || []) out.add(id);
+      for (const id of Object.values(m.sea?.keeper || {})) out.add(id);   // P7: the troop at a swing bridge's winch
     }
     return out;
   }
@@ -182,6 +183,7 @@ export function createGeneralShips(game, { clan, memory, rules, strategy, campHa
   // each review: every ship of the side its order. army: the land army's state for the landing ({ mode, count })
   function use(out, cmd, order, w, side, mem, army = {}) {
     if (!on()) return;
+    bridges(out, cmd, order, w, side, mem);   // P7 swing bridges
     const mine = shipsOf(w, clan); if (!mine.length) return;
     const m = sea(w, side), val = worth(w, side), foe = foeOf(w), G = SH();
     const base = baseOf(w, side), home = berthBy(w, base);
@@ -221,6 +223,36 @@ export function createGeneralShips(game, { clan, memory, rules, strategy, campHa
       const tg = list.map(st => ({ st, at: nearestSailable(grid(), st.x, st.z, 'big', range() + (st.r || 0), boxOf(w)) })).filter(o => o.at).sort((a, b) => dist(a.at, s) - dist(b.at, s) || (a.st.key < b.st.key ? -1 : 1))[0];
       if (tg) { goTo(out, order, s, tg.at, 'attackmove'); continue; }
       if (home && dist(s, home.berth) > 40) goTo(out, order, s, home.berth);   // else it lies by the yard
+    }
+  }
+
+  // ---- swing bridges (P7, sim/frontier/swing_bridges.js) ----------------------------------------------------------------
+  // While ships are in play, one troop stands at the winch hut of each swing bridge in the war circle. The general
+  // opens it for its own ships and shuts it against the enemy's (both have ships: open while it has at least as many).
+  // A hold the player set by hand is left alone (the swing module refuses the general's order too).
+  function bridges(out, cmd, order, w, side, mem) {
+    const SW = F().swing; if (!SW) return;
+    const t = town(w.town); if (!t) return;
+    const m = sea(w, side), reach = W().swingBridge?.winchReach ?? 8;
+    const mine = shipsOf(w, clan).length, foes = shipsOf(w, foeOf(w)).length;
+    m.keeper ||= {};
+    for (const v of SW.list()) {
+      if (!v || !(F().war?.warsAt?.(v.hut.x, v.hut.z) || []).includes(w)) continue;   // a bridge whose winch is in this war's circle
+      const id = v.id;
+      if (!mine && !foes) { delete m.keeper[id]; continue; }
+      const held = v.hold && v.holdBy === clan;
+      const want = held ? v.hold === 'open' : mine && !foes ? true : foes && !mine ? false : mine >= foes;
+      // the keeper: a troop of the land army, sent to the hut and kept there
+      let k = state.entities[m.keeper[id]];
+      if (!k || k.dead || k.downed || !fitsHold(k, w)) {
+        const taken = detached(mem), p = pick(w, 1, v.hut, taken)[0];
+        if (p) m.keeper[id] = p.id; else delete m.keeper[id];
+        k = p || null;
+      }
+      if (!k) continue;
+      if (dist(k, v.hut) > reach * 0.6) { if (!Number.isFinite(k.order?.x) || Math.hypot(k.order.x - v.hut.x, k.order.z - v.hut.z) > 2) out.push(order({ kind: 'station', units: [k.id], x: Math.round(v.hut.x * 10) / 10, z: Math.round(v.hut.z * 10) / 10 })); continue; }
+      if (held || v.open === want || (v.want === want && v.wantBy === clan)) continue;
+      out.push(cmd({ action: 'bridgeWinch', bridge: id, mode: want ? 'open' : 'shut' }));
     }
   }
 

@@ -53,6 +53,7 @@ import { createStructureBars } from './structure_bars.js';
 import { createAbilityRows } from './ability_rows.js';
 import { createSiteFlash } from './site_flash.js';   // war 7c-4: a camp building site with no workers flashes
 import { createGarrisonCard } from './garrison_card.js';
+import { createWinchCard } from './winch_card.js';
 import { createStructureCard } from './structure_card.js';
 import { createFieldGuide } from './field_guide.js';   // 2026-11-25: weapons x targets page from the live tables
 import { installDamageTip } from './damage_tip.js';   // 2026-11-25: damage taken hover on ship and building health bars   // 7c-3b: town building card, house garrisons
@@ -568,6 +569,7 @@ async function start() {
   }, { capture: true });
   bindCrewNumberKeys({ onAction, onKeyFirst, crewInput, menus: [clinicMenu, policeMenu, landOfficeMenu, surveyorTalk, siteMenu, stableMenu, stationMenu, contractMenu, hireMenu] });
   const sound = createSound();
+  sound.setBridges(Object.fromEntries((simOptions.world?.fords || []).filter(f => f.kind === 'bridge').map(f => [f.id, { x: f.x, z: f.z }])));   // P7: where the swing bridges' sounds come from
   const music = createGameMusic({settings:sound.getSettings()});
   sound.subscribe(settings=>music.setSettings(settings));
   // Save files (frontier F1.6): Settings uses the same full startup path as the main menu,
@@ -760,6 +762,7 @@ async function start() {
     installDamageTip(simOptions.frontier);
     createStructureCard({ game, view, heroId, frontierData: simOptions.frontier, catalog, units, send: c => pending.push(c), selected: () => crewInput.selected(), menuAt: (x, y) => townMenuAt(x, y), badgeRoot: $('garrisonbadges'), viewing: () => townView.viewing() });   // before the town hover: its right-click on a house wins
     const garrisonCard = createGarrisonCard({ game, heroId, frontierData: simOptions.frontier, units, catalog, send: c => pending.push(c), select: ids => crewInput.select(ids), selected: () => crewInput.selected(), viewing: () => townView.viewing() });
+    createWinchCard({ game, view, heroId, send: c => pending.push(c), world: simOptions.world });   // P7d: left-click a swing bridge's winch hut (src/winch_card.js)
     const townHover = createTownHover({ game, view, heroId, tipEl: $('townhover'), flashEl: $('townflash'), openTown: id => townPanel.open(id), frontierData: simOptions.frontier,
       send: c => pending.push(c), selected: () => crewInput.selected(), badgeEl: $('garrisonbadges'), viewing: () => townView.viewing(),
       openCamp: (id, b) => warCamp.show(id, b),   // 7c-3: the clicked building's own menu

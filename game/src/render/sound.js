@@ -16,7 +16,8 @@ const FILES = ['Audio/impactBell_heavy_002', 'Audio/impactBell_heavy_004', 'swor
 const FISTS = new Set(['thug', 'brute', 'enforcer', 'demolitions', 'lookout', 'police']), HEAVY_FISTS = new Set(['brute', 'enforcer', 'demolitions']);
 // the own clips (Suno), any of .ogg/.mp3/.wav in assets/sounds; until one is there its Kenney fallback plays
 const CUSTOM = { fire_ignite_1: [], fire_building_loop_1: [], fire_building_collapse_1: [], fire_campfire_loop_1: [], ability_war_shout_1: [],   // fire and war shout clips (2026-11-28, ElevenLabs)
-  gatling_loop_1: [], gatling_end_1: [], arrow_whoosh_1: [], arrow_whoosh_2: [], arrow_hit_1: [], arrow_hit_2: [], punch_main: ['punch_hit_1', 'punch_hit_2'], punch_main_heavy: ['punch_hit_heavy_1'], punch_main_2: [], punch_main_3: [], rifle_shot_1: [], dynamite_1: [], dynamite_2: [], dynamite_3: [], use_1: ['Audio/doorOpen_1', 'Audio/doorOpen_2'], use_2: [], use_3: [], loot_coins_1: ['Audio/handleCoins', 'Audio/handleCoins2'], ability_dash_1: [], ability_buff_1: [], ability_cast_1: [], ability_finisher_1: [], hoof_walk_1: [], hoof_walk_2: [], hoof_gallop_1: [], hoof_gallop_2: [], horse_whistle_1: [], horse_whistle_2: [], omnibus_roll_1: [], omnibus_roll_2: [], omnibus_roll_3: [], rickshaw_roll_1: [], rickshaw_roll_2: [], gate_open_1: [], cannon_fire_1: [], cannon_fire_2: [], cannon_fire_3: [], train_run_1: [], train_approach_1: [], train_brake_1: [], train_whistle_1: [], crow_caw_1: [], crow_caw_2: [], crow_scatter_1: [], crow_scatter_2: [], crow_scatter_3: [], deer_alarm_1: [], deer_alarm_2: [], boar_grunt_1: [], boar_charge_1: [], wolf_pack_howl_1: [], wolf_pack_howl_2: [], wolf_attack_1: [], wolf_attack_2: [], bear_roar_1: [], bear_roar_2: [], horse_whinny_1: [], horse_whinny_2: [] };
+  gatling_loop_1: [], gatling_end_1: [], arrow_whoosh_1: [], arrow_whoosh_2: [], arrow_hit_1: [], arrow_hit_2: [], punch_main: ['punch_hit_1', 'punch_hit_2'], punch_main_heavy: ['punch_hit_heavy_1'], punch_main_2: [], punch_main_3: [], rifle_shot_1: [], dynamite_1: [], dynamite_2: [], dynamite_3: [], use_1: ['Audio/doorOpen_1', 'Audio/doorOpen_2'], use_2: [], use_3: [], loot_coins_1: ['Audio/handleCoins', 'Audio/handleCoins2'], ability_dash_1: [], ability_buff_1: [], ability_cast_1: [], ability_finisher_1: [], hoof_walk_1: [], hoof_walk_2: [], hoof_gallop_1: [], hoof_gallop_2: [], horse_whistle_1: [], horse_whistle_2: [], omnibus_roll_1: [], omnibus_roll_2: [], omnibus_roll_3: [], rickshaw_roll_1: [], rickshaw_roll_2: [], gate_open_1: [], cannon_fire_1: [], cannon_fire_2: [], cannon_fire_3: [], train_run_1: [], train_approach_1: [], train_brake_1: [], train_whistle_1: [], crow_caw_1: [], crow_caw_2: [], crow_scatter_1: [], crow_scatter_2: [], crow_scatter_3: [], deer_alarm_1: [], deer_alarm_2: [], boar_grunt_1: [], boar_charge_1: [], wolf_pack_howl_1: [], wolf_pack_howl_2: [], wolf_attack_1: [], wolf_attack_2: [], bear_roar_1: [], bear_roar_2: [], horse_whinny_1: [], horse_whinny_2: [],
+  bridge_winch_1: [], bridge_swing_1: [], bridge_swing_2: [], bridge_lock_1: [] };   // P7 swing bridges (2026-12-02, ElevenLabs, originals in new_sounds/bridge)
 // hero ability activation cues (the clips 2026-10-30), layered over each ability's own sounds; [clip, pitch].
 // Each clip used once per hero so skills don't sound alike; abilities not listed keep only their old sounds
 const ABILITY_CUE = { shadowstep: ['ability_dash_1', 1], assassinate: ['ability_finisher_1', 1],   // Shinobi
@@ -254,10 +255,32 @@ export function createSound({ base = '../assets/sounds/',storage } = {}) {
       s.loop.g.gain.setTargetAtTime(TRAIN.run * v, ctx.currentTime, 0.25);
     });
   }
+  // P7 swing bridges (2026-12-02): the winch cranking while someone works it (stopped when they walk off), the deck's
+  // groan when it starts to turn, a knock and bolt when it comes to rest open or shut. Heard like any world sound.
+  const BRIDGE = { winch: 0.45, swing: 0.6, lock: 0.55 };
+  let bridgePlaces = {};
+  const bridgeState = new Map();
+  function bridgeSounds(state, me) {
+    if (!ctx) return;
+    for (const [id, r] of Object.entries(state.frontier?.bridges || {})) {
+      const at = bridgePlaces[id]; if (!at) continue;
+      let b = bridgeState.get(id); if (!b) { bridgeState.set(id, b = { turn: r.turn ?? 0, work: r.work ?? 0, winch: null }); continue; }
+      const turn = r.turn ?? 0, work = r.work ?? 0, v = settings.muted ? 0 : near(me, at.x, at.z, 'world');
+      if (work > b.work && !b.winch && v > 0.05) b.winch = trainClip(pickCustom('bridge_winch_1')[0], BRIDGE.winch);
+      if (b.winch && (work === 0 || b.winch.done)) { if (!b.winch.done) { b.winch.g.gain.setTargetAtTime(0, ctx.currentTime, 0.1); b.winch.src.stop(ctx.currentTime + 0.4); } b.winch = null; }
+      if (b.winch) b.winch.g.gain.setTargetAtTime(b.winch.base * v, ctx.currentTime, 0.1);
+      // (the frontier snapshot comes a few times a second: a turn leaving a rest starts it, one reaching a rest ends it)
+      const rest = t => t === 0 || t === 1;
+      if (v > 0.05 && rest(b.turn) && turn !== b.turn) variant('bridge_swing_1', BRIDGE.swing * v, 0.95 + Math.random() * 0.08);
+      if (v > 0.05 && rest(turn) && !rest(b.turn)) variant('bridge_lock_1', BRIDGE.lock * v);
+      b.turn = turn; b.work = work;
+    }
+  }
   let heroPlace = null, gatesBusy = new Set();
 
   return {
     bell,
+    setBridges(places) { bridgePlaces = places || {}; },   // P7: id -> { x, z } of each swing bridge (main.js, world.json fords)
     // a UI cue for the hero's own actions (Space use): the clip or its fallback
     cue(name, volume = 0.5) { play(pickCustom(name), volume); },
     clip(name, volume = 0.5, pitch = 1) { play(name, volume, pitch); },
@@ -272,6 +295,7 @@ export function createSound({ base = '../assets/sounds/',storage } = {}) {
       movementLoops(state, me);
       fireSounds(state, me);
       trainSounds(state, me);
+      bridgeSounds(state, me);
       // worker hammer taps (2026-11-08): quiet, only workers near the camera, at most 3 per tick, each worker about once a second
       if (me && state.tick !== lastTapTick) {
         lastTapTick = state.tick; let taps = 0;
@@ -400,6 +424,11 @@ export function createSound({ base = '../assets/sounds/',storage } = {}) {
         if (c.kind === 'folkShout') play(['katana_draw_1', 'katana_draw_2'], 0.45 * v, 0.95);
         if (c.kind === 'folkClash') { play('katana_clash_1', 0.5 * v, 0.95 + Math.random() * 0.1); setTimeout(() => play(['katana_hit_metal_1', 'katana_hit_metal_2'], 0.4 * v), 420); }
         if (c.kind === 'folkFall') play(['death_thud_1', 'death_thud_2'], 0.5 * v);
+        if (c.kind === 'folkBlow') {   // the duel's exchange: a parry rings, a cut slices, a dash or heavy cut hits hard
+          if (c.parry) play(['katana_hit_metal_1', 'katana_hit_metal_2', 'katana_clash_1'], 0.32 * v, 0.92 + Math.random() * 0.16);
+          else if (c.crit) { play(['sword_slash_1', 'sword_slash_2'], 0.45 * v, 0.95); play(['crit_hit_1', 'crit_hit_2'], 0.35 * v); }
+          else play(['sword_slash_1', 'sword_slash_2', 'sword_chop_1'], 0.35 * v, 0.95 + Math.random() * 0.1);
+        }
         if (c.kind === 'folkShove') variant('club_thud_1', 0.22 * v, 1.2);
         if (c.kind === 'folkPop') play(pickCustom('dynamite_1'), (c.big ? 0.3 : 0.18) * v, c.big ? 1.9 : 2.4);   // the hermit's brew: a small sharp pop (stand-in)
         if (c.kind === 'folkRobbed') play(pickCustom('loot_coins_1'), 0.35 * v, 0.9);

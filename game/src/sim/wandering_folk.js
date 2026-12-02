@@ -20,6 +20,8 @@
 // props are what render/folk_fx.js draws (seat logs, a fire). Plain sim code, no three.js.
 import { dirIndex } from './geometry.js';
 import { WILD } from './bandits.js';
+import { bridgeGeometry } from './frontier/swing_bridges.js';
+import { terrainAt } from './world_data.js';
 
 const HZ = 20;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -139,7 +141,12 @@ export function createWanderingFolk({ state, data, world = null, areas, roads = 
     const listed = list => {   // bridges, fords and passes from world.json, nearest the ring first
       const c = (list || []).filter(p => { const d = Math.hypot(p.x - a.x, p.z - a.z); return d >= r0 * 0.8 && d <= r1 * (R.landmarkReach ?? 2); })
         .filter(p => ahead(p.x, p.z) && clear(p.x, p.z));
-      const p = c.length ? pick(c) : null, q = p && free(p.x, p.z);
+      const p = c.length ? pick(c) : null, b = p?.kind === 'bridge' ? bridgeOf(p.id) : null;
+      if (b) {   // on the deck along the road while it is shut, else on the shore by it
+        const on = bridgeOpen(p.id) ? shoreOf(b, rng() < 0.5 ? 1 : -1) : { x: b.x, z: b.z, ang: Math.atan2(b.nz, b.nx) };
+        return on ? { ...on, landmark: p.id, bridge: p.id, ashore: bridgeOpen(p.id) } : null;
+      }
+      const q = p && free(p.x, p.z);
       return q ? { x: q[0], z: q[1], landmark: p.id } : null;
     };
     if (where === 'crossing') { const p = listed(world?.fords); if (p) return p; where = 'road'; }
@@ -194,6 +201,21 @@ export function createWanderingFolk({ state, data, world = null, areas, roads = 
     return state.entities[id];
   }
   const members = sc => sc.members.map(id => state.entities[id]).filter(Boolean);
+  // swing bridges (P7, 2026-12-02, the ronin fought on an open bridge, over the water): a scene stands on a deck
+  // only while it is shut; open or turning, it goes on the shore past one deck end
+  let bridgeGeo = null;
+  const bridgeOf = id => (bridgeGeo ||= world?.fords ? bridgeGeometry(world) : []).find(b => b.id === id) || null;
+  const bridgeOpen = id => { const r = state.frontier?.bridges?.[id]; return !!r && (!!r.open || (r.turn || 0) > 0); };
+  function shoreOf(b, side) {   // a free spot a few units in from the bank at one deck end (the other if none), facing along the road
+    for (const sd of [side, -side]) for (let d = 6; d <= b.half + 80; d += 2) {
+      const x = b.x + b.nx * d * sd, z = b.z + b.nz * d * sd;
+      if (world?.terrain && terrainAt(world, x, z) === 'r') continue;
+      const q = free(x + b.nx * 6 * sd, z + b.nz * 6 * sd);
+      if (q) return { x: q[0], z: q[1], ang: Math.atan2(b.nz, b.nx) };
+      break;
+    }
+    return null;
+  }
   function end(sc) {
     for (const id of sc.members) if (state.entities[id]) remove(id);
     F().rest[cellKey(sc.x, sc.z)] = state.tick + secs(R.restSeconds ?? 600);
@@ -415,7 +437,7 @@ export function createWanderingFolk({ state, data, world = null, areas, roads = 
     where: 'crossing',
     start(sc, spot) {
       const D = SC.duel || {}, models = (D.models || ['ronin', 'swordsman']).slice();
-      const seg = spot.road?.seg, ang = seg ? Math.atan2(seg[1][1] - seg[0][1], seg[1][0] - seg[0][0]) : rng() * Math.PI;
+      const seg = spot.road?.seg, ang = spot.ang ?? (seg ? Math.atan2(seg[1][1] - seg[0][1], seg[1][0] - seg[0][0]) : rng() * Math.PI);
       const gap = (D.gap ?? 4.4) / 2;
       for (const k of [0, 1]) {
         const sgn = k ? 1 : -1, m = models.splice(Math.floor(rng() * models.length), 1)[0] || 'ronin';
@@ -425,11 +447,12 @@ export function createWanderingFolk({ state, data, world = null, areas, roads = 
       if (!a || !b) return;
       face(a, b.x, b.z); face(b, a.x, a.z);
       const [r0, r1] = D.rounds || [2, 3];
-      Object.assign(sc, { phase: 'face', until: state.tick + secs(D.faceSeconds ?? 3), ang, rounds: Math.round(range([r0, r1])), loser: rng() < 0.5 ? 0 : 1 });
+      Object.assign(sc, { phase: 'face', until: state.tick + secs(D.faceSeconds ?? 3), ang, rounds: Math.round(range([r0, r1])), loser: rng() < 0.5 ? 0 : 1, bridge: spot.bridge || null, ashore: !!spot.ashore });
       state.casts.push({ kind: 'folkShout', scene: sc.id, a: a.id, x: sc.x, z: sc.z, place: 'world' });
     },
     step(sc, people) {
       const D = SC.duel || {}, [a, b] = sc.members.map(id => state.entities[id]);
+      if (sc.bridge && !sc.ashore && bridgeOpen(sc.bridge)) DUEL.ashore(sc, D);
       if (!a || !b) {   // one went off: the other goes too
         for (const e of members(sc)) if (sc.m[e.id]?.mode !== 'leave' && e.anim !== 'death') leave(e, sc);
         for (const e of members(sc)) if (sc.m[e.id]?.mode === 'leave') leaveStep(e, sc, sc.m[e.id], people); else DUEL.body(e, sc, people);
@@ -470,14 +493,18 @@ export function createWanderingFolk({ state, data, world = null, areas, roads = 
         sc.ang += (D.circleTurn ?? 0.9) / HZ;
         both.forEach((e, k) => { const [x, z] = ring(k, (D.gap ?? 4.4) / 2); if (!go(e, x, z)) { e.anim = 'idle'; face(e, (e === a ? b : a).x, (e === a ? b : a).z); } });
         if (state.tick >= sc.until) {
-          Object.assign(sc, { phase: 'clash', until: state.tick + secs(D.clashSeconds ?? 1.4) });
+          Object.assign(sc, { phase: 'clash', until: state.tick + secs(D.clashSeconds ?? 1.4), blowAt: state.tick + secs(0.2) });
+          // now and then a round opens with a special: a dash cut through to his back, or a heavy blow that drives him back
+          if (rng() < (D.specialChance ?? 0.5)) sc.special = { kind: pick(['dash', 'heavy']), by: rng() < 0.5 ? 0 : 1, at: state.tick + secs(D.specialDelay ?? 0.5) };
           state.casts.push({ kind: 'folkClash', scene: sc.id, a: a.id, x: sc.x, z: sc.z, place: 'world' });
         }
         return;
       }
       if (sc.phase === 'clash') {   // in close, blades going
         both.forEach((e, k) => { const [x, z] = ring(k, D.clashGap ?? 0.75); if (!go(e, x, z, true)) { e.anim = 'attack'; face(e, (e === a ? b : a).x, (e === a ? b : a).z); } });
+        DUEL.blows(sc, both, D);
         if (state.tick < sc.until) return;
+        delete sc.special;
         if (--sc.rounds > 0) { Object.assign(sc, { phase: 'part', until: state.tick + secs(D.partSeconds ?? 1.5) }); return; }
         // the last clash: one falls
         const l = both[sc.loser], w = both[1 - sc.loser];
@@ -494,6 +521,54 @@ export function createWanderingFolk({ state, data, world = null, areas, roads = 
           state.casts.push({ kind: 'folkShout', scene: sc.id, a: b.id, x: sc.x, z: sc.z, place: 'world' });
         }
       }
+    },
+    // in the clash the blows go back and forth (2026-12-02, "look like they're actually hitting each other"): most
+    // meet steel (sparks, render/view.js 'folkBlow'), now and then one gets through (blood, the struck jolt); plus the
+    // round's special if it has one. Nobody's health moves: the loser was chosen at the start.
+    blows(sc, both, D) {
+      const sp = sc.special;
+      if (sp && state.tick >= sp.at) {
+        delete sc.special;
+        const s = both[sp.by], t = both[1 - sp.by], d = dist(s, t) || 1, ux = (t.x - s.x) / d, uz = (t.z - s.z) / d;
+        if (sp.kind === 'dash') {   // through and past him: they change sides
+          const q = free(t.x + ux * (D.dashPast ?? 1.8), t.z + uz * (D.dashPast ?? 1.8));
+          if (q && Math.hypot(q[0] - t.x, q[1] - t.z) < 3.5) {
+            const fx = s.x, fz = s.z; stopPath(s); s.x = q[0]; s.z = q[1]; face(s, t.x, t.z); face(t, s.x, s.z);
+            // the pair now stands the other way round: centre between them, the ring turned half round, so each one's
+            // place (ring) is the side he is on and nobody walks back through the other
+            sc.x = (s.x + t.x) / 2; sc.z = (s.z + t.z) / 2; sc.ang += Math.PI;
+            state.casts.push({ kind: 'folkBlow', scene: sc.id, a: s.id, t: t.id, x: t.x, z: t.z, dash: true, crit: true, fx, fz, place: 'world' });
+          }
+        } else {   // a heavy two-handed cut: he is driven back a step
+          const q = free(t.x + ux * (D.knockBack ?? 1.2), t.z + uz * (D.knockBack ?? 1.2));
+          state.casts.push({ kind: 'folkBlow', scene: sc.id, a: s.id, t: t.id, x: t.x, z: t.z, heavy: true, crit: true, place: 'world' });
+          if (q && Math.hypot(q[0] - t.x, q[1] - t.z) < 2.5) { stopPath(t); t.x = q[0]; t.z = q[1]; }
+        }
+        sc.blowAt = state.tick + secs(0.5);
+        return;
+      }
+      if (state.tick < (sc.blowAt ?? 0)) return;
+      sc.blowAt = state.tick + secs(range(D.blowSeconds || [0.35, 0.6]));
+      sc.turn = 1 - (sc.turn ?? 0);
+      const s = both[sc.turn], t = both[1 - sc.turn];
+      if (dist(s, t) > (D.reach ?? 2.4)) return;
+      state.casts.push({ kind: 'folkBlow', scene: sc.id, a: s.id, t: t.id, x: t.x, z: t.z, parry: rng() >= (D.cutChance ?? 0.25), place: 'world' });
+    },
+    // the bridge started to swing under them: the scene moves to the shore past a deck end (as the deck clears walkers)
+    ashore(sc, D) {
+      const b = bridgeOf(sc.bridge); sc.ashore = true;
+      if (!b) return;
+      const ms = members(sc), mx = ms.length ? ms.reduce((n, e) => n + e.x, 0) / ms.length : sc.x, mz = ms.length ? ms.reduce((n, e) => n + e.z, 0) / ms.length : sc.z;
+      const q = shoreOf(b, (mx - b.x) * b.nx + (mz - b.z) * b.nz >= 0 ? 1 : -1);
+      if (!q) return;
+      Object.assign(sc, { x: q.x, z: q.z, ang: q.ang });
+      sc.members.forEach((id, k) => {
+        const e = state.entities[id]; if (!e) return;
+        const r = e.anim === 'death' ? 0.6 : (D.gap ?? 4.4) / 2, x = sc.x + Math.cos(sc.ang) * r * (k ? 1 : -1), z = sc.z + Math.sin(sc.ang) * r * (k ? 1 : -1), p = free(x, z) || [sc.x, sc.z];
+        stopPath(e); e.x = p[0]; e.z = p[1];
+      });
+      if (sc.phase === 'clash' || sc.phase === 'circle') sc.phase = 'part';
+      delete sc.special;
     },
     // the fallen one lies there; once nobody is near for a while after the fight the body goes
     body(e, sc, people) {

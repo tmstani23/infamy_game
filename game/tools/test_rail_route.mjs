@@ -66,4 +66,13 @@ for (const s of world.sites) {
 }
 assert.ok(missing.length <= 3, `routes to almost every site (missing ${missing.join(',')})`);
 assert.ok(worst < 400, `each route under 400 ms (worst ${Math.round(worst)})`);
+// P7 (2026-12-01): no new track within route.crossingClear of a road bridge deck or a ford's gravel bar edge
+{ const R = world.rules || {}, clear = cfg.crossingClear ?? 0, boxes = world.fords.map(f => { const r = world.rivers.find(v => v.id === f.river); let best = Infinity, tx = 1, tz = 0;
+    for (let k = 0; k < r.points.length - 1; k++) { const a = r.points[k], b = r.points[k + 1], dx = b[0] - a[0], dz = b[1] - a[1], l = dx * dx + dz * dz, u = Math.max(0, Math.min(1, ((f.x - a[0]) * dx + (f.z - a[1]) * dz) / l)), d = Math.hypot(a[0] + u * dx - f.x, a[1] + u * dz - f.z); if (d < best) { best = d; tx = dx / Math.sqrt(l); tz = dz / Math.sqrt(l); } }
+    return { f, tx, tz, along: f.kind === 'bridge' ? (R.bridgeHalfWidth ?? 10.5) : (R.fordBarAlong ?? 105), across: r.width / 2 + 6 }; });
+  const edge = (x, z, b) => { const dx = x - b.f.x, dz = z - b.f.z; return Math.hypot(Math.max(Math.abs(dx * b.tx + dz * b.tz) - b.along, 0), Math.max(Math.abs(-dx * b.tz + dz * b.tx) - b.across, 0)); };
+  assert.ok(clear >= 100, 'railways.json route.crossingClear is set');
+  for (const s of world.sites) { const l = routeRail(RG, world.capital, s); if (!l) continue;
+    for (let i = 1; i < l.points.length; i++) { const [ax, az] = l.points[i - 1], [bx, bz] = l.points[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 5));
+      for (let q = 0; q <= n; q++) for (const b of boxes) { const d = edge(ax + (bx - ax) * q / n, az + (bz - az) * q / n, b); assert.ok(d >= clear, `${s.id}: track ${clear} clear of ${b.f.id} (${d.toFixed(1)} at ${Math.round(ax + (bx - ax) * q / n)},${Math.round(az + (bz - az) * q / n)})`); }; } } }
 console.log(`rail route OK (island: ${world.sites.length - missing.length}/${world.sites.length} sites, worst ${Math.round(worst)} ms${missing.length ? ', unreachable ' + missing.join(',') : ''})`);

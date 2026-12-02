@@ -19,6 +19,9 @@
       "w"
     ],
     "maxBridge": 300,
+    "crossingClear": 100,
+    "crossingCost": 10000,
+    "_crossingClear": "P7 2026-12-01: new track keeps crossingClear units from every road bridge deck and ford gravel bar edge (cells that near cost crossingCost); lines already laid stay.",
     "reuse": 0.35,
     "simplify": 30,
     "smooth": 2,

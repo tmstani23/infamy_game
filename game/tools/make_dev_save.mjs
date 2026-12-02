@@ -52,7 +52,9 @@ const SAVES = {
   // Shinobi Village, Kagemura, a little off the line, is where the stolen chest is cashed. His horse waits beside him.
   // Ship test (2026-11-23, ships plan S0, the 5th and last dev save): the Yakuza camp on the harbour side of a Kuroda
   // Village at a harbour site, both sides with a war chest (shipTest below).
-  ship_test: { clan: 'yakuza', difficulty: 'medium', mode: 'campaign', ticks: 400, realGame: true, cityMix: true, ryo: 3000, renown: 300, crew: 6, shipTest: true },
+  // 2026-12-02 (the user chose, P7 swing bridges): the river version: the war is on a Kuroda Village by the river with two swing
+  // bridges in its circle, a warship on the river between them (shipTest: 'river'); shipTest: true is the sea version.
+  ship_test: { clan: 'yakuza', difficulty: 'medium', mode: 'campaign', ticks: 400, realGame: true, cityMix: true, ryo: 3000, renown: 300, crew: 6, shipTest: 'river' },
   rail_rob_shinobi: { clan: 'shinobi', difficulty: 'medium', mode: 'campaign', ticks: 400, realGame: true, cityMix: true, ryo: 3000, renown: 300, crew: 6, robTest: true },
   // Gear test (2026-11-25, 5th of 6): the war test (camp, rival town to fight) with one of each frontier item and
   // castle heirloom in the hero's bag, to try their effects in a fight (render/gear_fx.js heirloomArc, fangDodge, clawStrike).
@@ -499,19 +501,29 @@ function robTest(game, heroId) {
 // watchtowers, and 1500 ryo in its war chest; the hero's banner is planted on the harbour side of the town with the
 // tier-2 pack, so the camp has its own chest and the shore is near. The hero, his crew and their horses wait by the camp hall;
 // a warship and a transport lie at the shore nearest the camp (ships plan S2).
-function shipTest(game, heroId) {
+// River version (2026-12-02, the user chose, P7 swing bridges): the town (Kurokawa) stands at the river site with the most
+// swing bridges inside its war circle, the banner on the side toward the nearest one, no shipyard if the town has no
+// shore for one; the warship lies on the river between the two bridges (else beside the nearest), the transport at the
+// shore nearest the camp.
+function shipTest(game, heroId, mode = 'sea') {
+  const river = mode === 'river';
   const S = game.state, hero = S.entities[heroId], F = options.frontier, W = F.war, wd = options.world, war = game.frontier.war;
   const rival = Object.keys(S.clans).find(id => id !== hero.owner && S.clans[id].faction === 'kuroda') || Object.keys(S.clans).find(id => id !== hero.owner);
   const [gx, gz] = game.gate.island, far = s => Math.hypot(s.x - gx, s.z - gz);
   const gap = s => Math.min(...Object.values(S.frontier.settlements).filter(t => Number.isFinite(t.x)).map(t => Math.hypot(t.x - s.x, t.z - s.z)), Infinity);
   const ring2 = F.tiers?.list?.[1]?.ring ?? 300;   // ships S3: the circle also has shore outside a tier 2 ring, for a slipway (none such within 3200 of the gate: 4500)
-  const sites = wd.sites.filter(s => s.harbor && far(s) > 1400 && far(s) < 4500 && gap(s) >= 1600 && circleShore(wd, s, W.circleRadius ?? 900, ring2, W.buildings?.slipway)).sort((a, b) => far(a) - far(b));
+  const R = W.circleRadius ?? 900, bridgesIn = s => (wd.fords || []).filter(f => f.kind === 'bridge' && Math.hypot(f.x - s.x, f.z - s.z) <= R - 250);
+  const nearBridge = s => Math.min(...(wd.fords || []).filter(f => f.kind === 'bridge').map(f => Math.hypot(f.x - s.x, f.z - s.z)));
+  const sites = river
+    ? wd.sites.filter(s => far(s) > 1400 && gap(s) >= 900 && bridgesIn(s).length && circleShore(wd, s, R, ring2, W.buildings?.slipway)).sort((a, b) => bridgesIn(b).length - bridgesIn(a).length || nearBridge(a) - nearBridge(b))
+    : wd.sites.filter(s => s.harbor && far(s) > 1400 && far(s) < 4500 && gap(s) >= 1600 && circleShore(wd, s, R, ring2, W.buildings?.slipway)).sort((a, b) => far(a) - far(b));
   let rec = null, town = null;
   for (const site of sites) {
-    town = game.frontier.world.addTown({ id: 'ship_test_town', name: 'Kurominato', region: null, owner: rival, x: site.x, z: site.z, site: site.id ?? null,
+    town = game.frontier.world.addTown({ id: 'ship_test_town', name: river ? 'Kurokawa' : 'Kurominato', region: null, owner: rival, x: site.x, z: site.z, site: site.id ?? null,
       traits: { soil: 1, water: 1, defense: 1, nodes: {} }, pop: 20, stock: { food: 2000, timber: 1500, stone: 800, goods: 300, ryo: 2500 }, buildings: [{ type: 'town_hall', stage: 'built', cell: 0 }] });
     game.step([]);   // the hub gives the town its grid
-    const [inner, outer] = war.band(town), mid = (inner + outer) / 2, toSea = Math.atan2(site.harbor.z - town.z, site.harbor.x - town.x);
+    const toward = river ? bridgesIn(site).sort((a, b) => Math.hypot(a.x - site.x, a.z - site.z) - Math.hypot(b.x - site.x, b.z - site.z))[0] : site.harbor;
+    const [inner, outer] = war.band(town), mid = (inner + outer) / 2, toSea = Math.atan2(toward.z - town.z, toward.x - town.x);
     S.clans[hero.owner].warPack = { ...(W.general.attack.packByTier?.[1] || W.general.attack.pack) };
     for (let a = 0; a < 24 && !rec; a++) {   // nearest the harbour side first
       const ang = toSea + (a % 2 ? 1 : -1) * Math.ceil(a / 2) * Math.PI / 12;
@@ -526,11 +538,11 @@ function shipTest(game, heroId) {
     if (rec) break;
     delete S.frontier.settlements.ship_test_town; town = null;
   }
-  if (!rec) throw new Error('ship_test: could not start a war on a harbour town');
+  if (!rec) throw new Error(`ship_test: could not start a war on a ${river ? 'river' : 'harbour'} town`);
   delete S.clans[hero.owner].warPack;
   town.tier = 2; town.warHall = true; town.founded = (S.tick ?? 0) - 12000 * 4;
   for (const kind of ['barracks', 'rifle_range', 'watchtower', 'watchtower']) if (!placeBuilt(game, town, kind)) throw new Error('ship_test: no room for a ' + kind);
-  { const h = wd.sites.find(s => s.id === town.site)?.harbor; if (!placeBuilt(game, town, 'shipyard', h, wd)) throw new Error('ship_test: no room for a shipyard'); }   // ships S3
+  { const h = wd.sites.find(s => s.id === town.site)?.harbor; if (!placeBuilt(game, town, 'shipyard', h, wd) && !river) throw new Error('ship_test: no room for a shipyard'); }   // ships S3 (river: only if the town has shore for one)
   const cap = r => storageCap(town, game.frontier.data, r);
   Object.assign(town.stock, { food: Math.min(3000, cap('food')), timber: Math.min(1500, cap('timber')), stone: Math.min(800, cap('stone')), goods: Math.min(300, cap('goods')), ryo: 2500 });
   rec.defense = { ...(rec.defense || {}), chest: 1500, put: 1500 };
@@ -559,7 +571,14 @@ function shipTest(game, heroId) {
   // ships plan S2: a warship and a transport lie at the shore nearest the camp, to try sailing, landing and boarding
   { const wg = waterGrid(wd), circle = { x: town.x, z: town.z, r: W.circleRadius ?? 900 }, L = landingFor(wg, hall.x, hall.z, 'big', { box: circle, maxR: 600 });
     if (!L?.berth || !game.ships) throw new Error('ship_test: no landable shore for the ships');
-    game.ships.spawn(rec, 'warship', L.berth.x, L.berth.z, hero.owner);
+    let wx = L.berth.x, wz = L.berth.z;
+    if (river) {   // the warship on the river between the two bridges in the circle (else 150 off the nearest, toward the camp)
+      const bs = bridgesIn(town).sort((a, b) => Math.hypot(a.x - hall.x, a.z - hall.z) - Math.hypot(b.x - hall.x, b.z - hall.z));
+      const aim = bs.length > 1 ? { x: (bs[0].x + bs[1].x) / 2, z: (bs[0].z + bs[1].z) / 2 } : { x: bs[0].x + (hall.x - bs[0].x) * 150 / Math.hypot(hall.x - bs[0].x, hall.z - bs[0].z), z: bs[0].z + (hall.z - bs[0].z) * 150 / Math.hypot(hall.x - bs[0].x, hall.z - bs[0].z) };
+      const at = nearestSailable(wg, aim.x, aim.z, 'big', 300, circle); if (!at) throw new Error('ship_test: no river water by the bridges');
+      wx = at.x; wz = at.z;
+    }
+    game.ships.spawn(rec, 'warship', wx, wz, hero.owner);
     const t2 = nearestSailable(wg, L.berth.x + 25, L.berth.z + 25, 'big', 80, circle); if (t2) game.ships.spawn(rec, 'transport', t2.x, t2.z, hero.owner); }
   game.areas.update(Object.values(S.entities));
   for (let i = 0; i < 20; i++) game.step([]);
@@ -609,7 +628,7 @@ export function build(name, spec) {
   if (spec.warDefend) warDefend(game, m.heroId);
   if (spec.robTest) robTest(game, m.heroId);
   if (spec.bossTest) bossTest(game, m.heroId, spec.bossTest, spec.crew);
-  if (spec.shipTest) shipTest(game, m.heroId);
+  if (spec.shipTest) shipTest(game, m.heroId, spec.shipTest === 'river' ? 'river' : 'sea');
   if (spec.gearTest) { const bag = game.state.clans.player?.inventory?.bag; if (!bag) throw new Error('gear_test: no inventory');
     const ids = Object.keys(FRONTIER_GEAR).filter(id => id !== 'aizu_captains_sword').concat(Object.keys(HEIRLOOMS).map(f => `heirloom_${f}`));
     ids.forEach((id, i) => { if (!ITEMS[id]) throw new Error('gear_test: no item ' + id); bag[i] = id; }); }

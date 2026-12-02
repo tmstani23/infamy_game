@@ -10,7 +10,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
-import { applyWorldReshape } from './lib/world_reshape.mjs';
+import { applyWorldReshape, pointInside } from './lib/world_reshape.mjs';
 import { buildGrids, countRoutes, onIsland, passable, terrainAt, validateWorld } from '../game/src/sim/world_data.js';
 import { islandBiome } from '../game/src/sim/island_art.js';
 
@@ -55,7 +55,7 @@ const CELL = w.terrain.cell, NX = w.terrain.rows[0].length, NZ = w.terrain.rows.
 // ---------- 2. overrides (the steering, W1.4) ----------
 const lists = ['sites', 'nodes', 'camps', 'setPieces', 'nativeVillageSlots', 'passes', 'fords'];
 const findById = id => { for (const k of lists) { const o = w[k].find(q => q.id === id); if (o) return o; } return null; };
-// paint: { code, x0, z0, x1, z1 } or { code, x, z, r } or { code, near: { biome, cells } } (W3.11 P4: cells within
+// paint: { code, x0, z0, x1, z1 } or { code, x, z, r } or { code, outline: [[x, z], ...] } (P7 2026-12-01: a lake's shore) or { code, near: { biome, cells } } (W3.11 P4: cells within
 // `cells` of a mountain cell whose islandBiome is `biome`). Optional `only`: string of codes that may be replaced.
 for (const p of ov.paint || []) {
   let nearMask = null;
@@ -72,7 +72,7 @@ for (const p of ov.paint || []) {
     for (let j = 0; j < NX; j++) {
       const x = (j + 0.5) * CELL, z = (i + 0.5) * CELL;
       if (p.only && !p.only.includes(row[j])) continue;
-      const hit = nearMask ? nearMask[i * NX + j] === 1 : p.r != null ? Math.hypot(x - p.x, z - p.z) < p.r : x >= p.x0 && x < p.x1 && z >= p.z0 && z < p.z1;
+      const hit = nearMask ? nearMask[i * NX + j] === 1 : p.outline ? pointInside(p.outline, x, z) : p.r != null ? Math.hypot(x - p.x, z - p.z) < p.r : x >= p.x0 && x < p.x1 && z >= p.z0 && z < p.z1;
       if (hit) row[j] = p.code;
     }
     w.terrain.rows[i] = row.join('');

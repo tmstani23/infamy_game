@@ -71,3 +71,4 @@ Cleaned from generated takes. Used in `render/sound.js` (wild) from `render/crow
 | wolf_pack_howl_1.ogg, wolf_pack_howl_2.ogg | Wolf pack howling at night (wildlife W4) |
 | wolf_attack_1.ogg, wolf_attack_2.ogg | Wolves snarling as they attack (wildlife W4) |
 | bear_roar_1.ogg, bear_roar_2.ogg | Bear roaring as it attacks (wildlife W4) |
+- Bridge winch, timber swing (2) and lock sounds (bridge_*.ogg): generated with ElevenLabs sound effects, trimmed and faded, 2026-12-02.

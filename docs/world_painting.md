@@ -142,3 +142,5 @@ gate, town site), each with a radius.
 - No prop on a corridor, a blocked cell, inside a stamp that clears, or within 3 units of a trail.
 - Density per biome stays within the ranges in `world_paint.json`.
 - `profile_world_chunks.mjs` stays within budget.
+
+- Streams (P7, 2026-12-02): shallow stream bed look in world_crossings.json streamBed; geometry in sim/world_data.js STREAM. Stream mouths join the river paint fill.

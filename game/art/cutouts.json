@@ -6364,6 +6364,14 @@
   "bottomX": 149,
   "bottomY": 267
  },
+  "props/winch_hut": {
+  "w": 360,
+  "h": 293,
+  "left": 0,
+  "right": 359,
+  "bottomX": 209,
+  "bottomY": 277
+ },
  "props/dock_boat_shed": {
   "w": 321,
   "h": 268,

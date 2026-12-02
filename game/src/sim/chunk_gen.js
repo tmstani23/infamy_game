@@ -9,7 +9,7 @@
 //   }
 // cfg is game/data/world_chunks.json. city (optional) = { minX, maxX, minZ, maxZ } in island
 // coordinates: the walled city is a blocker on the island (the way in is its gate, W3.5).
-import { terrainAt, passable, crossingCell } from './world_data.js';
+import { terrainAt, passable, crossingCell, streamEdge } from './world_data.js';
 import { shorelineTopology } from './shoreline.js';
 import {islandArt} from './island_art.js';
 import { createPaint, trailSegments, hash2 } from '../world_paint.js';
@@ -130,7 +130,10 @@ export function buildChunk(world, cfg, cx, cz, seed = 1, { city = null, walk = n
     if (Math.max(a[0], b[0]) < x0 - r || Math.min(a[0], b[0]) > x0 + size + r || Math.max(a[1], b[1]) < z0 - r || Math.min(a[1], b[1]) > z0 + size + r) continue;
     segs.push([a, b]);
   }
+  // P7f streams (2026-12-02): nothing grows in a stream or right on its edge (world_crossings.json streamBed.clear)
+  const SB = cfg.paint?.enabled && cfg.paint.streamBed?.enabled ? cfg.paint.streamBed : null;
   const clearAt = (x, z, noTrail = false) => (noTrail || !segs.some(([a, b]) => segDist(x, z, a, b) < (C.corridor || 0)))
+    && !(SB && streamEdge(world, x, z) < SB.clear)
     && !sites.some(p => Math.hypot(p.x - x, p.z - z) < (C.site || 0))
     && !nodes.some(p => Math.hypot(p.x - x, p.z - z) < (C.node || 0))
     && !(city && x > city.minX - (C.city || 0) && x < city.maxX + (C.city || 0) && z > city.minZ - (C.city || 0) && z < city.maxZ + (C.city || 0))

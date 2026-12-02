@@ -24,6 +24,7 @@ import { shorelineTopology, rawTerrain } from '../shoreline.js';
 import { cellToWorld } from './town_grid.js';
 import { dirIndex } from '../geometry.js';
 import { createBoarding } from './boarding.js';
+import { bridgeGeometry, bridgeSweeps } from './swing_bridges.js';
 import { gunWanted, gunAuto, gunDone } from '../special_cast.js';
 
 export function createShips({ state, data, types, world, war, navOf, followOffset, forget, dismount, say, down, structures = () => null, hit = null }) {
@@ -41,6 +42,21 @@ export function createShips({ state, data, types, world, war, navOf, followOffse
   const each = () => Object.values(state.entities).filter(isShip);
   const unloadTicks = () => Math.max(1, Math.round((S().unload?.secondsEach ?? 1) * 20));
   const radiusOf = s => types?.[s.type]?.radius ?? 4;
+  // P7 swing bridges (2026-12-02): while a deck is not fully open a big ship may not come nearer than the water the
+  // deck sweeps as it turns (its sweep plus the hull and a little room); it lies there (s.bridgeWait = the bridge id: a
+  // red outline, render/ship_fx.js) until the deck is fully open. A ship already inside may only move away. Ways are
+  // found through swing bridges as if open (water_nav via), so an order past a shut bridge sails up to it and waits.
+  let swingGeo = null;
+  const swingBridges = () => swingGeo ||= world?.terrain ? bridgeGeometry(world, data?.war?.swingBridge || {}) : [];
+  function bridgeHold(s, nx, nz) {
+    if (waterOf(s) !== 'big') return null;
+    for (const b of swingBridges()) {
+      const r = state.frontier?.bridges?.[b.id]; if (r?.open && (r.turn ?? 0) >= 1) continue;
+      for (const c of bridgeSweeps(b)) { const R = c.r + radiusOf(s) + 2, d = Math.hypot(nx - c.x, nz - c.z);
+        if (d < R && d < Math.hypot(s.x - c.x, s.z - c.z)) return { id: b.id, turning: (r?.turn ?? 0) > 0 || !!r?.open }; }
+    }
+    return null;
+  }
   // the war circle a ship stays in (plan 1.2), a little inside its edge
   function boxOf(s) {
     const w = s.warTroop && war?.()?.byId?.(s.warTroop), t = w && state.frontier?.settlements?.[w.town];
@@ -130,7 +146,7 @@ export function createShips({ state, data, types, world, war, navOf, followOffse
     delete s.holdFire;
     const g = grid(), water = waterOf(s), box = boxOf(s);
     if (sailable(g, at.x, at.z, water)) {
-      const pts = shipPath(g, [s.x, s.z], [at.x, at.z], { water, box });
+      const pts = shipPath(g, [s.x, s.z], [at.x, at.z], { via: true, water, box });
       if (!pts) { if (alone) say(hero.owner, 'No way there by water'); return; }
       s.sorder = { kind: c.kind === 'attackmove' ? 'attackmove' : 'move', x: at.x, z: at.z, pts: pts.slice(1) };
       return;
@@ -138,7 +154,7 @@ export function createShips({ state, data, types, world, war, navOf, followOffse
     // a spot on land: land at the shore nearest it (a click on cliff or mountain coast goes to the nearest landable shore)
     const L = landingFor(g, at.x, at.z, water, { box, maxR: S().landReach ?? (data?.war?.circleRadius ?? 900) * 2 });   // any distance in the circle (plan 1.5)
     if (!L?.berth) { if (alone) say(hero.owner, 'No landable shore near there'); return; }
-    const pts = shipPath(g, [s.x, s.z], [L.berth.x, L.berth.z], { water, box });
+    const pts = shipPath(g, [s.x, s.z], [L.berth.x, L.berth.z], { via: true, water, box });
     if (!pts) { if (alone) say(hero.owner, 'No way there by water'); return; }
     // 2026-11-24: sent to the shore it lands and waits; nobody steps off until told (Q, Unload all, a seat). unload: the general's landings
     s.sorder = { kind: 'land', x: L.berth.x, z: L.berth.z, land: L.land, pts: pts.slice(1), blocked: L.blocked, ...(c.unload === true ? { unload: true } : {}) };
@@ -149,7 +165,7 @@ export function createShips({ state, data, types, world, war, navOf, followOffse
     const g = grid(), water = waterOf(s), box = boxOf(s);
     const L = landingFor(g, x, z, water, { box, maxR: S().landReach ?? (data?.war?.circleRadius ?? 900) * 2 });
     if (!L?.berth) return say(hero.owner, 'No landable shore near there'), false;
-    const pts = shipPath(g, [s.x, s.z], [L.berth.x, L.berth.z], { water, box });
+    const pts = shipPath(g, [s.x, s.z], [L.berth.x, L.berth.z], { via: true, water, box });
     if (!pts) return say(hero.owner, 'No way there by water'), false;
     delete s.board;   // (a ship told to hold fire keeps holding it when it comes in to load or unload, 2026-11-24)
     s.sorder = { kind: 'land', x: L.berth.x, z: L.berth.z, land: L.land, pts: pts.slice(1), blocked: L.blocked };
@@ -271,7 +287,7 @@ export function createShips({ state, data, types, world, war, navOf, followOffse
   }
   function sail(s, dt) {
     const o = s.sorder, g = grid(), water = waterOf(s);
-    if (!o?.pts?.length) { s.anim = 'idle'; return; }
+    if (!o?.pts?.length) { delete s.bridgeWait; s.anim = 'idle'; return; }
     const [tx, tz] = o.pts[0], dx = tx - s.x, dz = tz - s.z, d = Math.hypot(dx, dz), last = o.pts.length === 1;
     if (d <= (last ? 0.6 : Math.min(8, radiusOf(s) * 1.5))) {
       o.pts.shift();
@@ -284,13 +300,16 @@ export function createShips({ state, data, types, world, war, navOf, followOffse
     const r = steer(s, Math.atan2(dx, dz), { turnDegrees: kindOf(s).turnDegrees ?? 90, turnSlow: 0.5 }, dt);
     const ease = last ? Math.min(1, 0.25 + d / (radiusOf(s) * 2)) : 1, step = Math.min(d, speedOf(s) * dt * r.slow * ease);
     let nx = s.x + r.hx * step, nz = s.z + r.hz * step;
+    const held = bridgeHold(s, nx, nz);   // P7: a swing bridge not fully open: lie outside its sweep and wait
+    if (held) { if (s.bridgeWait !== held.id) { s.bridgeWait = held.id; say(s.owner, held.turning ? 'Ship waiting for the bridge to open' : 'Ship waiting at a shut bridge: send someone to the winch hut'); } s.anim = 'idle'; return; }
+    delete s.bridgeWait;
     // the swing of the turn would touch land: straight at the way point instead (narrow rivers)
     if (!sailable(g, nx, nz, water)) { nx = s.x + dx / d * step; nz = s.z + dz / d * step; }
     // still not open water: a river's steps meet corner to corner (water_nav), passed within half a cell of the water;
     // anything else (a bank swung into): look for the way again, at most once a second, and wait
     const h = g.cell / 2, nearWater = [[0, 0], [h, 0], [-h, 0], [0, h], [0, -h]].some(([a, b]) => sailable(g, nx + a, nz + b, water));
     if (!o.creep && !sailable(g, nx, nz, water) && !nearWater) {
-      if ((state.tick ?? 0) - (o.replanned ?? -99) >= 20) { o.replanned = state.tick ?? 0; const pts = shipPath(g, [s.x, s.z], [o.x, o.z], { water, box: boxOf(s) }); if (pts) o.pts = pts.slice(1); else { s.sorder = { kind: 'stay' }; } }
+      if ((state.tick ?? 0) - (o.replanned ?? -99) >= 20) { o.replanned = state.tick ?? 0; const pts = shipPath(g, [s.x, s.z], [o.x, o.z], { via: true, water, box: boxOf(s) }); if (pts) o.pts = pts.slice(1); else { s.sorder = { kind: 'stay' }; } }
       s.anim = 'idle'; return;
     }
     // the drawn shore (2026-11-23: ships sailed up onto the grass): the grid's 20 unit cells let a hull ride up to a
@@ -342,7 +361,7 @@ export function createShips({ state, data, types, world, war, navOf, followOffse
       if (!o.pts.length && now - (o.planned ?? -99) >= 20) {
         o.planned = now;
         const grd = grid(), water = waterOf(s), box = boxOf(s), at = nearestSailable(grd, tg.x, tg.z, water, R + tg.r - 4, box);
-        const pts = at && shipPath(grd, [s.x, s.z], [at.x, at.z], { water, box });
+        const pts = at && shipPath(grd, [s.x, s.z], [at.x, at.z], { via: true, water, box });
         if (!pts) { say(s.owner, 'No water in gun range of that'); s.sorder = { kind: 'stay' }; s.anim = 'idle'; return; }
         Object.assign(o, { x: at.x, z: at.z, pts: pts.slice(1) });
       }

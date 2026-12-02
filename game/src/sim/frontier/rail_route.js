@@ -20,7 +20,29 @@ export function createRailGrid(world, cfg = {}) {
     cost[k] = v == null ? Infinity : v;
     bridge[k] = bridgeCodes.has(c) ? 1 : 0;
   }
+  keepClearOfCrossings(world, cell, nx, nz, cost, cfg);
   return { cell, nx, nz, cost, bridge, cfg };
+}
+
+// P7 (2026-12-01): new track keeps cfg.crossingClear (100) clear of every road bridge deck and every ford's gravel bar,
+// so a swing bridge always has room to turn and trains never ride a winch. Measured from the edge of the deck (along
+// the flow: half the deck width; across: the river plus overhang) or of the bar (along: rules.fordBarAlong each way).
+// Cells that near cost cfg.crossingCost (very dear, not shut, so a station boxed in by a river still gets a line).
+function keepClearOfCrossings(world, cell, nx, nz, cost, cfg) {
+  const clear = cfg.crossingClear ?? 0; if (!clear) return;
+  const dear = cfg.crossingCost ?? 10000, R = world.rules || {};
+  for (const f of world.fords || []) {
+    const r = (world.rivers || []).find(v => v.id === f.river); if (!r?.points?.length) continue;
+    let best = Infinity, tx = 1, tz = 0;
+    for (let k = 0; k < r.points.length - 1; k++) { const a = r.points[k], b = r.points[k + 1], dx = b[0] - a[0], dz = b[1] - a[1], l = dx * dx + dz * dz || 1,
+      u = Math.max(0, Math.min(1, ((f.x - a[0]) * dx + (f.z - a[1]) * dz) / l)), d = Math.hypot(a[0] + u * dx - f.x, a[1] + u * dz - f.z);
+      if (d < best) { best = d; const n = Math.sqrt(l); tx = dx / n; tz = dz / n; } }
+    const along = f.kind === 'bridge' ? (R.bridgeHalfWidth ?? 10.5) : (R.fordBarAlong ?? 105), across = (r.width ?? 100) / 2 + 6, reach = clear + cell + Math.hypot(along, across);
+    for (let i = Math.max(0, Math.floor((f.z - reach) / cell)); i <= Math.min(nz - 1, Math.floor((f.z + reach) / cell)); i++)
+      for (let j = Math.max(0, Math.floor((f.x - reach) / cell)); j <= Math.min(nx - 1, Math.floor((f.x + reach) / cell)); j++) {
+        const dx = (j + 0.5) * cell - f.x, dz = (i + 0.5) * cell - f.z, u = Math.abs(dx * tx + dz * tz) - along, v = Math.abs(-dx * tz + dz * tx) - across;
+        const k = i * nx + j; if (Math.hypot(Math.max(u, 0), Math.max(v, 0)) <= clear + cell * Math.SQRT1_2 && cost[k] < dear) cost[k] = dear; }   // any part of the cell within clear
+  }
 }
 
 const cellAt = (G, x, z) => {

@@ -275,7 +275,7 @@ export function createMinimap({ canvas, game, district, view, fog, heroId, clan 
     const revealed = f => (f.owner && f.owner === clan) || isDiscovered(world, grid, f.x, f.z);
     const nearAll = list => list.filter(f => Math.abs(f.x - ic.x) < reach && Math.abs(f.z - ic.z) < reach), near = list => nearAll(list).filter(revealed);
     ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,0,0,.85)';
-    islandHits = []; const tipCtx = { camps, scouted: state.world?.scouted?.[clan] || [], rules: game.settings?.bandits?.worldCamps, rivers: world.rivers, world };
+    islandHits = []; const tipCtx = { camps, scouted: state.world?.scouted?.[clan] || [], rules: game.settings?.bandits?.worldCamps, rivers: world.rivers, world, bridges: state.frontier?.bridges };
     if (spotConfig) for (const spot of visibleSpots(spotIndex, { x: ic.x, z: ic.z, radius: ISLAND_SPAN / islandZoom * Math.SQRT2, zoom: islandZoom, minZoom: 0,
       known: (x, z) => isDiscovered(world, game.state.world?.discovered?.[clan] ?? '0', x, z) })) {
       const [u, v] = at(spot.x, spot.z);

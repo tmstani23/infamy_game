@@ -29,7 +29,7 @@ const SPRAY = [[0.86, 0.91, 0.94], [0.72, 0.8, 0.86], [0.6, 0.7, 0.78]];
 const FIRE = [[0.79, 0.5, 0.24], [0.7, 0.38, 0.15], [0.88, 0.6, 0.3], [0.6, 0.3, 0.12]];   // dull ochre flames, not glow
 const WOOD = [[0.36, 0.24, 0.14], [0.27, 0.18, 0.1], [0.45, 0.32, 0.2]];
 const PELLET = [[1, 0.9, 0.58], [1, 0.74, 0.34], [1, 0.56, 0.2]];   // the deck Gatling's burning pellets
-const GOLD = [1, 0.76, 0.34], GOLD_RIM = [0.88, 0.69, 0.3], CREAM = [0.96, 0.93, 0.86], OUT4 = [[1, 0], [-1, 0], [0, 1], [0, -1]], RIM = 1.25 / PPU;   // a thin outline: four silhouettes about a pixel off each side
+const GOLD = [1, 0.76, 0.34], GOLD_RIM = [0.88, 0.69, 0.3], WAIT_RED = [0.86, 0.22, 0.16], CREAM = [0.96, 0.93, 0.86], OUT4 = [[1, 0], [-1, 0], [0, 1], [0, -1]], RIM = 1.25 / PPU;   // a thin outline: four silhouettes about a pixel off each side
 // the hull as drawn (world units): half length of the gun deck, ports above the water, deck height, gun deck spot
 // the near hull's gun-port row in each of the 8 warship sprite rows, as a share of the frame: [u0, v0, u1, v1, bow at u0,
 // first port, port spacing] (the ports as shares along u0..u1; measured from the idle sheets; bow-on rows show no ports)
@@ -342,19 +342,20 @@ export function createShipFx({ scene, stages = {}, figureSprite = null }) {
   const offAt = new Map();   // unit id -> clock until it flashes after stepping off
   const rims = new Map();   // sprite -> outline meshes
   function loadingFlash(state, sprites, me) {
-    const want = new Set(), a = 0.85 * (0.5 + 0.5 * Math.cos(clock * Math.PI * 4));   // about twice a second
+    const want = new Map(), a = 0.85 * (0.5 + 0.5 * Math.cos(clock * Math.PI * 4));   // about twice a second (id -> rim colour)
     for (const e of Object.values(state.entities)) {
       if (me && e.owner !== me) continue;
-      if (e.ship && !e.dead && ((e.loadQueue?.length) || e.sorder?.kind === 'unload')) want.add(e.id);
-      else if (e.boardShip && !e.aboard && !e.dead) want.add(e.id);
+      if (e.ship && !e.dead && e.bridgeWait) want.set(e.id, WAIT_RED);   // P7 (2026-12-02): waiting at a swing bridge that is not fully open
+      else if (e.ship && !e.dead && ((e.loadQueue?.length) || e.sorder?.kind === 'unload')) want.set(e.id, GOLD_RIM);
+      else if (e.boardShip && !e.aboard && !e.dead) want.set(e.id, GOLD_RIM);
     }
-    for (const [id, t] of offAt) { if (t < clock || !state.entities[id] || state.entities[id].aboard) offAt.delete(id); else want.add(id); }
+    for (const [id, t] of offAt) { if (t < clock || !state.entities[id] || state.entities[id].aboard) offAt.delete(id); else if (!want.has(id)) want.set(id, GOLD_RIM); }
     const seen = new Set();
-    for (const id of want) {
+    for (const [id, col] of want) {
       const spr = sprites.get(id); if (!spr?.thing?.mesh || !spr.material?.uniforms?.uFill) continue;
       seen.add(spr);
       let outl = rims.get(spr); if (!outl) rims.set(spr, outl = rimMeshes(spr, (spr.thing.mesh.renderOrder || 0) - 0.5));
-      syncRim(spr, outl, a * 0.8, GOLD_RIM);   // 2026-11-24: gold, not a bright white flash
+      syncRim(spr, outl, a * 0.8, col);   // 2026-11-24: gold, not a bright white flash; red while waiting at a bridge
     }
     for (const [spr, outl] of rims) if (!seen.has(spr)) { dropRim(outl); rims.delete(spr); }
   }

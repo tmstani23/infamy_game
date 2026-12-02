@@ -16,6 +16,24 @@
   "waterLevel": 0.49,
   "shallow": 0.85
  },
+ "streamBed": {
+  "_note": "P7f (2026-12-02): the 13 streams (world.json streams) drawn as shallow clear water over a patchy bed. Line, meander and width (5 at the head to 8 at the mouth) are sim/world_data.js STREAM. bankMargin = units of bed and wet rim beyond the water edge; edge = softness of the water edge (units); waterLevel = water mask in the stream (0.455 hides water, 0.545 full water); ragged/noiseScale = edge wobble; shallow = clear shallow-water look; clear = no trees or rocks within this many units of the water edge.",
+  "enabled": true,
+  "mix": [{ "id": "pebbles_soil", "weight": 1 }, { "id": "mossy_stones", "weight": 0.9 }, { "id": "sand", "weight": 0.5 }, { "id": "muddy_bank", "weight": 0.9 }],
+  "patchScale": 8,
+  "patchWidth": 0.3,
+  "amount": 0.85,
+  "bankMargin": 3,
+  "edge": 1.2,
+  "waterLevel": 0.52,
+  "ragged": 0.9,
+  "noiseScale": 5,
+  "shallow": 0.9,
+  "clear": 3,
+  "mouth": 16,
+  "mouthDepth": 2,
+  "_mouthNote": "2026-12-02: within mouth units of a river or lake a stream fills to full water and its depth runs along the channel (mouthDepth per unit in from its edge), so the shore line does not cross the mouth"
+ },
  "ford": {
   "_note": "Overrides world_paint.json ford (replaces the whole object): size of the river_ford stepping-stone art in world units, shrunk from 70 to 14 (80% smaller), and the widest river that gets stones (0 = no stones; 2026-11-04: they looked out of place, the gravel bar alone marks the ford).",
   "size": 14,
