@@ -41,7 +41,7 @@ const has = (casts, kind) => casts.some(c => c.kind === kind);
   assert.equal(k.ticks, Math.round(t.A.fuse * 20), `fuse ${t.A.fuse} s`);
   console.log('  keg ok', b.r);
 }
-{ // slam: rears windup s (2 s since 2026-12-01, easier to dodge), then a stun for everyone close
+{ // slam: rears windup s (2.5 s since 2026-12-02, easier to dodge), then a stun for everyone close
   const t = arena('hermit_cave'); t.step(20 * 7);
   assert.ok(has(t.casts, 'bossRear') && has(t.casts, 'bossSlam'), 'reared and slammed');
   assert.ok(t.hits.some(h => h.kind === 'bossSlam'), 'the slam hurts');
