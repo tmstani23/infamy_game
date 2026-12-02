@@ -54,16 +54,23 @@
     },
     "species": {
       "deer": { "habitat": { "f": 1, "p": 0.7, "h": 0.6, "b": 0.4, "k": 0.2 }, "weight": 2, "group": [2, 5], "lead": "stag", "leadChance": 0.6, "rest": "doe", "graze": true, "drop": "deer_hide" },
-      "boar": { "habitat": { "f": 1, "b": 1, "h": 0.5, "k": 0.5 }, "weight": 1, "group": [1, 3], "lead": "boar", "rest": "boar", "graze": true, "drop": "boar_hide", "charge": { "seconds": 6, "giveUp": 10 } },
+      "boar": { "habitat": { "f": 1, "b": 1, "h": 0.5, "k": 0.5 }, "weight": 1, "group": [3, 7], "lead": "boar_sow", "rest": "boar_young", "graze": true, "drop": "boar_hide", "charge": { "seconds": 6, "giveUp": 10 },
+        "lone": { "_note": "Sounders (2026-12-02): a sow and her young; about loneChance of boar groups are one old tusker on his own (type boar), who charges for his own charge.seconds", "chance": 0.3, "type": "boar" },
+        "herd": { "_note": "A sounder keeps close round the sow (spread), drifts as she moves (drift) and, in forest or bamboo (fileOn), trails behind her in single file (fileGap apart). Boar are night animals: by day they wander dayWander x as far and rest dayRest x as long, at night nightWander x and nightRest x.", "spread": 5, "drift": 12, "file": true, "fileOn": ["f", "b"], "fileGap": 1.7, "dayWander": 0.4, "dayRest": 2.5, "nightWander": 1.4, "nightRest": 0.6 } },
       "wolf": { "predator": "pack", "habitat": {}, "group": [3, 4], "lead": "wolf", "rest": "wolf", "drop": "wolf_pelt", "gear": { "_note": "W7: about 1 kill in 4 to 5 gives a wearable (src/sim/gear_catalog.js FRONTIER_GEAR)", "chance": 0.22, "items": ["wolf_fur_cloak", "wolf_fang_charm"] } },
-      "bear": { "predator": "lone", "habitat": {}, "group": [1, 1], "lead": "bear", "rest": "bear", "drop": "bear_hide", "extra": { "bear_gall": 0.35 }, "gear": { "chance": 0.22, "items": ["bear_hide_coat", "bear_claw_charm"] } },
-      "horse": { "habitat": { "p": 1, "h": 0.3 }, "weight": 1, "group": [3, 6], "lead": "wild_stallion", "leadChance": 0.7, "rest": "wild_mare", "graze": true, "catchable": true,
+      "bear": { "predator": "lone", "habitat": {}, "group": [1, 1], "lead": "bear", "rest": "bear", "roam": 80, "drop": "bear_hide", "toDeath": true,
+        "stand": { "_note": "Bears (2026-12-02): by day one that is come upon does not run. It turns, rears up (its attack clip) for seconds and then lumbers off at a walk, away. fear is how near (before predators.fearScale) sets it off. toDeath: once hit, it fights the clan to the death (no breaking off when hurt or before a crowd, no time limit; only losing them ends it).", "seconds": 2.5, "away": [25, 40] },
+        "fear": { "walk": 34, "run": 34, "mounted": 34, "crew": 34, "hidden": 10 }, "extra": { "bear_gall": 0.35 }, "gear": { "chance": 0.22, "items": ["bear_hide_coat", "bear_claw_charm"] } },
+      "horse": { "habitat": { "p": 1, "h": 0.3 }, "weight": 1, "group": [4, 8], "big": { "chance": 0.15, "group": [10, 12] }, "lead": "wild_stallion", "leadChance": 1, "rest": "wild_mare", "graze": true, "catchable": true,
+        "herd": { "_note": "Herds (2026-12-02): the mares graze round the lead stallion (spread) and the herd drifts as he moves (drift). Every run.every seconds (fewer at night, run.night x the chance) he takes them off at a gallop for run.distance over open ground (run.ground), each keeping her place in the bunch, then they graze again. A horse run down until spent drops out of the herd and stands on her own (catchable on foot).", "spread": 9, "drift": 16, "run": { "every": [120, 240], "distance": [40, 80], "night": 0.3, "ground": ["p", "h"] } },
         "fear": { "_note": "Wild horses (W6): the hero walking (Shift) can creep right up to her head (catch.reach); running, riding or crew near make the herd bolt", "walk": 1.5, "run": 14, "mounted": 14, "hidden": 1, "crew": 18 } }
     },
     "types": {
       "stag": { "sprite": "stag", "name": "Stag", "hp": 90, "damage": 0, "attackRange": 1.4, "attackSpeed": 1.2, "walk": 1.5, "run": 8, "radius": 0.45 },
       "doe": { "sprite": "doe", "name": "Doe", "hp": 70, "damage": 0, "attackRange": 1.3, "attackSpeed": 1.2, "walk": 1.5, "run": 8.2, "radius": 0.4 },
-      "boar": { "sprite": "boar", "name": "Boar", "hp": 280, "damage": 16, "attackRange": 1.3, "attackSpeed": 1.1, "critChance": 0.1, "critMultiplier": 1.6, "walk": 1.2, "run": 6.5, "radius": 0.45 },
+      "boar": { "sprite": "boar", "name": "Old tusker", "chargeSeconds": 10, "hp": 280, "damage": 16, "attackRange": 1.3, "attackSpeed": 1.1, "critChance": 0.1, "critMultiplier": 1.6, "walk": 1.2, "run": 6.5, "radius": 0.45 },
+      "boar_sow": { "sprite": "boar", "name": "Wild sow", "hp": 240, "damage": 14, "attackRange": 1.3, "attackSpeed": 1.1, "critChance": 0.1, "critMultiplier": 1.6, "walk": 1.2, "run": 6.5, "radius": 0.45 },
+      "boar_young": { "sprite": "boar_young", "name": "Young boar", "young": true, "hp": 90, "damage": 6, "attackRange": 1.1, "attackSpeed": 1.0, "walk": 1.3, "run": 6.8, "radius": 0.3 },
       "wolf": { "sprite": "wolf", "name": "Wolf", "hp": 150, "damage": 14, "attackRange": 1.3, "attackSpeed": 0.8, "critChance": 0.1, "critMultiplier": 1.6, "walk": 1.6, "run": 7.5, "radius": 0.4 },
       "bear": { "sprite": "bear", "name": "Bear", "hp": 900, "damage": 24, "attackRange": 1.9, "attackSpeed": 1.6, "critChance": 0.1, "critMultiplier": 1.5, "walk": 1.3, "run": 6, "radius": 0.8 },
       "wild_mare": { "sprite": "mare", "tamed": "mare_saddled", "name": "Wild horse", "hp": 300, "damage": 0, "attackRange": 1.5, "attackSpeed": 1.2, "walk": 1.6, "run": 9, "radius": 0.6 },
@@ -75,11 +82,11 @@
       "stag": [[0.96, 0.95, 1.0], [0.86, 0.75, 0.7]],
       "wild_mare": [[1.08, 1.03, 0.97], [0.52, 0.47, 0.45]], "wild_stallion": [[1.08, 1.03, 0.97], [0.52, 0.47, 0.45]], "horse": [[1.08, 1.03, 0.97], [0.52, 0.47, 0.45]],
       "doe": [[0.96, 0.95, 1.0], [0.86, 0.75, 0.7]],
-      "boar": [[1.12, 1.04, 0.96], [0.92, 0.92, 0.94]],
+      "boar": [[1.12, 1.04, 0.96], [0.92, 0.92, 0.94]], "boar_sow": [[1.12, 1.04, 0.96], [0.92, 0.92, 0.94]], "boar_young": [[1.2, 1.1, 1.0], [1.0, 0.96, 0.94]],
       "wolf": [[1.04, 1.02, 1.02], [0.9, 0.84, 0.78]],
       "bear": [[1.0, 1.0, 1.0], [0.95, 0.84, 0.76]]
     },
-    "grey": { "_note": "How much colour comes out of the raw sprite before the coat shade (0 none, 1 all): the deer renders read too orange (critic 2026-11-24).", "stag": 0.35, "doe": 0.35, "boar": 0.15, "wolf": 0.1, "bear": 0 },
+    "grey": { "_note": "How much colour comes out of the raw sprite before the coat shade (0 none, 1 all): the deer renders read too orange (critic 2026-11-24).", "stag": 0.35, "doe": 0.35, "boar": 0.15, "boar_sow": 0.15, "boar_young": 0.1, "wolf": 0.1, "bear": 0 },
     "catch": { "_note": "Catching wild horses (W6): Space within reach (on foot at her head, of a calm horse) or rideReach (riding alongside) starts a castSeconds catch (2026-11-26): the hero holds a plain pole to her neck (no rope, no loop, nothing thrown, 2026-11-24) while she stands and glows; moving more than standRange on foot (or past rideReach + 1 riding), a hit or Space again ends it and she bolts. Names for the caught horses.", "reach": 3, "rideReach": 3.5, "castSeconds": 1.5, "standRange": 0.6,
       "names": ["Kaze", "Hayate", "Arashi", "Kumo", "Tsuki", "Hoshi", "Yuki", "Kasumi", "Shiro", "Kuro", "Hana", "Sora", "Nagi", "Raiden", "Momiji", "Asagiri"] },
     "market": {"_note": "Selling hides (W5): the hero presses Space within reach of a built market in one of his towns; ryo each, placeholders (bear pays more than wolf, wolf more than boar, boar more than deer).", "reach": 12, "prices": {"deer_hide": 25, "boar_hide": 40, "wolf_pelt": 70, "bear_hide": 180, "bear_gall": 120}},
@@ -87,9 +94,9 @@
     "predators": {
       "_note": "W4 placeholders (to tune in play; 2026-11-27: less rare, more dens, more night hunts). dens: per region of world.json, the spots most surrounded by den ground (share of samples within look), awayFrom sites, camps and the capital, gap apart. A den's animals are on the map while one of the player's units is within wakeDistance (off past sleepDistance). howl: chance per think per wolf den within range, at night. hunt: chance per think at night (times dayFactor by day; loneChance for a bear) on a group of at most smallGroup within range; wolves bite and fall back (biteBack seconds, backOff units) and break off at breakAt of the pack (a bear at loneBreakAt health), when more than bigGroup are close, or after seconds.",
       "wakeDistance": 380, "sleepDistance": 460, "spawnClear": 55, "denRestDays": 1, "roam": 30, "fearScale": 0.6, "breakDistance": 60, "calmSeconds": 60,
-      "dens": { "perRegion": { "bear": 2, "wolf": 4 }, "habitat": { "f": 1, "m": 1, "n": 0.7, "h": 0.4, "b": 0.6 }, "minShare": 0.6, "step": 125, "look": 150, "awayFrom": 400, "gap": 300, "range": 220 },
+      "dens": { "perRegion": { "bear": 3, "wolf": 4 }, "awayFromKind": { "bear": 250 }, "habitat": { "f": 1, "m": 1, "n": 0.7, "h": 0.4, "b": 0.6 }, "minShare": 0.6, "step": 125, "look": 150, "awayFrom": 400, "gap": 300, "range": 220 },
       "howl": { "chance": 0.02, "range": 900 },
-      "hunt": { "chance": 0.5, "loneChance": 0.2, "dayFactor": 0.04, "workerChance": 0.25, "range": 260, "groupRadius": 18, "smallGroup": 8, "bigGroup": 9, "closeIn": 14, "stalkSeconds": 120, "reach": 30, "lose": 70, "seconds": 90, "biteBack": [1.5, 3], "backOff": 6, "breakAt": 0.5, "loneBreakAt": 0.3, "lowAt": 0.25, "breakRun": [12, 18], "limpSeconds": [2.5, 4], "lastSeconds": 6 }
+      "hunt": { "chance": 0.5, "loneChance": 0.4, "dayFactor": 0.04, "workerChance": 0.25, "range": 260, "groupRadius": 18, "smallGroup": 8, "bigGroup": 9, "closeIn": 14, "stalkSeconds": 120, "reach": 30, "lose": 70, "seconds": 90, "biteBack": [1.5, 3], "backOff": 6, "breakAt": 0.5, "loneBreakAt": 0.3, "lowAt": 0.25, "breakRun": [12, 18], "limpSeconds": [2.5, 4], "lastSeconds": 6 }
     }
   },
   "folk": {

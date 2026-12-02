@@ -43,7 +43,8 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
   const speciesOf = e => SP[e?.species];
   const predator = e => !!speciesOf(e)?.predator;
   // a boss and a guarded place's own predators (the pale wolf's pack) fight to the end: no falling back, no limping off, no running (2026-12-01)
-  const fierce = e => !!e.boss || (!!e.guarded && predator(e));
+  // a bear that was hit (species toDeath, 2026-12-02) too: it fights that clan to the death, only losing them ends it
+  const fierce = e => !!e.boss || (!!e.guarded && predator(e)) || !!e.wm?.toDeath;
   const animals = () => Object.values(state.entities).filter(e => e.wildlife);
   const alive = e => e && !e.dead && !e.downed;
   // somebody on the island that animals mind (anyone but another animal and the ones tucked away)
@@ -54,6 +55,20 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
   const cellKey = (x, z) => { const c = R.restCell ?? 100; return `${Math.floor(x / c)}_${Math.floor(z / c)}`; };
   const activeChunk = (x, z) => { const ids = areas.activeIds(); return ids.includes(areas.chunkId(...areas.chunkOf(x, z))); };
   const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  // Herds and sounders (2026-12-02, species "herd"): each member's e.wm.herd is its group's id, the lead has e.wm.lead.
+  // leaders (herd id -> lead) is worked out once a tick; a herd that lost its lead takes the next one.
+  let leaders = {};
+  function findLeaders() {
+    leaders = {};
+    for (const e of animals()) { const h = e.wm?.herd; if (h == null || !alive(e)) continue; const c = leaders[h]; if (!c || (e.wm.lead && !c.wm.lead)) leaders[h] = e; }
+    for (const l of Object.values(leaders)) if (!l.wm.lead) { l.wm.lead = true; l.wm.runAt = state.tick + secs(range(speciesOf(l)?.herd?.run?.every || [120, 240])); }
+  }
+  const leadOf = e => { const h = e?.wm?.herd, l = h != null ? leaders[h] : null; return l && l !== e && alive(l) ? l : null; };
+  const herdOf = e => e?.wm?.herd == null ? [] : animals().filter(o => alive(o) && o.wm?.herd === e.wm.herd);
+  const typeOf = e => data?.types?.[e?.type] || {};
+  // how far a herd animal wanders and how long it rests, by day or night (boar are night animals)
+  const roamK = e => { const H = speciesOf(e)?.herd; return H ? (state.night ? H.nightWander ?? 1 : H.dayWander ?? 1) : 1; };
+  const restK = e => { const H = speciesOf(e)?.herd; return H ? (state.night ? H.nightRest ?? 1 : H.dayRest ?? 1) : 1; };
   // the world map's name for a spot: the region whose box holds it, else the nearest region
   const regionName = (x, z) => {
     let best = null, bd = Infinity;
@@ -87,20 +102,26 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
 
   // Put one group of a species down at (x, z): a herd, a sounder, a pack or a bear
   function place(kind, x, z, extra = {}) {
-    const sp = SP[kind], n = Math.round(range(sp.group || [1, 1])), home = areas.nav.nearestFree(x, z);
+    const sp = SP[kind], lone = !!sp.lone && rng() < (sp.lone.chance ?? 0);   // an old tusker on his own (2026-12-02)
+    const n = lone ? 1 : Math.round(range(sp.big && rng() < (sp.big.chance ?? 0) ? sp.big.group : sp.group || [1, 1])), home = areas.nav.nearestFree(x, z);
     if (!home) return [];
     const ids = [];
     for (let i = 0; i < n; i++) {
-      const type = i === 0 && sp.lead && rng() < (sp.leadChance ?? 1) ? sp.lead : sp.rest || sp.lead;
+      const type = lone ? sp.lone.type || sp.lead : i === 0 && sp.lead && rng() < (sp.leadChance ?? 1) ? sp.lead : sp.rest || sp.lead;
       const t = rng() * Math.PI * 2, r = i ? 1.5 + rng() * 2.5 : 0;
       const p = areas.nav.nearestFree(home[0] + Math.cos(t) * r, home[1] + Math.sin(t) * r);
       if (!p || Math.hypot(p[0] - home[0], p[1] - home[1]) > 8) continue;
       const st = statsOf(type);
       ids.push(spawn(type, st.sprite || type, p[0], p[1], { owner: WILDLIFE, wild: true, wildlife: true, species: kind, name: st.name,
         place: 'world', area: 'world', dir: Math.floor(rng() * 8), coat: [+rng().toFixed(3), +rng().toFixed(3)],
-        wm: { mode: 'idle', until: state.tick + secs(range(R.graze || [4, 10])), home: [p[0], p[1]], ...extra } }));
+        wm: { mode: 'idle', until: state.tick + secs(range(R.graze || [4, 10])), home: [p[0], p[1]], rank: i, ...extra } }));
     }
     for (const id of ids) if (state.entities[id]) state.entities[id].wm.size = ids.length;
+    if (sp.herd && ids.length > 1) {   // a herd: one lead, the rest keep round it
+      for (const id of ids) if (state.entities[id]) state.entities[id].wm.herd = ids[0];
+      const l = state.entities[ids[0]];
+      if (l) Object.assign(l.wm, { lead: true, runAt: state.tick + secs(range(sp.herd.run?.every || [120, 240])) });
+    }
     return ids;
   }
 
@@ -130,13 +151,16 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
     denList = [];
     const D = P.dens || {}, hab = D.habitat || { f: 1, m: 1 }, per = D.perRegion || {}, step = D.step ?? 125, look = D.look ?? 150;
     const avoid = [...(world?.sites || []), ...(world?.camps || []), world?.capital].filter(p => p && Number.isFinite(p.x));
+    // bears may den nearer the sites than wolves (awayFromKind, 2026-12-02: nobody ever saw one)
+    const awayOf = k => D.awayFromKind?.[k] ?? D.awayFrom ?? 400, minAway = Math.min(...Object.keys(per).map(awayOf));
     for (const r of world?.regions || []) {
       const [x0, z0, x1, z1] = r.box, cands = [];
       for (let z = z0 + look; z <= z1 - look; z += step) for (let x = x0 + look; x <= x1 - look; x += step) {
-        if (avoid.some(p => Math.hypot(p.x - x, p.z - z) < (D.awayFrom ?? 400))) continue;
+        const near = Math.min(...avoid.map(p => Math.hypot(p.x - x, p.z - z)), Infinity);
+        if (near < minAway) continue;
         let n = 0, m = 0;
         for (let dz = -look; dz <= look; dz += 50) for (let dx = -look; dx <= look; dx += 50) { m++; n += hab[terrainAt(x + dx, z + dz)] ?? 0; }
-        if (n / m >= (D.minShare ?? 0.6)) cands.push({ x, z, s: n / m });
+        if (n / m >= (D.minShare ?? 0.6)) cands.push({ x, z, s: n / m, near });
       }
       cands.sort((a, b) => b.s - a.s || a.z - b.z || a.x - b.x);
       const taken = [];
@@ -144,7 +168,7 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
         let k = 0;
         for (const c of cands) {
           if (k >= count) break;
-          if (taken.some(t => dist(t, c) < (D.gap ?? 350))) continue;
+          if (c.near < awayOf(kind) || taken.some(t => dist(t, c) < (D.gap ?? 350))) continue;
           taken.push(c); denList.push({ id: `${r.id}_${kind}${k}`, kind, x: c.x, z: c.z }); k++;
         }
       }
@@ -242,7 +266,7 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
   function endHunt(d, pack, run) {
     for (const e of pack) {
       delete e.angry; delete e.swing;
-      const m = e.wm; delete m.prey; delete m.clan; delete m.huntEnd; delete m.provoked; delete m.allOut;
+      const m = e.wm; delete m.prey; delete m.clan; delete m.huntEnd; delete m.provoked; delete m.allOut; delete m.toDeath;
       stopPath(e);
       if (!run) { Object.assign(m, { mode: 'idle', until: state.tick + secs(range(R.alert || [3, 6])) }); continue; }
       // run back toward the den, well away from the fight
@@ -253,7 +277,8 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
   }
 
   // Run from (fx, fz): a spot fleeDistance away, roughly straight away from it; the herd mates near it go too
-  function flee(e, fx, fz, herd = true) {
+  // to: where to run (a herd mate keeps its place in the bunch); herd: this one was scared itself (it tires) and its mates go too
+  function flee(e, fx, fz, herd = true, to = null) {
     const m = e.wm;
     if (!m || (m.mode === 'flee' && state.tick < m.until - secs(1))) return;
     if (e.guarded) return;   // a place's own beasts never run: the white boar at the fallen mine, the pale wolf's pack (2026-12-01)
@@ -262,12 +287,13 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
     if (!predator(e) && (m.flights || 0) + 1 >= (T.spentAt ?? 4) && state.tick - (m.lastFlee ?? -1e9) < secs(T.window ?? 30) && state.tick - (m.spentFrom ?? -1e9) > secs(T.spentGap ?? 10)) {
       Object.assign(m, { mode: 'idle', until: state.tick + secs(T.spentSeconds ?? 5), spent: state.tick + secs(T.spentSeconds ?? 5), spentFrom: state.tick, flights: Math.max(0, (T.spentAt ?? 4) - 2) });
       stopPath(e);
+      if (m.herd != null) { delete m.herd; delete m.lead; delete m.runAt; }   // run down: she drops out of the herd and stands on her own (2026-12-02)
       return;
     }
     const base = Math.atan2(e.z - fz, e.x - fx) + (rng() - 0.5) * 0.8, d = range(R.fleeDistance || [26, 40]);
-    const p = areas.nav.nearestFree(e.x + Math.cos(base) * d, e.z + Math.sin(base) * d) || [e.x + Math.cos(base) * d, e.z + Math.sin(base) * d];
+    const p = (to && areas.nav.nearestFree(to[0], to[1])) || areas.nav.nearestFree(e.x + Math.cos(base) * d, e.z + Math.sin(base) * d) || [e.x + Math.cos(base) * d, e.z + Math.sin(base) * d];
     Object.assign(m, { mode: 'flee', x: p[0], z: p[1], until: state.tick + secs(range(R.flee || [5, 9])), from: [fx, fz] });
-    if (!predator(e)) {   // a deer or boar run off again and again tires, and a hurt one runs slower (2026-11-24: a doe could never be caught)
+    if (!predator(e) && herd) {   // a deer or boar run off again and again tires, and a hurt one runs slower (2026-11-24: a doe could never be caught); only the one chased (2026-12-02: so a herd's mates outrun a tiring one)
       m.flights = m.lastFlee != null && state.tick - m.lastFlee < secs(T.window ?? 30) ? (m.flights || 0) + 1 : 0;
       m.lastFlee = state.tick;
       pace(e);
@@ -276,7 +302,15 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
     stopPath(e);
     if (!predator(e) && (!m.alarmed || state.tick - m.alarmed > secs(4))) { m.alarmed = state.tick; state.casts.push({ kind: 'wildAlarm', species: e.species, a: e.id, x: e.x, z: e.z, place: e.place }); }
     if (!herd) return;
-    for (const o of animals()) if (o !== e && alive(o) && o.species === e.species && o.wm?.mode !== 'charge' && !hunting(o) && Math.hypot(o.x - e.x, o.z - e.z) <= (R.herdRadius ?? 10)) flee(o, fx, fz, false);
+    // the ones near go too; its own herd (farther) runs the same way, each keeping its place in the bunch
+    const cap = speciesOf(e)?.herd?.spread ?? 8;
+    for (const o of animals()) {
+      if (o === e || !alive(o) || o.species !== e.species || o.wm?.mode === 'charge' || hunting(o)) continue;
+      const mate = m.herd != null && o.wm?.herd === m.herd, dd = Math.hypot(o.x - e.x, o.z - e.z);
+      if (dd > (R.herdRadius ?? 10) * (mate ? 3 : 1)) continue;
+      const k = mate && dd > cap ? cap / dd : 1;
+      flee(o, fx, fz, false, mate ? [p[0] + (o.x - e.x) * k, p[1] + (o.z - e.z) * k] : null);
+    }
   }
   const hunting = e => ['stalk', 'hunt', 'back', 'limp', 'last'].includes(e.wm?.mode);
   // the prey a clan was warned about (startHunt): tell the clan if it fell, forget it once the hunt is over
@@ -305,16 +339,28 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
       if (!hunting(t) || t.wm.clan !== clan) { const all = pack.length ? pack : [t]; const calm = (t.wm.calm ?? -1) > state.tick; startHunt(d || { id: null, kind: t.species }, all, clan, by, true); for (const e of all) if (e.boss || (!calm && !t.guarded)) e.wm.allOut = true; }   // (not a pack you just drove off, hit as it runs, nor a guarded place's pack: 2026-11-28, it bites and falls back)
       else for (const e of pack) { e.wm.mode = e.wm.mode === 'stalk' ? 'hunt' : e.wm.mode; e.wm.provoked = true;
         if (e.wm.allOut) { const until = state.tick + secs(P.hunt?.seconds ?? 90); e.wm.huntEnd = Math.max(e.wm.huntEnd ?? 0, until); (e.angry ||= {})[clan] = Math.max(e.angry[clan] ?? 0, until); } }   // all out: every hit keeps the fight going
+      if (sp.toDeath) for (const e of pack.length ? pack : [t]) Object.assign(e.wm, { toDeath: true, allOut: true });   // a bear you hit fights you to the death (2026-12-02)
+      return;
+    }
+    if (sp?.charge && clan && typeOf(t).young) {   // a young boar squeals and runs; its mother comes for whoever hit it (2026-12-02)
+      const mum = leadOf(t);
+      if (mum && !typeOf(mum).young && dist(mum, t) <= 25) charge(mum, clan);
+      flee(t, by?.x ?? t.x - 1, by?.z ?? t.z);
       return;
     }
     if (sp?.charge && clan) {
-      const span = secs(t.guarded ? 600 : sp.charge.seconds ?? 6);   // a guarded place's boar keeps at it until nobody is left near
-      (t.angry ||= {})[clan] = state.tick + span;
-      if (t.guarded) t.wm.chargeEnd = state.tick + span;
-      if (t.wm.mode !== 'charge') { t.wm.mode = 'charge'; t.wm.chargeEnd = state.tick + span; state.casts.push({ kind: 'wildCharge', species: t.species, a: t.id, x: t.x, z: t.z, place: t.place }); }
+      charge(t, clan);
+      for (const o of herdOf(t)) if (o !== t && typeOf(o).young) flee(o, by?.x ?? t.x - 1, by?.z ?? t.z, false);   // her young scatter
       return;
     }
     flee(t, by?.x ?? t.x - 1, by?.z ?? t.z);
+  }
+  // a boar goes for that clan: a guarded place's boar keeps at it until nobody is left near, an old tusker longer than a sow
+  function charge(t, clan) {
+    const span = secs(t.guarded ? 600 : typeOf(t).chargeSeconds ?? speciesOf(t)?.charge?.seconds ?? 6);
+    (t.angry ||= {})[clan] = state.tick + span;
+    if (t.guarded) t.wm.chargeEnd = state.tick + span;
+    if (t.wm.mode !== 'charge') { t.wm.mode = 'charge'; t.wm.chargeEnd = state.tick + span; state.casts.push({ kind: 'wildCharge', species: t.species, a: t.id, x: t.x, z: t.z, place: t.place }); }
   }
 
   // Killed (sim/combat.js): the hide goes to the killer's clan at once, and the view flies it to the hero
@@ -441,7 +487,7 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
   // one wolf leaves the fight for good (its last bite done): back toward its den, well away, and calm a while
   function runOff(e) {
     const m = e.wm, d = m.den && denOf(m.den);
-    delete e.angry; delete e.swing; delete m.prey; delete m.clan; delete m.huntEnd; delete m.provoked; delete m.allOut; delete m.bit;
+    delete e.angry; delete e.swing; delete m.prey; delete m.clan; delete m.huntEnd; delete m.provoked; delete m.allOut; delete m.bit; delete m.toDeath;
     stopPath(e);
     const a = d ? Math.atan2(d.z - e.z, d.x - e.x) + (rng() - 0.5) * 0.6 : rng() * Math.PI * 2, r = P.breakDistance ?? 60;
     const p = areas.nav.nearestFree(e.x + Math.cos(a) * r, e.z + Math.sin(a) * r) || (d ? [d.x, d.z] : [e.x, e.z]);
@@ -451,7 +497,7 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
   function stuck(e) {
     const m = e.wm;
     if ((m.stuck = (m.stuck || 0) + 1) < secs(2)) return;
-    delete e.angry; delete m.stuck; delete m.prey; delete m.clan; delete m.huntEnd; delete m.provoked; delete m.allOut;
+    delete e.angry; delete m.stuck; delete m.prey; delete m.clan; delete m.huntEnd; delete m.provoked; delete m.allOut; delete m.toDeath;
     stopPath(e); Object.assign(m, { mode: 'idle', until: state.tick + secs(range(R.alert || [3, 6])), calm: state.tick + secs((P.calmSeconds ?? 60) * 3) });
   }
   // Close in on t (the whole way, else by way of a nearer point)
@@ -484,11 +530,37 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
     if ((state.tick + (+e.id || 0)) % 5 === 0) {
       if (m.pace && m.mode !== 'flee') pace(e);   // rested
       const f = fearOf(e, people) || noise.find(([x, z, r]) => Math.hypot(x - e.x, z - e.z) <= r);
-      if (f) flee(e, f[0], f[1]);
+      if (f && !stand(e, f)) flee(e, f[0], f[1]);
     }
-    if (m.mode === 'flee') {
+    if (m.mode === 'stand') {   // a bear come upon by day rears up, then lumbers off away from them
+      e.anim = 'attack';
+      if (state.tick < m.until) return;
+      const [fx, fz] = m.from || [e.x - 1, e.z], a = Math.atan2(e.z - fz, e.x - fx) + (rng() - 0.5) * 0.6, r = range(speciesOf(e)?.stand?.away || [25, 40]);
+      const p = areas.nav.nearestFree(e.x + Math.cos(a) * r, e.z + Math.sin(a) * r);
+      delete m.from;
+      Object.assign(m, p ? { mode: 'walk', x: p[0], z: p[1], until: state.tick + secs(r / (unit.walk || 1) * 2 + 4) } : { mode: 'idle', until: state.tick + secs(3) });
+      return;
+    }
+    if (m.mode === 'trail') {   // a young boar in the woods: in single file behind its mother
+      const lead = leadOf(e), H = speciesOf(e)?.herd || {};
+      if (!lead || lead.wm.mode !== 'walk') { stopPath(e); Object.assign(m, { mode: 'idle', until: state.tick + secs(range([1, 3])) }); delete m.tx; return; }
+      if (m.tx == null || (state.tick + (+e.id || 0)) % 10 === 0) {
+        const hx = lead.wm.x - lead.x, hz = lead.wm.z - lead.z, l = Math.hypot(hx, hz) || 1, back = (H.fileGap ?? 1.7) * Math.max(1, m.rank || 1);
+        const q = areas.nav.nearestFree(lead.x - hx / l * back, lead.z - hz / l * back) || [lead.x, lead.z];
+        m.tx = q[0]; m.tz = q[1];
+      }
+      if (Math.hypot(m.tx - e.x, m.tz - e.z) < 0.6) { stopPath(e); e.anim = 'idle'; return; }
+      if (!moveTo(e, unit, m.tx, m.tz, true)) { stopPath(e); Object.assign(m, { mode: 'idle', until: state.tick + secs(2) }); delete m.tx; }
+      return;
+    }
+    if (m.mode === 'flee' || m.mode === 'gallop') {
       if (Math.hypot(m.x - e.x, m.z - e.z) < 0.8 || state.tick > m.until || !moveTo(e, unit, m.x, m.z, false)) {
         stopPath(e);
+        if (m.mode === 'gallop') {   // the run is over: they graze where it took them
+          m.home = [e.x, e.z];
+          Object.assign(m, { mode: speciesOf(e)?.graze ? 'graze' : 'idle', until: state.tick + secs(range(R.graze || [4, 10]) * restK(e)) });
+          return;
+        }
         m.home = [e.x, e.z];   // a new home here, away from whatever scared it
         const d = m.den && denOf(m.den);
         if (d && Math.hypot(d.x - e.x, d.z - e.z) > (P.dens?.range ?? 220)) m.home = areas.nav.nearestFree(d.x, d.z) || m.home;   // a den animal goes back to its range
@@ -505,7 +577,8 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
         delete m.lx; delete m.lz; delete m.still;
         stopPath(e);
         const graze = !!speciesOf(e)?.graze && rng() < 0.6;
-        Object.assign(m, { mode: graze ? 'graze' : 'idle', until: state.tick + secs(range(R.graze || [4, 10])) });
+        if (m.lead) m.home = [e.x, e.z];   // a herd's lead: the herd drifts with it
+        Object.assign(m, { mode: graze ? 'graze' : 'idle', until: state.tick + secs(range(R.graze || [4, 10]) * restK(e)) });
       }
       return;
     }
@@ -515,11 +588,59 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
     const friend = m.friend && state.entities[m.friend];
     if (m.friend && !friend) delete m.friend;
     if (friend) { m.home = [friend.x, friend.z]; if (Math.hypot(friend.x - e.x, friend.z - e.z) > (R.friendReach ?? 7)) m.until = Math.min(m.until, state.tick); }
+    // a herd (2026-12-02): the rest keep round their lead (a sounder in the woods follows her in single file); the lead drifts and now and then takes them off at a gallop
+    const H = speciesOf(e)?.herd, lead = !friend && H ? leadOf(e) : null;
+    if (lead) {
+      m.home = [lead.x, lead.z];
+      if (H.file && lead.wm.mode === 'walk' && (H.fileOn || []).includes(terrainAt(lead.x, lead.z))) { m.mode = 'trail'; delete m.tx; return; }
+      if (Math.hypot(lead.x - e.x, lead.z - e.z) > (H.spread ?? 8)) m.until = Math.min(m.until, state.tick);
+    }
     if (state.tick < m.until) return;
-    const ang = rng() * Math.PI * 2, d = friend ? 2 + rng() * ((R.friendReach ?? 7) - 3) : rng() * (e.guarded ? P.guardedRoam ?? 12 : predator(e) ? P.roam ?? 30 : R.wander ?? 10);   // a guarded place's beasts stay well inside its leash (2026-12-01)
-    const p = areas.nav.nearestFree(m.home[0] + Math.cos(ang) * d, m.home[1] + Math.sin(ang) * d);
+    if (H && m.lead && !friend && herdRun(e, H)) return;
+    const drift = H && m.lead && !friend, from = drift ? [e.x, e.z] : m.home;
+    const ang = rng() * Math.PI * 2, d = friend ? 2 + rng() * ((R.friendReach ?? 7) - 3) : lead ? 1.5 + rng() * Math.max(0, (H.spread ?? 8) - 1.5) : drift ? rng() * (H.drift ?? 12) * roamK(e)
+      : rng() * (e.guarded ? P.guardedRoam ?? 12 : predator(e) ? speciesOf(e)?.roam ?? P.roam ?? 30 : (R.wander ?? 10) * roamK(e));   // a guarded place's beasts stay well inside its leash (2026-12-01)
+    let p = areas.nav.nearestFree(from[0] + Math.cos(ang) * d, from[1] + Math.sin(ang) * d);
+    if (p && drift && settled(p[0], p[1])) p = areas.nav.nearestFree(m.home[0], m.home[1]);   // never drifting into a town
     if (!p) { m.until = state.tick + secs(2); return; }
     Object.assign(m, { mode: 'walk', x: p[0], z: p[1], until: state.tick + secs(Math.hypot(p[0] - e.x, p[1] - e.z) / (unit.walk || 1) * 2 + 4) });
+  }
+
+  // A bear by day (species stand, 2026-12-02): it does not run from them. It turns to them and rears up, then
+  // lumbers off (mode 'stand', then a walk away); it will not do it again for a little while. True when it stands.
+  function stand(e, f) {
+    const S = speciesOf(e)?.stand, m = e.wm;
+    if (!S || state.night) return false;
+    if (m.mode === 'stand' || (m.standGap ?? -1) > state.tick) return true;
+    stopPath(e);
+    e.dir = dirIndex(f[0] - e.x, f[1] - e.z);
+    Object.assign(m, { mode: 'stand', until: state.tick + secs(S.seconds ?? 2.5), from: [f[0], f[1]], standGap: state.tick + secs((S.seconds ?? 2.5) + (S.gap ?? 15)) });
+    return true;
+  }
+  // A herd's run (species herd.run, 2026-12-02): every so often the lead takes the herd off at a gallop over open
+  // ground, each keeping its place in the bunch (mode 'gallop'); fewer at night. True when they set off.
+  function herdRun(e, H) {
+    const Rn = H.run;
+    if (!Rn || (e.wm.runAt ?? Infinity) > state.tick) return false;
+    e.wm.runAt = state.tick + secs(range(Rn.every || [120, 240]));
+    if (state.night && rng() >= (Rn.night ?? 0.3)) return false;
+    for (let k = 0; k < 4; k++) {
+      const a = rng() * Math.PI * 2, d = range(Rn.distance || [40, 80]), x = e.x + Math.cos(a) * d, z = e.z + Math.sin(a) * d;
+      if (!activeChunk(x, z) || settled(x, z) || (Rn.ground && !Rn.ground.includes(terrainAt(x, z)))) continue;
+      const p = areas.nav.nearestFree(x, z);
+      if (!p) continue;
+      const until = state.tick + secs(d / (statsOf(e).run || 8) * 1.6 + 3), cap = H.spread ?? 8;
+      for (const o of herdOf(e)) {
+        if (o !== e && (o.wm.held || o.wm.mode === 'flee' || o.wm.mode === 'charge' || o.wm.spent > state.tick)) continue;
+        let ox = o.x - e.x, oz = o.z - e.z; const l = Math.hypot(ox, oz);
+        if (l > cap) { ox *= cap / l; oz *= cap / l; }
+        const q = o === e ? p : areas.nav.nearestFree(p[0] + ox, p[1] + oz) || p;
+        stopPath(o); delete o.wm.tx;
+        Object.assign(o.wm, { mode: 'gallop', x: q[0], z: q[1], until });
+      }
+      return true;
+    }
+    return false;
   }
 
   // Running or walking in place (2026-12-01, Old Kuma at the Hermit's cave): a path that says go but a body that
@@ -535,7 +656,7 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
       if (p && m.mode !== 'stalk') Object.assign(m, { mode: 'back', x: p[0], z: p[1], until: state.tick + secs(1.5) });
       return;
     }
-    if (m.mode === 'walk' || m.mode === 'flee') Object.assign(m, { mode: 'idle', until: state.tick + secs(range(R.alert || [3, 6])) });
+    if (m.mode === 'walk' || m.mode === 'flee' || m.mode === 'gallop' || m.mode === 'trail') Object.assign(m, { mode: 'idle', until: state.tick + secs(range(R.alert || [3, 6])) });
   }
 
   // Called once per tick after the units moved
@@ -544,6 +665,7 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
     catchTick();
     const people = Object.values(state.entities).filter(p => person(p) && !p.relicUnseen && !p.hidden);   // the fox mask (sim/relics.js): unnoticed until they attack; hidden ones (the lantern's cloud) too
     const noise = noises();
+    findLeaders();
     for (const e of animals()) if (!e.dead) { if (e.wm?.alertPrey != null) watchAlert(e); step(e, people, noise); unstall(e); }
     if (state.tick % THINK !== 0) return;
     const marks = anchors(), all = animals().filter(alive);
@@ -611,7 +733,7 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
     let best = null, bd = Infinity;
     for (const a of animals()) {
       if (!alive(a) || !speciesOf(a)?.catchable || a.angry) continue;
-      if (!(e.mounted || e.ride) && a.wm?.mode === 'flee') continue;
+      if (!(e.mounted || e.ride) && (a.wm?.mode === 'flee' || a.wm?.mode === 'gallop')) continue;   // on foot only a calm one (or one run down)
       const d = dist(a, e);
       if (d <= reach && d < bd) { bd = d; best = a; }
     }

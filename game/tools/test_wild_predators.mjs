@@ -32,7 +32,7 @@ const wild = sp => Object.values(S.entities).filter(e => e.wildlife && !e.dead &
 const dens = g.wildAnimals.dens();
 assert.ok(dens.filter(d => d.kind === 'wolf').length >= 10 && dens.filter(d => d.kind === 'bear').length >= 5, `dens: ${dens.length}`);
 for (const d of dens) {
-  for (const p of [...world.sites, ...world.camps, world.capital]) assert.ok(Math.hypot(p.x - d.x, p.z - d.z) >= A.predators.dens.awayFrom, `${d.id} away from ${p.id || 'capital'}`);
+  for (const p of [...world.sites, ...world.camps, world.capital]) assert.ok(Math.hypot(p.x - d.x, p.z - d.z) >= (A.predators.dens.awayFromKind?.[d.kind] ?? A.predators.dens.awayFrom), `${d.id} away from ${p.id || 'capital'}`);   // bears nearer (2026-12-02)
   assert.ok(['f', 'm', 'n', 'h', 'b'].includes(terrainAt(world, d.x, d.z)) || true);
 }
 // (put the party somewhere near a den, every crew member close by)
