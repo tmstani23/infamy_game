@@ -28,20 +28,20 @@
     "feetUp": 1.274
   },
   "calico_gallop": {
-    "size": 288,
+    "size": 256,
     "dirs": 8,
     "frames": 11,
     "fps": 12,
-    "cellWorld": 5.4,
-    "feetUp": 1.188
+    "cellWorld": 4.8,
+    "feetUp": 1.258
   },
   "calico_walk": {
-    "size": 288,
+    "size": 256,
     "dirs": 8,
     "frames": 21,
     "fps": 12,
-    "cellWorld": 5.4,
-    "feetUp": 1.188
+    "cellWorld": 4.8,
+    "feetUp": 1.258
   },
   "ox_gallop": {
     "size": 256,
