@@ -1,7 +1,8 @@
 // Campfires (world variety P1, 2026-11-25, plan in project files war_build/world_variety/plan.md part F). Island only.
 // Make camp ({ id: <hero id>, type: 'campfire', units?: [ids] }, Shift+T or the action bar button): the hero lights a fire a step ahead of him and
 // sits down; his selected crew (else the crew following him) walk to seats round it and sit. Everyone seated heals
-// rules.campfire.healPerSecond of their max health a second (sim/stats.js regeneration). Refused inside a war circle,
+// rules.campfire.healPerSecond of their max health a second (sim/stats.js regeneration), and so do his own riderless horses
+// within rules.campfire.horseRadius of the lit fire (2026-12-01). Only this made camp heals, not the map's or folk fires. Refused inside a war circle,
 // in a town ring, on a horse, aboard, or within calmSeconds of a hit or a blow. The camp ends when the hero stands up
 // (moves off his seat, any order, Shift+T again), when anyone at it is hit, or when a war circle comes over it. A crew member
 // given another order just gets up and goes. The fire burns down for emberSeconds after (drawn only, render/campfire_fx.js).
@@ -169,6 +170,20 @@ export function createCampfires({ state, rules, nav = () => null, inWarCircle = 
         if (u.sitting) u.dir = dirIndex(f.x - u.x, f.z - u.z);
       }
     }
+    restHorses(r);
+  }
+
+  // your own riderless horses near your lit fire rest too (2026-12-01): e.campRest = the fire's id, sim/stats.js heals them
+  // healPerSecond like a seated crew member. state.campHorses holds who is marked so the flag clears when the fire goes out.
+  function restHorses(r) {
+    const near = new Set(), lit = Object.values(fires()).filter(f => !f.out), rad = r.horseRadius ?? 8;
+    if (lit.length) for (const h of Object.values(state.entities)) {
+      if (h.type !== 'horse' || h.dead || h.downed || h.rider || h.aboard || h.place !== 'world') continue;
+      const f = lit.find(f => (h.horseOwner ?? h.owner) === f.owner && Math.hypot(h.x - f.x, h.z - f.z) <= rad);
+      if (f) { h.campRest = f.id; near.add(h.id); }
+    }
+    for (const id of state.campHorses || []) if (!near.has(id) && state.entities[id]) delete state.entities[id].campRest;
+    if (near.size || state.campHorses?.length) state.campHorses = [...near];
   }
 
   // lit fires near a point (island sight and stealth treat them like the lit campfires of the map)

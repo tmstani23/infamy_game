@@ -1095,10 +1095,11 @@ Goal cards (sim/campaign_goals.js), first town only, after Give him his orders; 
 
 ## Campfires (world variety P1, 2026-11-26)
 Code: sim/campfire.js (numbers in data/units.json campfire), render/campfire_fx.js, test tools/test_campfire.mjs.
-- Shift+N on the island: the hero spends 2 s on "Preparing fire" (castSeconds; overhead PREPARING FIRE bar with rising embers, render/abilityfx.js). Moving, a hit, going down or Shift+N again stops it. Then a fire is lit just ahead of him, he sits, and crew following him (or the selected crew) within 30 walk to seats round it and sit.
-- Seated units heal 2% of max health a second on top of passive recovery (placeholder). The health hover shows "By the campfire".
+- Shift+T on the island: the hero spends 2 s on "Preparing fire" (castSeconds; overhead PREPARING FIRE bar with rising embers, render/abilityfx.js). Moving, a hit, going down or Shift+T again stops it. Then a fire is lit just ahead of him, he sits, and crew following him (or the selected crew) within 30 walk to seats round it and sit.
+- Seated units heal 2% of max health a second (rules.campfire.healPerSecond) on top of passive recovery. Only your own made camp heals; map campfires and folk fires do not. Your own riderless horses within 8 (rules.campfire.horseRadius) of your lit fire heal the same (sim/campfire.js restHorses marks e.campRest). The health hover shows "By the campfire". (2026-12-02)
+- Cue while healing at the fire (2026-12-02): the HP bar brightens toward a warm pale green every 2.5 s and a feathered warm sheen sweeps the filled part every 2 s (render/characters.js setHealth); small warm sparks drift up beside the unit (render/abilityfx.js). A seated unit's bar and name sit 0.75 lower (SIT_BAR_DROP). The seated hero shows a "Resting by the fire" status icon with the rate (sim/stats.js passives).
 - Refused inside a war circle, inside a town ring, aboard or mounted (riders dismount), and within 10 s of a hit or a blow.
-- Camp breaks when anyone at it is hit, the hero moves off his seat or gets any order, Shift+N is pressed again, the hero dies or goes down, or a war circle comes over it. Crew go back to following; a crew member sent elsewhere just gets up and goes.
+- Camp breaks when anyone at it is hit, the hero moves off his seat or gets any order, Shift+T is pressed again, the hero dies or goes down, or a war circle comes over it. Crew go back to following; a crew member sent elsewhere just gets up and goes.
 - One camp per clan: a new camp clears the clan's old fire first, even one still burning down.
 - Every refusal and stop shows as a callout with the reason.
 - The fire burns down over 20 s after camp breaks, then is gone. A lit fire counts as fire light for night sight and stealth.

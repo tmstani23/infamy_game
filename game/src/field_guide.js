@@ -41,8 +41,16 @@ export function fieldGuideData(frontierData, unitsFile) {
     fireLine: !fire ? '' : burn > 0 ? `Fire burns ${Math.round(burn / 20)} seconds, or until workers put it out` : 'Fire burns until workers put it out',
     armory: step > 0 ? `${pct(step)}% less per level against Troops` : '',
     hero: heroX === 1 ? '' : `hit ${heroX === 2 ? 'twice' : `${heroX} times`} as hard on the island`,
+    camp: campLine(unitsFile?.rules?.campfire),
   };
   return { cols: COLS, rows, notes };
+}
+
+// your own made camp (Shift+T, sim/campfire.js): the heal while seated, live from units.json rules.campfire (2026-12-01)
+export function campLine(c) {
+  const per = num(c?.healPerSecond, 0);
+  if (!per) return '';
+  return `heals ${Math.round(per * 1000) / 10}% of health a second while seated, your horses within ${num(c.horseRadius, 0)} too. Only your own fire heals`;
 }
 
 // Guarded place bosses (P4, 2026-11-28): one row a place, live from data/hidden_places.json (its guard types,
@@ -100,7 +108,7 @@ export function fieldGuideHtml(data) {
     }).join('');
     return `<tr data-k="${r.k}"><th><img src="../assets/ui/abilities/${r.icon}.png" alt="" draggable="false"><div><span>${r.name}</span><small>${r.sub}</small></div></th>${html}</tr>`;
   };
-  const foot = [notes.armory && `<div><b>Armory armor</b> ${notes.armory}</div>`, notes.hero && `<div><b>Heroes</b> ${notes.hero}</div>`].filter(Boolean).join('');
+  const foot = [notes.armory && `<div><b>Armory armor</b> ${notes.armory}</div>`, notes.hero && `<div><b>Heroes</b> ${notes.hero}</div>`, notes.camp && `<div><b>Your campfire</b> ${notes.camp}</div>`].filter(Boolean).join('');
   return `<div class="fg-head"><h2>Field guide</h2>${data.bosses?.length ? '<button type="button" class="fg-tab on" data-tab="weapons">Weapons</button><button type="button" class="fg-tab" data-tab="bosses">Bosses</button>' : ''}<button type="button" class="fg-x">Esc</button></div>
 <div class="fg-page"><div class="fg-spine">${STITCH}</div>${data.bosses?.length ? `<div class="fg-tabpage" data-page="bosses" hidden>${bossGuideHtml(data.bosses, data.repeatRyo)}</div>` : ''}<div class="fg-tabpage" data-page="weapons">
 <div class="fg-sub">How much of each blow a target takes. 100% is a normal hit.</div>

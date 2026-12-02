@@ -47,5 +47,8 @@ ok(html.includes(`${pct(D.siege)}%`) && html.includes('fg-loop'), 'cannons print
 ok((html.match(/class="hi/g) || []).length === g.rows.flatMap(r => Object.values(r.cells)).filter(c => c.pct > 100).length, 'every extra hit is marked');
 ok(html.includes(`${W.structures.fire.damage} damage a second`), 'fire damage printed');
 ok(!/[^\x20-\x7e\n]/.test(html), 'no special characters');
+// your campfire line (2026-12-01): the heal and horse radius live from units.json rules.campfire
+{ const c = units.rules.campfire;
+  ok(html.includes(`${Math.round(c.healPerSecond * 1000) / 10}% of health a second`) && html.includes(`within ${c.horseRadius}`), 'campfire heal printed from the data'); }
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);

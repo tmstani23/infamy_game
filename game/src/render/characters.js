@@ -1,6 +1,17 @@
 // Draws a unit from the game state with its 8-direction spritesheets.
 import * as THREE from 'three';
 import { healthBar } from './health.js';
+const HEAL_TINT = [0.78, 1, 0.5];
+// the campfire heal sheen (setHealth): a soft streak, bright in the middle, feathered at both ends and edges
+let sheenTex = null;
+function sheenTexture() {
+  if (sheenTex) return sheenTex;
+  const c = Object.assign(document.createElement('canvas'), { width: 64, height: 8 }), g = c.getContext('2d');
+  const lg = g.createLinearGradient(0, 0, 64, 0);
+  lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(0.5, 'rgba(255,255,255,1)'); lg.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = lg; g.fillRect(0, 1, 64, 6); g.globalAlpha = 0.5; g.fillRect(0, 0, 64, 8);
+  return (sheenTex = new THREE.CanvasTexture(c));
+}   // setHealth's campfire shimmer: brighter and a touch warmer, never paler (blind critic 2026-12-02)
 import { CAM_QUAT, CAM_RIGHT, CAM_UP, VIEW_DIR } from './iso.js';
 import { spriteMaterial, shadowMaterial, footShadowMaterial, hiddenMaterial, weaponGlowMaterial, outlineMaterial } from './shading.js';
 import { Thing, loadTex } from './scenery.js';
@@ -26,7 +37,7 @@ const FPS = 12;
 // drawing only, reach and body sizes in the rules stay the same
 export const INDOOR_SIZE = 1;
 // health bar above the head: dark back plus a coloured fill that shrinks from the right
-const BAR_W = 0.9, BAR_H = 0.09, BAR_UP = 2.35;
+const BAR_W = 0.9, BAR_H = 0.09, BAR_UP = 2.35, SIT_BAR_DROP = 0.75;
 const BAR_GEO = new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0);
 // both transparent with the fill one step later, so the dark back never draws over the fill
 const BAR_BACK = new THREE.MeshBasicMaterial({ color: 0x0a0806, transparent: true, opacity: 0.68, depthTest: false, depthWrite: false });
@@ -437,8 +448,9 @@ export class CharacterSprite {
       this.shadow.scale.set(this.footShadow[1] / 1.5 * size, this.footShadow[0] / 1.5 * size, 1);
     }
     this.ring.position.set(x, 0.02 + gy + (gy ? 0.08 : 0), z);
-    this.bar.position.set(x, BAR_UP * size + gy, z).addScaledVector(CAM_RIGHT, -BAR_W / 2);
-    this.nameplate.position.set(x, (BAR_UP + 0.35) * size + gy, z);
+    const sitDrop = this.anim === 'sit' ? SIT_BAR_DROP * size : 0;   // seated at a campfire: bar and name come down to the head (2026-12-02)
+    this.bar.position.set(x, BAR_UP * size + gy - sitDrop, z).addScaledVector(CAM_RIGHT, -BAR_W / 2);
+    this.nameplate.position.set(x, (BAR_UP + 0.35) * size + gy - sitDrop, z);
     this.nameplate.scale.setScalar(size * (this.heroNameplate ? 1.12 : this.eliteNameplate ? 1.2 : 1));
   }
 
@@ -470,13 +482,28 @@ export class CharacterSprite {
 
   // hp bar over every unit with health, hidden once down; length = hp / maxHp,
   // colour from green (full) to dark red (nearly dead), see health.js
-  setHealth(hp, maxHp, side = null) {   // side: a fixed fill colour (yours green, enemies red), else shaded by health
+  // healing: resting at your own campfire (2026-12-01), the fill gently brightens towards a warm pale green and back every 2.5 s
+  setHealth(hp, maxHp, side = null, healing = false) {   // side: a fixed fill colour (yours green, enemies red), else shaded by health
     this.bar.visible = !!maxHp && hp > 0;
     if (!this.bar.visible) return;
     const { frac, color } = healthBar(hp, maxHp);
     this.fill.scale.x = BAR_W * frac;
     this.fill.visible = frac > 0;
-    this.fill.material.color.setRGB(...(side || color));
+    const now = performance.now() / 1000, c = side || color, k = healing ? 0.45 * (0.5 + 0.5 * Math.sin(now * 2.5)) : 0;
+    this.fill.material.color.setRGB(...(k ? c.map((v, j) => v + (HEAL_TINT[j] - v) * k) : c));
+    // and a soft warm sheen runs along the filled part every 2 s (made on first use, most units never need it)
+    if (healing && !this.sheen) {
+      this.sheen = new THREE.Mesh(BAR_GEO, new THREE.MeshBasicMaterial({ color: 0xfff0c8, map: sheenTexture(), transparent: true, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false }));
+      this.sheen.position.z = 0.002; this.sheen.renderOrder = 99602; this.bar.add(this.sheen);
+    }
+    if (this.sheen) {
+      this.sheen.visible = healing && frac > 0.05;
+      if (this.sheen.visible) {
+        const ph = now / 2 % 1, w = BAR_W * 0.18;   // a feathered streak a fixed width that starts and ends inside the fill
+        this.sheen.scale.set(Math.min(w, BAR_W * frac), BAR_H, 1); this.sheen.position.x = ph * Math.max(0, BAR_W * frac - w);
+        this.sheen.material.opacity = 0.55 * Math.sin(Math.PI * ph);
+      }
+    }
   }
 
   // the same bar used as a timer instead (arrest / execute channel, jail time): frac 0..1, rgb 0..1
@@ -504,6 +531,7 @@ export class CharacterSprite {
     for (const m of [this.material, this.hidden.material, this.fill.material, this.labelMaterial]) m.dispose();
     this.nameplate.geometry.dispose(); this.labelTexture.dispose();
     this.glow?.material.dispose();
+    this.sheen?.material.dispose();
     this.gearFx?.dispose();
     this.lightning?.dispose();
     this.shadowBlade?.dispose();

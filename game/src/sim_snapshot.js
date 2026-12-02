@@ -6,7 +6,7 @@ const ROOTS = ['tick','night','dawn','dusk','clock','businesses','interiorDoors'
   'contracts','attacks','banditCamps','lightsOut','hqCamping','hqRaids','shakedowns','raidWindow',
   'formations','smokes','projectiles','campfires','catchCasts'];   // campfires: made camps (sim/campfire.js, render/campfire_fx.js)
 const MARKER_FIELDS = ['id','type','model','owner','x','z','place','hp','maxHp','dead','downed','jailed',
-  'hidden','cop','wild','guard','name','dir','attackTarget','swing','execute','angry','aboard','garrison','omnibusOwner','mounted','horseOwner','rider','guide','surveyor','anim','cannon','gat','robbing','wildlife','species','coat','sitting','campfire','campCast','findCast','catchCast','folk','sitAt','crowFriend','tiny','peddlerShop','shopkeeper','merchantOf'];   // folk: wandering folk (no ring, no bar, minimap dot)
+  'hidden','cop','wild','guard','name','dir','attackTarget','swing','execute','angry','aboard','garrison','omnibusOwner','mounted','horseOwner','rider','guide','surveyor','anim','cannon','gat','robbing','wildlife','species','coat','sitting','campfire','campRest','campCast','findCast','catchCast','folk','sitAt','crowFriend','tiny','peddlerShop','shopkeeper','merchantOf','bridgeWait'];   // folk: wandering folk (no ring, no bar, minimap dot)
 const pick = (value, keys) => Object.fromEntries(keys.filter(k => value[k] !== undefined).map(k => [k,value[k]]));
 
 // Recursive replacement retains object identities captured by read-only sim helpers.

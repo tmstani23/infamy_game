@@ -59,6 +59,24 @@ const fireOf = (S, hero) => Object.values(S.campfires || {}).find(f => f.hero ==
   assert.ok(rate >= u.maxHp * RULES.healPerSecond, 'the fire adds its heal to recovery');
   for (let i = 0; i < 100; i++) g.step([]);
   assert.ok(u.hp - h0 > u.maxHp * RULES.healPerSecond * 4.5, `healed fast (${Math.round(u.hp - h0)} in 5 s)`);
+  // the seated hero sees it: a 'Resting by the fire' status with the real rate (2026-12-01)
+  hero.hp = hero.maxHp * 0.5;
+  { const p = g.stats.passives(hero).find(p => p.id === 'campfire');
+    assert.ok(p && p.active && p.status.includes(`${Math.round(RULES.healPerSecond * 1000) / 10}%`), 'resting status with the number'); }
+  assert.ok(!g.stats.passives(crew[2]).some(p => p.id === 'campfire') || crew[2].sitting, 'no resting status off the fire');
+  // your own riderless horse near the fire heals the same; one beyond horseRadius, or someone else's, does not
+  { const horses = Object.values(S.entities).filter(h => h.type === 'horse' && !h.dead && h.horseOwner === 'player' && !h.rider);
+    assert.ok(horses.length >= 2, 'two of your horses for the test');
+    const [near, far] = horses;
+    Object.assign(near, { x: f.x + RULES.horseRadius - 1, z: f.z, place: 'world', hp: near.maxHp * 0.4 }); delete near.hitAt;
+    Object.assign(far, { x: f.x + RULES.horseRadius + 6, z: f.z, place: 'world', hp: far.maxHp * 0.4 }); delete far.hitAt;
+    const n0 = near.hp, f0 = far.hp;
+    for (let i = 0; i < 40; i++) g.step([]);
+    assert.ok(near.campRest === f.id && !far.campRest, 'only the near horse rests by the fire');
+    assert.ok(near.hp - n0 > near.maxHp * RULES.healPerSecond * 1.5, `the near horse heals fast (${Math.round(near.hp - n0)} in 2 s)`);
+    assert.ok(far.hp - f0 < near.maxHp * RULES.healPerSecond * 0.5, 'the far horse does not');
+    near.x = f.x + RULES.horseRadius + 6; g.step([]);
+    assert.ok(!near.campRest, 'walked off: no longer resting'); }
   // one of the crew sent off gets up and goes; the camp carries on
   g.step([{ id: hero.id, type: 'order', kind: 'move', units: [crew[2].id], place: 'world', x: crew[2].x + 10, z: crew[2].z }]);
   g.step([]);

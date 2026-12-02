@@ -587,6 +587,15 @@ export function createAbilityFx({ scene, overlay, posOf, spriteOf, unitToScreen,
       const seen = new Set(), now0 = performance.now() / 1000;
       const rallyOwners = new Set(Object.values(state.entities).filter(u => u.buffs?.rally && !u.dead).map(u => u.owner));
       for (const [id, t] of rallyCasts) if (!state.entities[id] || (now0 - t > 1.5 && !rallyOwners.has(state.entities[id].owner))) rallyCasts.delete(id);
+      // resting at your own campfire and still hurt (2026-12-01): now and then a small warm spark drifts up off them
+      for (const e of Object.values(state.entities)) {
+        if (!(e.sitting || e.campRest) || e.dead || e.downed || !(e.hp < e.maxHp) || Math.random() > dt * 2.6) continue;
+        const p = posOf(e.id);
+        if (!p) continue;
+        const a = Math.random() * Math.PI * 2, r = rand(0.3, 0.5);   // warm sparks off the fire, from the lap up past the bar, beside the body (blind critic 2026-12-02)
+        glow.emit({ x: p.x + Math.cos(a) * r, y: rand(0.5, 0.8), z: p.z + Math.sin(a) * r, vy: rand(0.5, 0.75), drag: 0.2, sway: 0.35, life: rand(1.8, 2.4),
+          size: rand(0.16, 0.28), color: Math.random() < 0.5 ? [1, 0.78, 0.38] : [0.95, 0.95, 0.55], alpha: 1, shape: SHAPE.ember, twinkle: 0.3 });
+      }
       for (const e of Object.values(state.entities)) {
         // the hero who cast Rally keeps its aura while their crew is rallied
         // (after its own buff ends, or if it went down and got up)
