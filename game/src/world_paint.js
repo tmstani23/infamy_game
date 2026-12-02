@@ -300,12 +300,20 @@ export function createPaint(world, cfg) {
       let wet = waterAt(x, z);
       const fd = fordZones.length ? fordAt(x, z) : 0;
       if (fd > 0 && wet > FD.waterLevel) wet += (FD.waterLevel - wet) * fd;   // thin water: the gravel shows through
-      const se = SB ? streamAt(x, z) : Infinity;   // a stream: thin clear water, its bed showing through
+      let se = SB ? streamAt(x, z) : Infinity;   // a stream: thin clear water, its bed showing through
       // its mouth (2026-12-02, "coastline cleared where they meet rivers"): within SB.mouth units of the river or
       // lake the channel fills to full water and its depth follows the channel, so no shore line runs across the mouth
       let mouth = 0;
-      if (se < SB?.edge && shore && SB.mouth) mouth = baseWaterAt(x, z) > 0.5 ? 1 : 1 - smooth(0, SB.mouth, shore.distanceAt(x, z, SB.mouth, null));
-      if (se < SB?.edge) wet = Math.max(wet, Math.min(SB.waterLevel + (1 - SB.waterLevel) * mouth, 1, 0.5 - se / (2 * SB.edge)));
+      // the mouth's edge is softened to at least mouthEdge x the pixel pitch, so its 0.5 contour stays smooth (no stair steps)
+      const ME = SB ? Math.max(SB.edge, (SB.mouthEdge ?? 0) * pitch) : 0;
+      if (se < (SB?.mouthRound ? 3 : 1) * ME && shore && SB.mouth) mouth = 1 - (baseWaterAt(x, z) > 0.5 ? smooth(0, SB.mouthInRiver ?? SB.mouth, shore.distanceAt(x, z, SB.mouth, null)) : smooth(0, SB.mouth, shore.distanceAt(x, z, SB.mouth, null)));
+      const E = SB ? SB.edge + (ME - SB.edge) * mouth : 0;
+      if (mouth > 0) se += (streamEdge(world, x, z) - se) * mouth;   // and its wobble calms there (2.5 unit pixels alias it into steps)
+      if (se < E) wet = Math.max(wet, Math.min(SB.waterLevel + (1 - SB.waterLevel) * mouth, 1, 0.5 - se / (2 * E)));
+      else if (mouth > 0 && SB.mouthRound) {   // a smooth union with the river: the land tips either side of the mouth round off
+        const sv = 0.5 - se / (2 * E), r = SB.mouthRound * mouth, h = Math.min(1, Math.max(0, 0.5 + (wet - sv) / (2 * r)));
+        wet = Math.max(wet, Math.min(1, sv + (wet - sv) * h + r * h * (1 - h)));
+      }
       O[k * 4] = Math.round(wet * 255);
       if (wet > 0.5) {
         let dd = DM;

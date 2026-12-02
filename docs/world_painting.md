@@ -144,3 +144,4 @@ gate, town site), each with a radius.
 - `profile_world_chunks.mjs` stays within budget.
 
 - Streams (P7, 2026-12-02): shallow stream bed look in world_crossings.json streamBed; geometry in sim/world_data.js STREAM. Stream mouths join the river paint fill.
+- Stream mouths (2026-12-02): within streamBed.mouth units of a river or lake the stream fills to full water. Its depth follows the channel (mouthDepth) and reaches only mouthInRiver units into the river; the mouth edge is at least mouthEdge paint pixels soft with its wobble calmed; mouthRound blends it into the river so the land tips round off. The coast beach strip fades out where a mouth cuts the bank (coastline.json inland.streamClear, streamFeather).

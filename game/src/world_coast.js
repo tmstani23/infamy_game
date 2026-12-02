@@ -89,6 +89,7 @@ export function createCoastline(world, cfg, paint, chunkSize) {
   }
   const harbors = [...(world.sites || []).filter(s => s.harbor).map(s => s.harbor), ...(world.capital?.port ? [world.capital.port] : [])];
   const crossings = cfg.inland?.enabled && topology.inland ? (world.fords || []) : [];
+  const streamClear = cfg.inland?.enabled && topology.inland && paint?.streamAt && cfg.inland.streamClear != null;
   const F = paint ? new Float32Array(paint.NB) : null;
   function weights(p, normal) {
     const x = p[0] + normal[0] * cfg.biomeSample, z = p[1] + normal[1] * cfg.biomeSample;
@@ -120,6 +121,9 @@ export function createCoastline(world, cfg, paint, chunkSize) {
           let clear = 1;
           for (const h of nearbyHarbors) clear = Math.min(clear, smooth(cfg.harborClear, cfg.harborClear + cfg.clearFeather, Math.hypot(h.x - x, h.z - z)));
           for (const f of crossings) clear = Math.min(clear, smooth(cfg.inland.crossingClear, cfg.inland.crossingClear + cfg.clearFeather, Math.hypot(f.x - x, f.z - z)));
+          // P7 streams (2026-12-02): no beach strip where a stream's mouth cuts through the bank (inland.streamClear units
+          // beyond its water edge, fading out over inland.streamFeather)
+          if (streamClear) clear = Math.min(clear, smooth(cfg.inland.streamClear, cfg.inland.streamClear + (cfg.inland.streamFeather ?? cfg.clearFeather), paint.streamAt(x, z)));
           // a castle's dock and moat take over the shore they stand on (Z4): no beach strip inside a castle's box or within
           // castleClear units of it (world.castleClear, sim/castles.js)
           for (const c of world.castleClear || []) { const m = cfg.castleClear ?? 30;

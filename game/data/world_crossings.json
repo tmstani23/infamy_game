@@ -31,8 +31,8 @@
   "shallow": 0.9,
   "clear": 3,
   "mouth": 16,
-  "mouthDepth": 2,
-  "_mouthNote": "2026-12-02: within mouth units of a river or lake a stream fills to full water and its depth runs along the channel (mouthDepth per unit in from its edge), so the shore line does not cross the mouth"
+  "mouthDepth": 1, "mouthEdge": 1.2, "mouthRound": 1, "mouthInRiver": 6,
+  "_mouthNote": "2026-12-02: within mouth units of a river or lake a stream fills to full water and its depth runs along the channel (mouthDepth per unit in from its edge), so the shore line does not cross the mouth. Later 2026-12-02: mouthDepth 2 -> 1 and the channel depth reaches only mouthInRiver units into the river (no dark streak along the stream line); mouthEdge = the mouth edge is at least this many paint pixels soft and its wobble calms (no stair steps); mouthRound = smooth union with the river so the land tips round off. coastline.json inland.streamClear/streamFeather drop the beach strip where a mouth cuts the bank"
  },
  "ford": {
   "_note": "Overrides world_paint.json ford (replaces the whole object): size of the river_ford stepping-stone art in world units, shrunk from 70 to 14 (80% smaller), and the widest river that gets stones (0 = no stones; 2026-11-04: they looked out of place, the gravel bar alone marks the ford).",
