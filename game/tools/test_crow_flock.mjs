@@ -2,10 +2,11 @@
 // Run: node tools/test_crow_flock.mjs
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { createCrowFlocks, crowOutline, CROW_DEFAULTS } from '../src/crow_flock.js';
+import { createCrowFlocks, crowOutline, CROW_DEFAULTS, cellRoll } from '../src/crow_flock.js';
 
-const cfg = JSON.parse(readFileSync(new URL('../data/wildlife.json', import.meta.url))).crows;
-for (const k of Object.keys(cfg)) assert.ok(k in CROW_DEFAULTS, `wildlife.json crows.${k} is a known setting`);
+const dataCfg = JSON.parse(readFileSync(new URL('../data/wildlife.json', import.meta.url))).crows;
+for (const k of Object.keys(dataCfg)) assert.ok(k in CROW_DEFAULTS, `wildlife.json crows.${k} is a known setting`);
+const cfg = { ...dataCfg, patches: null };   // the flock tests below run with crows everywhere; patches tested at the end
 
 // the outline keeps the same polygons at every wingbeat, so the flying mesh's buffer never changes size
 const size = o => o.map(([p]) => p.length).join(',');
@@ -104,5 +105,39 @@ const run = (f, e, s) => { for (let t = 0; t < s; t += 0.05) f.update(e, 0.05); 
   assert.ok(fl.birds.every(b => b.mode === 'fly'));
   run(f, env({ cam: { x: 10, z: 10, r: 40 } }), 40);
   assert.ok(!f.flocks().includes(fl), 'gone');
+}
+// patchy crows (2026-12-02): fixed squares, about none of them empty, woods and towns lean to crow spots, quiet spells
+{
+  const P = { ...CROW_DEFAULTS.patches, ...dataCfg.patches };
+  assert.equal(cellRoll(3, -7), cellRoll(3, -7));
+  const f = createCrowFlocks(dataCfg, rnd), at = (cover, x, z) => f.patchScale({ cover: () => cover }, x, z);
+  const levels = [];
+  for (let i = 0; i < 40; i++) for (let j = 0; j < 40; j++) levels.push(at({ trees: 0, town: false }, i * P.cell + 5, j * P.cell + 5));
+  const share = k => levels.filter(l => l === k).length / levels.length;
+  assert.ok(Math.abs(share(0) - P.none) < 0.05, `empty squares ${share(0).toFixed(2)}`);
+  assert.ok(Math.abs(share(P.spotScale) - P.spot) < 0.05, `crow spots ${share(P.spotScale).toFixed(2)}`);
+  assert.equal(at({ trees: 1, town: true }, 5, 5), levels[0], 'a square keeps its level once seen');
+  const g = createCrowFlocks(dataCfg, rnd), lv = [];
+  for (let i = 0; i < 40; i++) for (let j = 0; j < 40; j++) lv.push(g.patchScale({ cover: () => ({ trees: 1, town: true }) }, i * P.cell + 5, j * P.cell + 5));
+  const wooded = k => lv.filter(l => l === k).length / lv.length;
+  assert.ok(wooded(0) < share(0) - 0.3 && wooded(P.spotScale) > share(P.spotScale) + 0.3, `woods and towns: empty ${wooded(0).toFixed(2)}, spots ${wooded(P.spotScale).toFixed(2)}`);
+  // an empty square: no crows come; a crow square: they come, and once they have all gone a quiet spell follows
+  let empty = 0, busy = 0;
+  for (let i = 0; i < 40 && !(empty && busy); i++) for (let j = 0; j < 40; j++) { const l = levels[i * 40 + j]; if (!empty && l === 0) empty = [i, j]; if (!busy && l === P.spotScale) busy = [i, j]; }
+  const camAt = ([i, j]) => ({ x: i * P.cell + 5, z: j * P.cell + 5, r: 40 });
+  const h = createCrowFlocks(dataCfg, rnd), plain = { trees: 0, town: false };
+  run(h, env({ cam: camAt(empty), cover: () => plain }), 60);
+  assert.equal(h.birds().length, 0, 'no crows in an empty square');
+  run(h, env({ cam: camAt(busy), cover: () => plain }), 30);
+  assert.ok(h.birds().length > 0, 'crows in a crow spot');
+  let t = 0;
+  while (h.flocks().length && t < 600) { h.update(env({ cam: camAt(empty), cover: () => plain }), 0.05); t += 0.05; }
+  assert.equal(h.flocks().length, 0, 'flocks leave an empty square');
+  h.update(env({ cam: camAt(busy), cover: () => plain }), 0.05);
+  assert.ok(h.quiet() >= P.quiet[0] - 1 && h.quiet() <= P.quiet[1], `quiet spell ${h.quiet().toFixed(1)}`);
+  run(h, env({ cam: camAt(busy), cover: () => plain }), P.quiet[0] - 2);
+  assert.equal(h.birds().length, 0, 'none during the quiet spell');
+  run(h, env({ cam: camAt(busy), cover: () => plain }), P.quiet[1] + 10);
+  assert.ok(h.birds().length > 0, 'back after it');
 }
 console.log('crow flock ok');

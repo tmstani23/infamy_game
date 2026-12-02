@@ -107,6 +107,18 @@ export function createCrowFx({ scene, world, groundY = () => 0, isBuilding = () 
     return line;
   }
 
+  // how wooded a square is and whether a town or camp stands in it (crow_flock.js patches), from the world map only
+  function cover(x, z, half) {
+    if (!world) return { trees: 0, town: false };
+    let n = 0, wood = 0;
+    for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
+      const t = terrainAt(world, x + a * half * 0.4, z + b * half * 0.4);
+      if (t === 'w') continue;
+      n++; if (t === 'f' || t === 'b') wood++;
+    }
+    const inside = p => p && Number.isFinite(p.x) && Math.abs(p.x - x) < half && Math.abs(p.z - z) < half;
+    return { trees: n ? wood / n : 0, town: [...(world.sites || []), ...(world.camps || []), world.capital].some(inside) };
+  }
   let hosts = [], hostSet = new Set(), hostT = 0;
   function gatherHosts(things, cam) {
     hosts = []; hostSet = new Set();
@@ -238,7 +250,7 @@ export function createCrowFx({ scene, world, groundY = () => 0, isBuilding = () 
     for (const f of flocks.flocks()) if (f.birds.some(b => b.spot?.host && !hostSet.has(b.spot.host))) for (const b of f.birds) if (b.spot?.host && !hostSet.has(b.spot.host)) { b.spot = null; if (b.mode === 'sit') { b.mode = 'takeoff'; b.t = 0; b.wait = 0; } else b.mode = 'fly'; }
     let flushes = [];
     if ((flushT -= dt) <= 0) { flushT = 0.5; flushes = findFlushes(state, prev, cam); }
-    const env = { cam, night: shared.uNight.value, groundY, spots, scatters: scares.splice(0), people, feeders, flushes,
+    const env = { cam, night: shared.uNight.value, groundY, spots, cover, scatters: scares.splice(0), people, feeders, flushes,
       battles: [...fights.values()].map(f => ({ x: f.x, z: f.z, active: clock - f.last < 6 && f.n >= 3, kills: f.kills })), armies };
     const heard = flocks.update(env, Math.min(dt, 0.1));
     const loud = (x, z) => Math.max(0, 1 - Math.hypot(x - cam.x, z - cam.z) / hear);

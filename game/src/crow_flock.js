@@ -5,7 +5,7 @@
 //   createCrowFlocks(cfg, rnd) -> { update(env, dt), birds(), flocks(), clear() }
 //   env: { cam: { x, z, r }, night 0..1, groundY(x, z), spots(kind, x, z, r, n) -> [{ x, y, z, host, ground }],
 //          scatters: [{ x, z, r }], people: [{ x, z, fast }], battles: [{ x, z, active, kills: [{ x, z }] }],
-//          armies: [{ id, x, z, vx, vz }] }
+//          armies: [{ id, x, z, vx, vz }], cover(x, z, half) -> { trees 0..1, town } (optional, for patches) }
 //   update returns { scattered: [{ x, z }], caws: [{ x, z, sleepy }] } for the sounds.
 // A bird: mode 'fly' (drawn as a code silhouette), 'land' (gliding down to its spot), 'sit' (a sprite on a roof, tree,
 // wall or the ground: idle, peck, hop, caw) or 'takeoff' (a sprite flapping up, then a silhouette again).
@@ -22,6 +22,11 @@ export const CROW_DEFAULTS = {
   battleReach: 120, trailCount: 12, landRoof: 0.45, landTree: 0.15,
   // birds bursting out of the trees round troops and shinobi on the move (render/crow_fx.js picks the trees)
   flush: { chance: 0.08, reach: 7, size: [4, 8], treeRest: 90, unitRest: 15, gap: 1.2 },
+  // patchy crows (2026-12-02): the island is cut in squares (cell wide) with a fixed roll each, so a place is the
+  // same every visit: none of the squares have no crows, spot of them are crow spots (spotScale times the usual
+  // number), the rest a few (fewScale). Woods (treeBias x share of forest/bamboo) and a town or camp in the square
+  // (townBias) move the roll toward crow spots. When the last flock about has gone, a quiet spell before new ones.
+  patches: { cell: 150, none: 0.4, spot: 0.15, fewScale: 0.6, spotScale: 1.5, treeBias: 0.25, townBias: 0.25, quiet: [30, 90] },
 };
 const CLIP_FRAMES = { idle: 12, peck: 10, hop: 8, caw: 10, fly: 8 };
 export const CROW_FPS = 12;
@@ -31,7 +36,23 @@ export function createCrowFlocks(cfgIn = {}, rnd = Math.random) {
   const R = ([a, b]) => a + rnd() * (b - a);
   let flocks = [], time = 0, nextId = 1;
   const birdsOf = () => flocks.flatMap(f => f.birds);
-  const budget = env => Math.round((env.night > 0.5 ? cfg.flocksNight : cfg.flocksDay) * (cfg.flockSize[0] + cfg.flockSize[1]) / 2);   // crows about at once
+  const P = cfgIn.patches === null ? null : { ...CROW_DEFAULTS.patches, ...(cfgIn.patches || {}) };
+  const cells = new Map();
+  let quietUntil = 0, hadFlocks = false;
+  // a square's crow level: a fixed roll from its grid place, nudged by its woods and towns (env.cover, cached)
+  function patchScale(env, x, z) {
+    if (!P) return 1;
+    const i = Math.floor(x / P.cell), j = Math.floor(z / P.cell), key = i + ',' + j;
+    let k = cells.get(key);
+    if (k === undefined) {
+      const c = env.cover?.((i + 0.5) * P.cell, (j + 0.5) * P.cell, P.cell / 2) || { trees: 0, town: false };
+      const bias = P.treeBias * (c.trees || 0) + (c.town ? P.townBias : 0), r = cellRoll(i, j);
+      k = r < Math.max(0, P.none - bias) ? 0 : r >= 1 - Math.min(1, P.spot + bias) ? P.spotScale : P.fewScale;
+      cells.set(key, k);
+    }
+    return k;
+  }
+  const budget = env => Math.round((env.night > 0.5 ? cfg.flocksNight : cfg.flocksDay) * (cfg.flockSize[0] + cfg.flockSize[1]) / 2 * patchScale(env, env.cam.x, env.cam.z));   // crows about at once
 
   function newBird(f, x, y, z, mode) {
     return { id: nextId++, flock: f, mode, x, y, z, h: rnd() * Math.PI * 2, turn: 0, v: R(cfg.speed), ph: rnd(), rate: R(cfg.beat),
@@ -234,10 +255,20 @@ export function createCrowFlocks(cfgIn = {}, rnd = Math.random) {
     }
     // flocks far out of view are dropped; new ones come in (fewer at night, and those asleep in the trees)
     flocks = flocks.filter(f => f.birds.some(b => Math.hypot(b.x - cam.x, b.z - cam.z) < cam.r * 1.9));
-    if (birdsOf().length < budget(env) && rnd() < dt * (flocks.length ? 0.15 : 2)) spawn(env, env.night > 0.5 || rnd() < 0.5);
+    // the last flock gone: a quiet spell before new ones come in (flushed birds bursting from trees still can)
+    if (P && hadFlocks && !flocks.length) quietUntil = time + R(P.quiet);
+    hadFlocks = flocks.length > 0;
+    if (time >= quietUntil && birdsOf().length < budget(env) && rnd() < dt * (flocks.length ? 0.15 : 2)) spawn(env, env.night > 0.5 || rnd() < 0.5);
     return out;
   }
-  return { update, birds: birdsOf, flocks: () => flocks, flush: fl => { const out = { scattered: [] }; flush(fl, out); return out; }, clear() { flocks = []; } };
+  return { update, birds: birdsOf, flocks: () => flocks, patchScale: (env, x, z) => patchScale(env, x, z), quiet: () => Math.max(0, quietUntil - time), flush: fl => { const out = { scattered: [] }; flush(fl, out); return out; }, clear() { flocks = []; } };
+}
+
+// a square's fixed roll 0..1 from its grid place (the same every game and visit)
+export function cellRoll(i, j) {
+  let h = (Math.imul(i | 0, 374761393) + Math.imul(j | 0, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
 }
 
 // The flying crow's outline (from crow/crow_flock_anim.py, the flock mock approved 2026-11-24), in units:
