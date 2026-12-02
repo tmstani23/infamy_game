@@ -104,7 +104,7 @@ export function createGroupedCrew({root,game,heroId,units,crewInput,send=()=>{},
   function update(crew,clinic,jail){
     root.classList.add('grouped');
     const names={rally:'Rally force',hero:'Hero group',settlers:'Settlers',...Object.fromEntries(game.state.deployment.sectors.map(s=>[s.id,s.name])),home:'HQ reserves'};
-    const ordered=[],live=new Set(crew.map(e=>e.id)),selected=new Set(crewInput.selected());
+    const ordered=[],live=new Set([...crew.map(e=>e.id),heroId]),selected=new Set(crewInput.selected());   // the hero is not in crew: without him here his card was rebuilt every frame and a click on it was lost (2026-12-02)
     for(const [id,p]of pips)if(!id.startsWith('veh:')&&!id.startsWith('mnt:')&&!live.has(id)){p.el.remove();pips.delete(id);}
     const sizes=[0,0,0,0];for(const e of crew){const g=crewInput.groupOf(e.id);if(g)sizes[g-1]++;}
     const picked=crew.filter(e=>selected.has(e.id));

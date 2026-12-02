@@ -68,6 +68,8 @@ try {
     crew[2].mounted=true;crew[2].ride={kind:'horse',horse:'hz'};S.hz={id:'hz',type:'horse',name:'Calico'};
     S.cav={id:'cav',owner:'player',type:'thug',place:'world',warTroop:'w1',cavalry:true,mounted:true,ride:{kind:'horse',horse:'hc'},hp:5,maxHp:5};
     sel=[];g.update(crew,[],[]);
+    const heroCard=()=>root.children.find(n=>n.dataset.group==='vehicles').children[1].children[0],card0=heroCard();g.update(crew,[],[]);
+    assert.equal(heroCard(),card0,'the hero card stays the same element between frames, so a click on it lands (2026-12-02)');
     const fc=root.children.find(n=>n.dataset.group==='vehicles'),ids=fc.children[1].children.map(c=>c.dataset?.id);
     assert.ok(!root.children.some(n=>n.dataset.group==='hero'),'no separate hero group on the frontier');
     assert.equal(root.children.indexOf(fc),1,'Frontier crew is the first group');
