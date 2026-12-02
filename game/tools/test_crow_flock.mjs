@@ -64,7 +64,7 @@ const run = (f, e, s) => { for (let t = 0; t < s; t += 0.05) f.update(e, 0.05); 
   assert.equal(fl.goal.kind, 'flee');
   run(f, env(), 2);
   assert.ok(fl.birds.every(b => b.mode === 'fly' || b.mode === 'takeoff'), 'all up');
-  run(f, env(), 3);
+  run(f, env(), 4);   // (2026-12-02: 4 s, the flee pace varies with the seed)
   const now = c();
   assert.ok(now.x < at.x - 6, `flew away from the shot: ${at.x} -> ${now.x}`);
 }

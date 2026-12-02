@@ -16,7 +16,8 @@
     "beat": [2.8, 3.4],
     "size": [0.54, 0.68],
     "scatter": { "person": 2.4, "rider": 7 },
-    "cawEvery": [5, 14],
+    "cawEvery": [10, 28],
+    "cawVoiced": 0.15,
     "sit": [10, 28],
     "wander": [6, 14],
     "flee": [6, 9],
@@ -25,7 +26,7 @@
     "landRoof": 0.45,
     "landTree": 0.15,
     "patches": { "_note": "Patchy crows (2026-12-02): the island in squares cell wide, each with a fixed roll so a place is the same every visit. none of them have no crows, spot of them are crow spots (spotScale x the usual number), the rest a few (fewScale). Woods (treeBias x forest/bamboo share) and a town or camp in the square (townBias) push toward crow spots. quiet: seconds without new flocks after the last one about has gone.", "cell": 150, "none": 0.4, "spot": 0.15, "fewScale": 0.6, "spotScale": 1.5, "treeBias": 0.25, "townBias": 0.25, "quiet": [30, 90] },
-    "flush": { "_note": "Birds burst out of a tree near troops or shinobi on the move (hidden ones too, so it can give them away): chance per moving unit per half second near a tree within reach; trees and units then rest (seconds); gap between bursts.", "chance": 0.05, "reach": 7, "size": [4, 8], "treeRest": 90, "unitRest": 15, "gap": 1.2 }
+    "flush": { "_note": "Birds burst out of a tree near troops or shinobi on the move (hidden ones too, so it can give them away): chance per moving unit per half second near a tree within reach; trees and units then rest (seconds); gap between bursts.", "chance": 0.025, "reach": 7, "size": [4, 8], "treeRest": 90, "unitRest": 15, "gap": 1.2 }
   },
   "animals": {
     "_note": "Deer and boar (W3, sim/wild_animals.js). They come and go round the player's own units on the island, by the ground each likes (habitat: terrain code -> liking), never near towns, camps or the city gate, and go again when nobody of yours is near. Deer run from people and noise; a hit boar charges that clan, then runs. Kills put the hide in the clan's stock (clan.hides). Placeholders, tune in play. Distances in world units (a person is 2 tall), times in seconds.",

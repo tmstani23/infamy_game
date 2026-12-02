@@ -18,10 +18,10 @@ export const CROW_DEFAULTS = {
   speed: [4, 6], height: [3.4, 5.8], fleeHeight: [6.5, 8.5],
   flap: [1.5, 3.5], glide: [0.5, 1.3], beat: [2.8, 3.4], size: [0.64, 0.8],
   scatter: { person: 2.4, rider: 7 },
-  cawEvery: [5, 14], sit: [10, 28], wander: [6, 14], flee: [6, 9],
+  cawEvery: [10, 28], cawVoiced: 0.15, sit: [10, 28], wander: [6, 14], flee: [6, 9],
   battleReach: 120, trailCount: 12, landRoof: 0.45, landTree: 0.15,
   // birds bursting out of the trees round troops and shinobi on the move (render/crow_fx.js picks the trees)
-  flush: { chance: 0.08, reach: 7, size: [4, 8], treeRest: 90, unitRest: 15, gap: 1.2 },
+  flush: { chance: 0.025, reach: 7, size: [4, 8], treeRest: 90, unitRest: 15, gap: 1.2 },
   // patchy crows (2026-12-02): the island is cut in squares (cell wide) with a fixed roll each, so a place is the
   // same every visit: none of the squares have no crows, spot of them are crow spots (spotScale times the usual
   // number), the rest a few (fewScale). Woods (treeBias x share of forest/bamboo) and a town or camp in the square
@@ -217,7 +217,7 @@ export function createCrowFlocks(cfgIn = {}, rnd = Math.random) {
     b.anim = b.flock.sleeping ? 'idle' : ground && r < 0.45 ? 'peck' : ground && r < 0.6 ? 'hop' : r < 0.68 ? 'caw' : 'idle';
     b.loops = b.anim === 'idle' ? 1 + Math.floor(rnd() * 3) : b.anim === 'peck' ? 1 + Math.floor(rnd() * 2) : 1;
     if (rnd() < 0.3) b.h += (rnd() < 0.5 ? -1 : 1) * Math.PI / 4 * (1 + Math.floor(rnd() * 2));
-    if (b.anim === 'caw' && rnd() < 0.3) b.cawNow = true;   // most caws are silent beaks, so the cawing stays soft
+    if (b.anim === 'caw' && rnd() < (cfg.cawVoiced ?? 0.15)) b.cawNow = true;   // most caws are silent beaks, so the cawing stays soft
   }
 
   function update(env, dt) {
