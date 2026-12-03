@@ -3,6 +3,7 @@
 import { hireStats, escapeHireText } from './hire_stats.js';
 import { portrait } from './portraits.js';
 import { msConcept } from './menu_shell.js';
+import { setText } from './set_text.js';
 const title = s => s[0].toUpperCase() + s.slice(1);
 // Look of the hire page: the shared menu shell (menu_shell.css, menu restyle 2026-11-10) plus the size and place of this window
 const STYLE = `
@@ -104,7 +105,7 @@ export function createHireMenu({ panel, money, game, units, heroId, send, catalo
     if (!c) return;
     const isSettler = k => !!units.types[k]?.settler, crewQueued = c.queue.filter(q => !isSettler(q.unit)).length, settlerQueued = c.queue.length - crewQueued;
     const crew = game.clans.crewCount(c.id), cap = game.clans.crewCap(c.id), settlers = game.clans.settlersOf(c.id).length;
-    money.textContent = `crew ${crew + crewQueued}/${cap}${settlers || settlerQueued ? ` · settlers ${settlers + settlerQueued}` : ''}`;
+    setText(money, `crew ${crew + crewQueued}/${cap}${settlers || settlerQueued ? ` · settlers ${settlers + settlerQueued}` : ''}`);
 
     const b = teahouse();
     if (!b || b.kind !== 'hideout') { armedDismiss = null; dismissView = false; }

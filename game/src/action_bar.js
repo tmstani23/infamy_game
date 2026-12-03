@@ -11,6 +11,7 @@ import { CONSUMABLES, RELICS } from './sim/gear_catalog.js';
 import { itemArt } from './item_detail.js';
 import { hudIcon } from './hud_icons.js';
 import { sharedKeybinds, SLOT_ACTION } from './keybinds.js';
+import { setText } from './set_text.js';
 const keybinds = sharedKeybinds();   // key text follows rebinding (2026-11-12)
 
 // Usable items share ONE action-bar slot (key B, 2026-11-01): the first one carried shows
@@ -246,7 +247,7 @@ export function createActionBar({ root, game, units, heroId, tickRate, crewInput
     const reviving = held && Object.values(game.state.entities).some(u => u.revive?.target === h.id && Number.isFinite(u.revive.start));
     if (ko) koText.textContent = reviving ? 'Knocked out, being revived' : held ? `Knocked out, back at the nearest town in ${kept}s unless your crew revive you` : `Knocked out, returning to the clinic in ${back}s`;
     koRelease.hidden = !held;
-    hpText.textContent = ko ? (reviving ? 'Being revived' : `Knocked out, ${kept}s`) : `${Math.ceil(h.hp)} / ${h.maxHp}`;
+    setText(hpText, ko ? (reviving ? 'Being revived' : `Knocked out, ${kept}s`) : `${Math.ceil(h.hp)} / ${h.maxHp}`);
     hpBar.classList.toggle('low', low);
 
     for (const sl of slots) {

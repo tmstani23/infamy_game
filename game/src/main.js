@@ -99,6 +99,7 @@ import { refreshKeyHints } from './key_hints.js';
 import { createCombatLog } from './combat_log.js';
 import { createCombatLogWindow } from './combat_log_ui.js';
 import { createLoadingPrint } from './loading_print.js';
+import { setText } from './set_text.js';
 
 const $ = id => document.getElementById(id);
 bindFullscreen($('fullscreenbtn'));
@@ -731,7 +732,7 @@ async function start() {
     visible:el=>el.id==='utarget'&&(!deploymentPanel.isOpen()||el.dataset.owner!==game.state.entities[heroId]?.owner),
     destination:()=>deploymentPanel.isOpen()?deploymentCards:gameMap.isOpen()?mapCards:null,onRestore:()=>unitFrames.clearInspection()});
   $('layoutreset').addEventListener('click', e => { hudLayout.reset(); e.currentTarget.blur(); });
-  if (DEV) window.infamy = { game, view };   // handy from the browser console
+  if (DEV) window.infamy = { game, view, fps };   // handy from the browser console
   let frontierBuildUI = null, vehiclesPanel = null, townMenuAt = () => false;   // townMenuAt: town_hover.js menuAt, set once the town hover exists
   const standingsPanel = createStandingsPanel({ root: $('standingspanel'), game, heroId });   // click a clan chip in the top bar
   // Town panel (frontier F4.4, replaces the F2.4b dev text box): key O. The console helper stays in the dev build.
@@ -858,13 +859,20 @@ async function start() {
   const inputTimer=setInterval(()=>simClient.input({movement:townView.movement(warWatch.movement(moveCommand(heroId))),commands:townView.filterCommands(warWatch.filterCommands(cityWatch.filterCommands(pending.splice(0)))),
     paused,map:gameMap.isOpen(),selected:[...crewInput.selected(),crewInput.looked?.(),crewInput.tabbed?.()].filter(Boolean)}),50);
   addEventListener('pagehide',()=>clearInterval(inputTimer),{once:true});
-  let frameAt = 0;
+  let frameAt = 0, panelsTimed = false;
   view.renderer.setAnimationLoop(() => {
     // frame cap (Settings > Video): skip a screen refresh that comes too soon after the last drawn frame
     const cap = video.get().fpsCap, nowMs = performance.now();
     if (cap) { const step = 1000 / cap; if (nowMs < frameAt + step - 1) return; frameAt = nowMs - frameAt > 2 * step ? nowMs : frameAt + step; }
     else frameAt = nowMs;
+    // P readout: time spent in each panel's update, to find the costly ones (2026-12-02). Wrapped once, on the first frame.
+    if (!panelsTimed) { panelsTimed = true;
+      for (const [k, get] of [['bar',()=>bar],['bldPanel',()=>bldPanel],['campaignEnd',()=>campaignEnd],['characterPanel',()=>characterPanel],['cityWatch',()=>cityWatch],['clinicMenu',()=>clinicMenu],['contractMenu',()=>contractMenu],['crewBar',()=>crewBar],['crewInput',()=>crewInput],['deploymentPanel',()=>deploymentPanel],['fog',()=>fog],['foundButton',()=>foundButton],['frontierBuildUI',()=>frontierBuildUI],['goalCard',()=>goalCard],['hireMenu',()=>hireMenu],['hqStash',()=>hqStash],['hudLayout',()=>hudLayout],['interiorInfo',()=>interiorInfo],['interiorPeek',()=>interiorPeek],['landOfficeMenu',()=>landOfficeMenu],['lieutenantPanel',()=>lieutenantPanel],['lieutenantTalk',()=>lieutenantTalk],['lootNotice',()=>lootNotice],['minimap',()=>minimap],['policeMenu',()=>policeMenu],['selPanel',()=>selPanel],['selectionDock',()=>selectionDock],['shop',()=>shop],['siteMenu',()=>siteMenu],['stableMenu',()=>stableMenu],['standingsPanel',()=>standingsPanel],['stationClock',()=>stationClock],['stationMenu',()=>stationMenu],['stealthBadge',()=>stealthBadge],['surveyorTalk',()=>surveyorTalk],['topBar',()=>topBar],['townGrowthFx',()=>townGrowthFx],['townView',()=>townView],['townWar',()=>townWar],['unitFrames',()=>unitFrames],['utilityMenu',()=>utilityMenu],['vehiclesPanel',()=>vehiclesPanel],['warBanner',()=>warBanner],['warBar',()=>warBar],['warCamp',()=>warCamp],['warLantern',()=>warLantern],['warOutcome',()=>warOutcome],['warTerms',()=>warTerms],['warWatch',()=>warWatch]]) { try { const o = get(); for (const m of ['update', 'updateHover']) { const f = o?.[m]; if (typeof f !== 'function') continue;
+        o[m] = function (...a) { const t = performance.now(); try { return f.apply(this, a); } finally { fps.part(m === 'update' ? k : k + ' hover', performance.now() - t); } }; } } catch {} } }
     fps.frame();
+    const frameT0 = performance.now();
+    simClient.advance();   // ticks are shown on an even beat (sim_worker_client.js), taken up here before anything reads the state
+    let frameT1 = performance.now(), frameT2 = 0, gpuWait = 0; fps.part('frame: sim update', frameT1 - frameT0); fps.part('frame: readout', frameT0 - nowMs);
     presentation.sync(gameMap.isOpen() || simClient.map);
     const now = performance.now() / 1000;
     const dt = Math.max(0, Math.min(now - last, 1.0));
@@ -938,7 +946,7 @@ async function start() {
           kb.dataset.by = k.by;
         }
       }
-      { const n = game.state.clans.player?.lanterns || 0, el = $('lanterns'); el.hidden = !n; el.textContent = `War Lantern ${n}`; }
+      { const n = game.state.clans.player?.lanterns || 0, el = $('lanterns'); el.hidden = !n; setText(el, `War Lantern ${n}`); }
       { const c = game.state.clans.player, el = $('renown'), t = `Renown ${c?.renown || 0}`; el.hidden = c?.kind !== 'ninja'; if (el.textContent !== t) el.textContent = t; }
     if (lostCops) {
       lostCops = false;
@@ -999,7 +1007,9 @@ async function start() {
     // through the island gate (W3.5): a one-second fade from black
     { const place = game.state.entities[heroId]?.place;
       if (place !== gatePlace) { if (gatePlace && (place === 'world' || gatePlace === 'world')) { const f = $('gatefade'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); } gatePlace = place; } }
+    fps.part('frame: before picture', performance.now() - frameT1);   // P readout (2026-12-02): where the frame's time outside the picture goes
     presentation.measure('world',()=>view.render(withWorkerPresentations(fog.seen(game.state),frontier,{...view.audioFocus(game.state,heroId),owner:game.state.entities[heroId]?.owner}), prev, clock.alpha(), dt, now, heroId));
+    frameT2 = performance.now(); gpuWait = view.gpuWait();   // the readout's graphics card sample: not the game's work
     for (const [clip, v, p] of view.wildSounds?.() || []) sound.wild(clip, v, p);   // crows (render/crow_fx.js)
     crewInput.drawMarkers($('lock'));
     abilityRows?.aimPreview(mouse);   // Unload's cone (2026-11-21)
@@ -1025,6 +1035,8 @@ async function start() {
     campaignEnd.update();   // Z6: the victory or defeat screen once state.campaignEnd is set
     warCamp.update();townWar.update();warBar.update();warOutcome.update();warTerms.update();utilityMenu.update();   // the camp menu and utility menu redraw every frame (the comment above once swallowed this call)
     hudLayout.update();
+    if (frameT2) fps.part('frame: after picture', performance.now() - frameT2);
+    fps.work(performance.now()-nowMs-gpuWait);   // P readout: this frame's whole work on the main thread
   });
 }
 

@@ -13,8 +13,10 @@ export const MAX_LIGHTS = 24;
 export const shared = {
   uNight: { value: 0 },
   uTime: { value: 0 },
-  uLightPos: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4()) },
-  uLightCol: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4()) },
+  // perf 2026-12-02: flat number lists (x, y, z, w per light), not lists of Vector4. three.js sends these again for every
+  // thing it draws, and a list of vectors was copied out number by number each time (2,400 props in a wide view).
+  uLightPos: { value: new Float32Array(MAX_LIGHTS * 4) },
+  uLightCol: { value: new Float32Array(MAX_LIGHTS * 4) },
   uLightCount: { value: 0 },
   // fog of war (render/fog.js): per world cell r = in sight, g = explored; off until fog.js turns it on
   uFog: { value: new THREE.DataTexture(new Uint8Array([255, 255, 0, 255]), 1, 1) },
@@ -124,7 +126,7 @@ void main() {
   }
 }`;
 
-const SPRITE_FRAG = /* glsl */`
+export const SPRITE_FRAG = /* glsl */`
 ${LIGHTING}
 ${SPRITE_SAMPLE}
 uniform float uOpacity;
@@ -639,17 +641,32 @@ vec3 lanternStreaks(vec3 P, vec3 n) {
   }
   return lit;
 }
-vec3 stoch(float layer, float tile, vec2 p) {
-  vec2 uv0 = p / tile, dx = dFdx(uv0), dy = dFdy(uv0);
+// 2026-12-02 fps hunt: this shader was nine tenths of the graphics card's frame at 4K. The graphics card ran the
+// material loop's texture reads for all 24 slots at every pixel, whatever the "if" around them said (96 reads a pixel).
+// Now: the random tiling of a spot (its four cells' weight, turn and offset) is the same for every material, so it is
+// worked out once per pixel; the ISLAND_MIX heaviest materials of the spot are picked first with plain arithmetic
+// and only those are read, with no "if" around the reads. A spot mixes 4 materials nearly everywhere, never more
+// than 8 in practice, so the picture is the same.
+#define ISLAND_MIX 8
+float gTileW[4], gTileK[4]; vec2 gTileOff[4], gDpx, gDpy;
+void tiling(vec2 p) {
+  gDpx = dFdx(p); gDpy = dFdy(p);   // taken from the smooth world position: the picked material changes from pixel to pixel
   vec2 q = p / uMosaic.z - 0.5, i0 = floor(q), f = fract(q);
   f = f * f * (3.0 - 2.0 * f);
-  vec3 acc = vec3(0.0);
   for (int c = 0; c < 4; c++) {
     vec2 o = vec2(float(c & 1), float(c >> 1)), ci = i0 + o;
-    float w = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y);
-    float k = floor(rnd(ci, 3u) * 4.0);
-    vec2 uv = turn(uv0, k) + vec2(rnd(ci, 1u), rnd(ci, 2u));
-    acc += textureGrad(tMats, vec3(uv, layer), turn(dx, k), turn(dy, k)).rgb * w;
+    gTileW[c] = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y);
+    gTileK[c] = floor(rnd(ci, 3u) * 4.0);
+    gTileOff[c] = vec2(rnd(ci, 1u), rnd(ci, 2u));
+  }
+}
+vec3 stoch(float layer, float tile, vec2 p) {
+  vec2 uv0 = p / tile, dx = gDpx / tile, dy = gDpy / tile;
+  vec3 acc = vec3(0.0);
+  for (int c = 0; c < 4; c++) {
+    float k = gTileK[c];
+    vec2 uv = turn(uv0, k) + gTileOff[c];
+    acc += textureGrad(tMats, vec3(uv, layer), turn(dx, k), turn(dy, k)).rgb * gTileW[c];
   }
   return acc;
 }
@@ -658,21 +675,33 @@ void main() {
   vec2 p = vWorld.xz, suv = (p - uBounds.xy) / uBounds.zw;
   vec4 over = texture2D(uOver, suv);
   vec4 A = texture2D(uSplatA, suv), B = texture2D(uSplatB, suv), C = texture2D(uSplatC, suv), D = texture2D(uSplatD, suv), E = texture2D(uSplatE, suv), F = texture2D(uSplatF, suv);
-  float w[24] = float[24](A.r, A.g, A.b, A.a, B.r, B.g, B.b, B.a, C.r, C.g, C.b, C.a, D.r, D.g, D.b, D.a, E.r, E.g, E.b, E.a, F.r, F.g, F.b, F.a);
-  vec3 col[24]; float sc[24]; float best = -1.0;
-  for (int i = 0; i < 24; i++) {
-    sc[i] = -1.0; col[i] = vec3(0.0);
-    if (w[i] > 0.03) {
-      col[i] = stoch(uLayer[i], uTileSize[i], p);
-      sc[i] = w[i] + dot(col[i], vec3(0.3, 0.5, 0.2)) * uMosaic.x;
-      best = max(best, sc[i]);
-    }
+  tiling(p);
+  // the ISLAND_MIX heaviest slots, heaviest first. Each slot's weight gets a tiny share of its own number so no two
+  // are ever equal; the largest is found with vector maxima, its number read back with dot products, then it is struck out.
+  const vec4 I0 = vec4(0.0, 1.0, 2.0, 3.0), I1 = I0 + 4.0, I2 = I0 + 8.0, I3 = I0 + 12.0, I4 = I0 + 16.0, I5 = I0 + 20.0;
+  const float TIE = 0.00002;
+  vec4 a0 = A + I0 * TIE, a1 = B + I1 * TIE, a2 = C + I2 * TIE, a3 = D + I3 * TIE, a4 = E + I4 * TIE, a5 = F + I5 * TIE;
+  vec3 col[ISLAND_MIX]; float sc[ISLAND_MIX], lay[ISLAND_MIX]; float best = -1.0;
+  for (int j = 0; j < ISLAND_MIX; j++) {
+    vec4 m4 = max(max(max(a0, a1), max(a2, a3)), max(a4, a5));
+    float m = max(max(m4.x, m4.y), max(m4.z, m4.w));
+    vec4 s0 = step(m, a0), s1 = step(m, a1), s2 = step(m, a2), s3 = step(m, a3), s4 = step(m, a4), s5 = step(m, a5);
+    float n = dot(s0, I0) + dot(s1, I1) + dot(s2, I2) + dot(s3, I3) + dot(s4, I4) + dot(s5, I5);
+    int slot = min(int(n + 0.5), 23);
+    float wt = m - n * TIE;
+    a0 -= s0 * 4.0; a1 -= s1 * 4.0; a2 -= s2 * 4.0; a3 -= s3 * 4.0; a4 -= s4 * 4.0; a5 -= s5 * 4.0;
+    lay[j] = uLayer[slot];
+    vec3 c = stoch(lay[j], uTileSize[slot], p);
+    bool on = wt > 0.03;
+    col[j] = on ? c : vec3(0.0);
+    sc[j] = on ? wt + dot(c, vec3(0.3, 0.5, 0.2)) * uMosaic.x : -1.0;
+    best = max(best, sc[j]);
   }
   vec3 ground = vec3(0.0), meanGround = vec3(0.0); float tot = 0.0;
-  for (int i = 0; i < 24; i++) if (sc[i] >= 0.0) {
-    float a = clamp((sc[i] - (best - uMosaic.y)) / uMosaic.y, 0.0, 1.0);
-    ground += col[i] * a; tot += a;
-    if (over.g > 0.001) meanGround += textureLod(tMats, vec3(0.5, 0.5, uLayer[i]), 9.0).rgb * a;
+  for (int j = 0; j < ISLAND_MIX; j++) if (sc[j] >= 0.0) {
+    float a = clamp((sc[j] - (best - uMosaic.y)) / uMosaic.y, 0.0, 1.0);
+    ground += col[j] * a; tot += a;
+    if (over.g > 0.001) meanGround += textureLod(tMats, vec3(0.5, 0.5, lay[j]), 9.0).rgb * a;
   }
   ground /= max(tot, 0.0001);
   if (over.g > 0.001) {
@@ -778,7 +807,7 @@ void main() {
     g = mix(g, reflection.rgb, reflection.a * wm);
   }
   float ripple = clamp(0.5 + abs(dot(waterNormal.xz, vec2(0.7, 0.3))) * 2.0, 0.5, 1.0);
-  g += wm * uNight * lanternLight(vWorld, false) * 0.35 * ripple * (1.0 - 0.6 * step(0.001, uWaterGlow.x));
+  if (wm > 0.0 && uNight > 0.0) g += wm * uNight * lanternLight(vWorld, false) * 0.35 * ripple * (1.0 - 0.6 * step(0.001, uWaterGlow.x));   // only water at night: no lamp loop for land or by day
   if (uWaterGlow.x > 0.0 && wm > 0.001 && uNight > 0.01) g += wm * uNight * min(lanternStreaks(vWorld, waterNormal) * uWaterGlow.x, vec3(0.6));
   gl_FragColor = vec4(fogged(g, p), 1.0);
 }`;

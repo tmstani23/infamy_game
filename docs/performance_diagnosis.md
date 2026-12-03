@@ -121,9 +121,18 @@ Reference guidance: [MDN collision performance](https://developer.mozilla.org/en
 - Detail levels (render/sprite_detail.js): screen pixels per page pixel = zoom x pixel ratio. Below 0.55 the half pages load after the zoom has rested 2 s; above 0.68 the full pages load at once. The swap is in place on the same texture. A missing half or compressed page falls back to the PNG.
 - Model sheets that no sprite has used for 180 s are unloaded (sweepSheets, every 5 s from view.js) and load again when needed.
 - Video settings, Compressed sprites: Far zoom only (default; half pages compressed), Everywhere (also full pages; needs `make_ktx2_pages.mjs --full`), Off. Read when the game starts. Transcoder: three 0.186.1 basis files from the CDN.
-- Graphics memory per page with mip levels: 4 bytes a pixel as PNG, 1 byte compressed. The P readout shows "Sprite pages: N (full, half, compressed) about M MB, K unit types loaded".
+- Graphics memory per page with mip levels: 4 bytes a pixel as PNG, 1 byte compressed. The P readout (seven lines since 2026-12-02) no longer shows sprite page counts; it shows fps, main-thread work, the whole frame with the graphics card time, the draw parts, the frame parts and the costliest panels.
 - Sizes: catalog_v1 914 pages 409 MB on disk; half PNGs 145 MB; half KTX2 98 MB.
 - Tests: tools/test_sprite_detail.mjs.
+
+## Frontier frame rate on Sharp (2026-12-03)
+Sharp video setting (3196x1504), Firefox, RTX 2070, riding at max zoom: 25 to 38 fps before, 42 fps after; main-thread work 21 to 15.4 ms; graphics card about 18.6 to 9.2 ms.
+- Per-object three.js cost (about 5 microseconds for each drawn object, 800 to 2,400 draws): prop batcher, view-box draw sort, far props rest, one matrix update a frame.
+- Island ground shader: the driver read all 24 material slots at every pixel (96 texture reads); now the 8 strongest materials are picked first and only those are read (32 reads).
+- HUD text rewritten every frame with the same words forced layouts: text now goes through src/set_text.js, and hud_layout.js measures a panel only after it changed.
+- Shader recompiles on each dash: render/keep_shaders.js.
+- Ground chunks built in the frame (60 to 160 ms each): chunk worker.
+- Card timing: timer query where the browser has it, else a one-pixel read-back every 64 frames, kept out of the work figure.
 
 ## 100-a-side battles (2026-11-21)
 

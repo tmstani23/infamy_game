@@ -2,7 +2,8 @@
 // per chunk. The pure rules (biome field, material weights, trails) are in src/world_paint.js; this file
 // turns them into weight maps and gives them to the island ground shader (render/shading.js).
 import * as THREE from 'three';
-import { createPaint, trailSegments } from '../world_paint.js';
+import { createPaint } from '../world_paint.js';
+import { paintGround } from './chunk_paint.js';
 import { islandGroundMaterial } from './shading.js';
 
 const loadImage = url => new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => fail(new Error(`Could not load ${url}`)); i.src = url; });
@@ -40,10 +41,10 @@ export function createIslandPainter({ world, cfg, renderer, groundTex, waterEffe
     ready: () => !!array,
     failed: () => failed,
     // ground mesh of a generated chunk (gen from sim/chunk_gen.js)
-    mesh(gen) {
-      const S = gen.size, margin = pc.trail.verge + pc.trail.wMax;
-      const near = { segs: trailSegments(world, gen.x0, gen.z0, gen.x0 + S, gen.z0 + S, margin, pc.paths?.list, pc.trail.strips), stamps: paint.stampsIn(gen.x0, gen.z0, gen.x0 + S, gen.z0 + S) };
-      const c = paint.paintChunk(gen.x0, gen.z0, S, near);
+    // painted: its weight maps when the chunk worker made them already (render/chunk_worker.js, 2026-12-03)
+    mesh(gen, painted = null) {
+      const S = gen.size;
+      const c = painted || paintGround(world, pc, paint, gen);
       const layers = Array.from({ length: 24 }, (_, i) => c.mats[i] != null ? paint.M[c.mats[i]] : 0);
       const tiles = Array.from({ length: 24 }, (_, i) => c.mats[i] != null ? pc.materials[c.mats[i]].tile : 8);
       const splats = Array.from({ length: 6 }, (_, i) => dt(c.maps[i] || new Uint8Array(c.N * c.N * 4), c.N));

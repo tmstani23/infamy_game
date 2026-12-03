@@ -594,7 +594,7 @@ export async function buildRoom3d(room, parts, renderer) {
       glow.scale.set(s, s, 1);
       glow.position.copy(pos);
       glow.renderOrder = 99000;
-      glow.frustumCulled = false;
+      glow.frustumCulled = true;   // perf 2026-12-02: 82 room lamp glows were drawn every frame out on the island; a plain quad, so culling is exact
       glows.push(glow);
       lights.at(-1).glow=glow;
     }

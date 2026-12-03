@@ -52,6 +52,8 @@ export function createSorter() {
   let pending = new Int32Array(0), done = new Uint8Array(0), seen = new Int32Array(0), heap = new Int32Array(0);
   const dynAfter = [], touched = [], all = [];
   let stamp = 0;
+  const act = [];   // with a view box: the things on show this frame (indices into all, statics first)
+  let inView = new Int32Array(0), viewStamp = 0;
 
   function changed(statics) {
     if (statics.length !== cached.length) return true;
@@ -124,16 +126,59 @@ export function createSorter() {
 
   const release = j => { if (--pending[j] === 0 && !done[j]) push(j); };
 
-  function sort(statics, movers) {
+  // Only the things whose screen box touches `box` (2026-12-02 fps hunt): the same order as
+  // sortThings() of just those, statics first. Things outside it keep their old numbers, which nothing reads
+  // while they are off screen. Out on the island this is a few hundred of several thousand things.
+  function sortInView(ns, n, b) {
+    viewStamp++; act.length = 0;
+    let firstMover = -1;
+    for (let k = 0; k < n; k++) {
+      const s = all[k].screen;
+      if (s.x1 < b.x0 || s.x0 > b.x1 || s.y1 < b.y0 || s.y0 > b.y1) continue;
+      if (k >= ns && firstMover < 0) firstMover = act.length;
+      inView[k] = viewStamp; pending[k] = 0; done[k] = 0; act.push(k);
+    }
+    const count = act.length;
+    if (firstMover < 0) firstMover = count;
+    for (let a = 0; a < firstMover; a++) for (const j of base.after[act[a]]) if (inView[j] === viewStamp) pending[j]++;
+    for (let a = firstMover; a < count; a++) {
+      const m = act[a], s = all[m].screen;
+      stamp++;
+      for (let i = Math.floor(s.x0 / BUCKET); i <= Math.floor(s.x1 / BUCKET); i++)
+        for (let j = Math.floor(s.y0 / BUCKET); j <= Math.floor(s.y1 / BUCKET); j++) {
+          const list = base.cells.get(cellKey(i, j));
+          if (list) for (const k of list) {
+            if (seen[k] === stamp) continue;
+            seen[k] = stamp;
+            if (inView[k] === viewStamp && overlaps(all[k].screen, s)) link(k, m);
+          }
+        }
+      for (let a2 = a + 1; a2 < count; a2++) if (overlaps(s, all[act[a2]].screen)) link(m, act[a2]);
+    }
+    size = 0;
+    for (let a = 0; a < count; a++) if (pending[act[a]] === 0) push(act[a]);
+    for (let order = 0; order < count; order++) {
+      let best = -1;
+      while (size) { const x = pop(); if (!done[x]) { best = x; break; } }
+      if (best < 0) for (let a = 0; a < count; a++) { const i = act[a]; if (!done[i] && (best < 0 || all[i].depth < all[best].depth)) best = i; } // cycle: break it
+      done[best] = 1;
+      if (best < ns) for (const j of base.after[best]) if (inView[j] === viewStamp) release(j);
+      if (dynAfter[best]) for (const j of dynAfter[best]) release(j);
+      setOrder(all[best], order);
+    }
+  }
+
+  function sort(statics, movers, box = null) {
     if (!base || changed(statics)) base = build(statics);
     const ns = statics.length, n = ns + movers.length;
     all.length = 0;
     for (const t of statics) all.push(t);
     for (const t of movers) all.push(t);
-    if (pending.length < n) { pending = new Int32Array(n * 2); done = new Uint8Array(n * 2); heap = new Int32Array(n * 2); }
-    pending.set(base.pending); pending.fill(0, ns, n); done.fill(0, 0, n);
+    if (pending.length < n) { pending = new Int32Array(n * 2); done = new Uint8Array(n * 2); heap = new Int32Array(n * 2); inView = new Int32Array(n * 2); }
     for (const a of touched) dynAfter[a].length = 0;
     touched.length = 0;
+    if (box) return sortInView(ns, n, box);
+    pending.set(base.pending); pending.fill(0, ns, n); done.fill(0, 0, n);
 
     for (let m = ns; m < n; m++) {
       const s = all[m].screen;

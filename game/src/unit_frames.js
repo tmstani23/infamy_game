@@ -15,6 +15,7 @@ const CROP = { x: 0.33, y: 0.17, w: 0.34 };
 const EFFECT_NAMES = { charming:'Charming', rally: 'Rally', lantern: 'Red Lantern', intimidated: 'Intimidated', snared: 'Slowed', shroud: 'Smoke', ambush: 'Ambush', veil: 'Vanish', reprisal: 'Reprisal', pursuit: 'Speed', formation: 'Formation', stunned: 'Stunned' };
 const DEBUFFS = new Set(['intimidated', 'snared', 'stunned']);
 import { hudIcon } from './hud_icons.js';
+import { setText } from './set_text.js';
 
 // Which unit the target frame shows (plain state, so Node can check it): a lone left-clicked unit
 // that isn't the hero's, else the hero's attack target or swing, else the Tab target
@@ -189,7 +190,7 @@ export function createUnitFrames({ game, units, catalog, crewInput, heroId, view
     } else if(cached){fill(target,cached.entity,h);if(!cached.visible){target.status.textContent='Out of sight, last known';target.effects.replaceChildren();target.c.title='Last observed information; right-click to attack after reacquiring sight';}}
     const eligible = shown && shown.owner !== h.owner && game.state.clans[shown.owner] && !shown.guard && !shown.cop && !shown.wild && shown.type !== 'civilian';
     ambush.hidden = game.state.clans[h.owner]?.kind !== 'ninja' || !eligible;
-    ambush.textContent = game.state.deployment.clans[h.owner]?.hunt?.target === target.id ? 'Armed, Cancel' : 'Arm Ambush';
+    setText(ambush, game.state.deployment.clans[h.owner]?.hunt?.target === target.id ? 'Armed, Cancel' : 'Arm Ambush');
   }
   function updateHover(pointer, overWorld) {
     const h = game.state.entities[heroId], id = overWorld && crewInput.hovered(pointer.x, pointer.y);

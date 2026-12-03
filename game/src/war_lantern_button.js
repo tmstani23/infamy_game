@@ -1,4 +1,5 @@
 // Preview only; the existing authoritative business command checks again.
+import { setText } from './set_text.js';
 export function createWarLanternButton({ button, game, heroId, send }) {
   function preview() {
     const h=game.state.entities[heroId],clan=game.state.clans[h?.owner];
@@ -10,6 +11,6 @@ export function createWarLanternButton({ button, game, heroId, send }) {
     return {...can,action,business:b.id};
   }
   button.addEventListener('click',()=>{const p=preview();if(p.ok)send({id:heroId,type:'business',action:p.action,business:p.business});button.blur();});
-  function update(){const p=preview();button.disabled=!p.ok;button.textContent=p.action==='lantern'?'Buy Lantern':'War Lantern';button.title=p.ok?p.action==='lantern'?`Buy War Lantern · ${p.price} ryo`:'Plant War Lantern · start a raid':p.why;button.setAttribute('aria-label',button.textContent+' · '+button.title);}
+  function update(){const p=preview();button.disabled=!p.ok;setText(button,p.action==='lantern'?'Buy Lantern':'War Lantern');button.title=p.ok?p.action==='lantern'?`Buy War Lantern · ${p.price} ryo`:'Plant War Lantern · start a raid':p.why;button.setAttribute('aria-label',button.textContent+' · '+button.title);}
   update();return {update};
 }

@@ -3,6 +3,7 @@
 // snaps straight down), the badge flares, and a notice like "Bandit killed +20 ryo" rises above
 // it, from state.ryoGains. Renown for the same reward sits above it in purple.
 import { ringRadius } from './sim/frontier/town_grid.js';
+import { setText } from './set_text.js';
 // 8e-8 (2026-11-09, mock H 2026-11-16): the badge shows the pot where the hero stands: in the city (or anywhere
 // else) the Clan treasury; inside one of your towns' build rings that town's coffers; inside the circle of a war you
 // fight in that side's war chest (red). The hover lists all three and the ryo on the train.
@@ -176,9 +177,9 @@ export function createRyoBadge({ root, game, heroId, toScreen = null }) {
     if (lvl.textContent !== pot.label.toUpperCase()) lvl.textContent = pot.label.toUpperCase();
     if (kind !== lastKind) { lastKind = kind; shown = null; }   // another pot: no count-up from the old one
     const ryo = Math.round(pot.ryo || 0);
-    if (shown !== null && ryo > shown && performance.now() < holdUntil) { num.textContent = shown.toLocaleString('en-US'); return; }   // coins still in the air
+    if (shown !== null && ryo > shown && performance.now() < holdUntil) { setText(num, shown.toLocaleString('en-US')); return; }   // coins still in the air
     shown = shown === null || ryo < shown ? ryo : Math.min(ryo, shown + Math.max(1, Math.ceil((ryo - shown) * (root.classList.contains('bloom') ? 0.06 : 0.15))));
-    num.textContent = shown.toLocaleString('en-US');
+    setText(num, shown.toLocaleString('en-US'));
   }
   return { update, observe };
 }

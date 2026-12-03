@@ -151,7 +151,7 @@ export function createDeploymentPanel({ root, button, game, units, catalog, hero
   $('.staffing-target').addEventListener('input',()=>{staffingDirty=true;});
   function update(force=false) {
     const first=!!game.deployment.needsFirstSector?.(owner());
-    button.textContent=(first?'Map & deployment, choose first zone':'Map & deployment')+keybinds.hint('map');button.classList.toggle('needs-zone',first);
+    setText(button,(first?'Map & deployment, choose first zone':'Map & deployment')+keybinds.hint('map'));button.classList.toggle('needs-zone',first);
     root.hidden=!open;button.setAttribute('aria-expanded',String(open));if(!open)return;
     root.classList.toggle('away',away());$('.away-note').hidden=!away();
     if(away()&&['duty','rally','reserves'].includes(root.dataset.page))setPage('crew');   // those pages are orders only

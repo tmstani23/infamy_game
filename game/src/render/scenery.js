@@ -221,7 +221,7 @@ export function cutoutThing(s, tex) {
     const g = Math.min(radius * 0.32, 2.4);
     glow.scale.set(g, g, 1);
     glow.position.copy(Q);
-    glow.frustumCulled = false;
+    glow.frustumCulled = true;   // perf 2026-12-02: 345 lantern glows were drawn every frame, on screen or not; it is a plain quad, so the off-screen test is exact
     thing.extras.push(glow);
     light.glow = glow;
   };
@@ -236,7 +236,7 @@ export function cutoutThing(s, tex) {
     f.quaternion.copy(CAM_QUAT);
     f.scale.set(size * k, size * k * 1.5, 1);
     f.position.copy(px(x, y)).addScaledVector(CAM_UP, size * k * 0.6);
-    f.frustumCulled = false;
+    f.frustumCulled = true;   // as the glow above
     thing.extras.push(f);
   }
   // hanging things: a cord from the art pixel [x, y] up to the ceiling

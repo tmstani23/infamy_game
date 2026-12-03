@@ -167,6 +167,15 @@ Island ground, props and trails are painted by the layered procedure in [world_p
 - `game/server.mjs`: tiny static web server (run by `start_game.bat`); also saves the HUD layout on PUT.
 - `game/tools/`: Node checks (`test_crew`, `test_combat`, `test_rooms`, `test_abilities`, `test_health_bars`, `test_downed`, `test_civilians`, `test_selection_panel`, `test_clinic_townsfolk`, `test_picking`, `test_bandits`, `test_vision`, `test_police`, `test_indoor_orders`, `test_port_town`, `test_settings`, `test_businesses`, `test_attack`, `test_building_panel`, `test_raid`, `test_defend`, `test_unit_frames`, `test_bot`, `test_bot_game`, `test_territory`, `test_clinic_unhit`, `test_crew_lock`, `test_knock_target`, `test_ninja`, `test_ninja_bot`, all `.mjs`; 30 in all) and the room preview page `rooms.html`.
 
+## Frontier frame rate (2026-12-03)
+- Prop batcher (render/prop_batch.js, prop_runs.js, prop_batch_shader.js): the island's trees and props are drawn as a few instanced runs between units and other breakers instead of one draw each; the Thing, Mesh and material stay the source of truth and are read every frame. Anything not at rest (special uniforms, castle-lifted props) is drawn the old way. A failing batch shader turns batching off for the session with one console warning.
+- Chunk worker (render/chunk_worker.js, chunk_paint.js): ground chunks the view cannot reach yet are generated and painted off the main thread.
+- View-box draw sort (render/draw_order.js): the draw order is worked out each frame only for what the view shows.
+- Far props rest (view.js): meshes that cannot reach the view (the capital and far towns while on the island) are left unplaced and hidden for the frame's passes.
+- render/keep_shaders.js: the first disposed material of each shader is kept so its program is not compiled again (dash after-images, ink decals).
+- One scene.updateMatrixWorld per frame. Room interiors sit under a roomsRoot group.
+- Switches in data/world_chunks.json: propBatch, chunkWorker, sortInView, farRest (all true). DEV console: infamy.propBatch(on), infamy.view.sortView(on), infamy.view.farRest(on), infamy.fps (panel times).
+
 ## Data files (`game/data`)
 
 | File | Holds |

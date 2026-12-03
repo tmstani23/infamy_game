@@ -137,6 +137,12 @@ export function createHudLayout({fromFile,defaults=null,current=DEFAULT_LAYOUT,o
   const on=p.id===id;p.handle.classList.toggle('selected',on);p.handle.setAttribute('aria-pressed',String(on));p.el.classList.toggle('layout-focused',editing&&on);
  }}
  const signature=el=>PROPS.map(k=>el.style[k]||'').join('|');
+ // 2026-12-03 (frame rate): update() runs every frame. A panel's place and opacity are looked at again only after its
+ // style or class changed (the browser reports those), and all of them every 30th frame as a safety net. Without the
+ // browser's change reports (Node tests) every panel is looked at every frame, as before.
+ const stale=new Set(),byEl=new WeakMap();let sweep=0;
+ const noteStale=records=>{for(const r of records){const p=byEl.get(r.target);if(p)stale.add(p);}};
+ const styleWatch=typeof MutationObserver!=='undefined'?new MutationObserver(noteStale):null;
  function dimensions(p){const w=p.el.offsetWidth,h=p.el.offsetHeight,L=saved[p.id];if(w)p.w=w;if(h)p.h=h;return [w||L?.w||p.w||220,h||L?.h||p.h||70];}
  function place(p){
   paintOpacity(p);
@@ -155,7 +161,7 @@ export function createHudLayout({fromFile,defaults=null,current=DEFAULT_LAYOUT,o
  function keep(p,x,y,s,snap=false){const [w,h]=dimensions(p);if(snap){x=grid(x);y=grid(y);}s=clamp(s,.5,2.5);x=clamp(x,0,Math.max(0,innerWidth-w*s));y=clamp(y,0,Math.max(0,innerHeight-h*s));const ax=x+w*s/2<innerWidth/2?'l':'r',ay=y+h*s/2<innerHeight/2?'t':'b';const o=saved[p.id]||{};saved[p.id]={...(o.w?{w:o.w}:{}),...(o.h?{h:o.h}:{}),...(o.o!=null?{o:o.o}:{}),ax,ay,dx:Math.round(ax==='l'?x:innerWidth-x-w*s),dy:Math.round(ay==='t'?y:innerHeight-y-h*s),s:+s.toFixed(3)};place(p);}
  function register(el,id=el?.id,label=el?.dataset?.layoutLabel||NAMES[id]||id){
   if(!el||!id||panels.has(id)||el===layer||el===toolbar)return;
-  const p={id,el,name:label,category:el.dataset?.layoutCategory||layoutCategory(id),defaults:Object.fromEntries(PROPS.map(k=>[k,el.style[k]||'']))};panels.set(id,p);
+  const p={id,el,name:label,category:el.dataset?.layoutCategory||layoutCategory(id),defaults:Object.fromEntries(PROPS.map(k=>[k,el.style[k]||'']))};panels.set(id,p);byEl.set(el,p);stale.add(p);styleWatch?.observe(el,{attributes:true,attributeFilter:['style','class']});
   el.dataset.layoutFree=String(!UNIFORM.has(id));
   p.pages=createLayoutPages(el,id);
   const option=document.createElement('option');option.value=id;option.textContent=label;addOption(option);p.option=option;
@@ -187,6 +193,8 @@ export function createHudLayout({fromFile,defaults=null,current=DEFAULT_LAYOUT,o
  if(typeof MutationObserver!=='undefined')new MutationObserver(records=>{for(const r of records)for(const n of r.addedNodes)enroll(n);}).observe(document.body,{childList:true});
  function update(){
   let hidden=0;
+  if(styleWatch)noteStale(styleWatch.takeRecords());
+  const all=!styleWatch||editing||++sweep>=30;if(all)sweep=0;
   for(const p of panels.values()){
    if(p.pages&&p.el.offsetWidth){const rect=p.el.getBoundingClientRect(),L=saved[p.id],s=L?.s||1;
     // a scaled panel grows about its middle, so its live top moves with its content: paging from that fed back into itself
@@ -194,7 +202,7 @@ export function createHudLayout({fromFile,defaults=null,current=DEFAULT_LAYOUT,o
     const top=L&&L.ay==='t'&&Number.isFinite(L.dy)?L.dy:Math.max(0,rect.top);
     p.pages.update(p.el.offsetWidth,Math.min(L?.h||600,Math.max(160,(innerHeight-top-24)/s)));
    }
-   if(saved[p.id]?.ax&&signature(p.el)!==p.applied)place(p);else paintOpacity(p);
+   if(all||stale.has(p)){if(saved[p.id]?.ax&&signature(p.el)!==p.applied)place(p);else paintOpacity(p);}
    if(!editing)continue;
    // write only on change: this runs every frame, and touching the options flickers an open picker
    const filtered=hiddenCategories.has(p.category);if(p.handle.hidden!==filtered)p.handle.hidden=filtered;if(p.option.hidden!==filtered)p.option.hidden=filtered;if(p.el.classList.contains('layout-filtered')!==filtered)p.el.classList.toggle('layout-filtered',filtered);
@@ -205,6 +213,7 @@ export function createHudLayout({fromFile,defaults=null,current=DEFAULT_LAYOUT,o
    p.rect={left:rect.left,top:rect.top,width:rect.width,height:rect.height};
    Object.assign(p.handle.style,{left:`${rect.left}px`,top:`${rect.top}px`,width:`${rect.width}px`,height:`${rect.height}px`});
   }
+  stale.clear();
  }
  // Live move (2026-11-04, extended 2026-11-15 to every window-category panel): windows can be dragged by their title bar outside Edit layout. Move only; resizing stays in Edit layout.
  const MOVABLE=new Set(['hire','clinic','police','contracts','townpanel','townsoverview','gamesettings','characterpage','hqstash','blacksmithshop','controls','towninspect','structcard']);   // towninspect, structcard: building cards drag by their top (2026-11-22)

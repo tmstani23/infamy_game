@@ -1,6 +1,7 @@
 import { bossAway } from './sim/util.js';
 import { standingsModel, createStandingsBar } from './top_bar_standings.js';
 import { sharedKeybinds } from './keybinds.js';
+import { setText } from './set_text.js';
 const keybinds = sharedKeybinds();   // key text follows rebinding (2026-11-12)
 // Top bar paints once per frame; observe preserves each tick's badge events.
 // Rally, Unstuck, jail banner, heat, ryo and the season
@@ -11,7 +12,7 @@ export function createTopBar({ game, heroId, $, TICK_RATE, heatBadge, ryoBadge, 
   function update() {
     { const r = game.rally.status(game.state.entities[heroId].owner), b = $('rallybtn');
       const away = bossAway(game.state.entities[heroId]);   // the lieutenant runs the city while you're out (2026-11-08)
-      b.disabled = away || r.active || r.cooldown > 0; b.textContent = r.active ? `Rally, ${r.seconds}s` : r.cooldown ? `Rally, ${r.cooldown}s` : 'Call Rally';
+      b.disabled = away || r.active || r.cooldown > 0; setText(b, r.active ? `Rally, ${r.seconds}s` : r.cooldown ? `Rally, ${r.cooldown}s` : 'Call Rally');
       b.title = away ? "The lieutenant runs the city while you're away: come back to call a Rally" : 'Calls your remembered groups (all groups on first use). Configure groups in Deployment.'; }
     { const s = game.unstuck.status(game.state.entities[heroId]), b = $('unstuckbtn');
       const t = s.channel ? `Unstuck, ${s.channel}s` : s.cooldown ? `Unstuck, ${Math.floor(s.cooldown / 60)}:${String(s.cooldown % 60).padStart(2, '0')}` : 'Unstuck' + keybinds.hint('unstuck');

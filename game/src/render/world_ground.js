@@ -47,7 +47,7 @@ const GROUND = {
 const SPLAT_RES = 0.5;   // weight-map pixels per world unit
 const TRAIL = 3;         // half width of a corridor trail
 
-export function createWorldGround({ scene, renderer, world, cfg, catalog, cutouts, bounds, gate, railZ = null, resourceSpots, spotConfig }) {
+export function createWorldGround({ scene, renderer, world, cfg, catalog, cutouts, bounds, gate, railZ = null, resourceSpots, spotConfig, batch = null }) {
   const S = cfg.chunk, seed = world.seed ?? 1, city = cityOnIsland(world, bounds);
   const cols = Math.ceil(world.size.w / S), rows = Math.ceil(world.size.h / S);
   const loaded = new Map();     // 'cx,cz' -> { gen, mesh, used }
@@ -190,6 +190,35 @@ export function createWorldGround({ scene, renderer, world, cfg, catalog, cutout
     mesh.frustumCulled = false;
     return mesh;
   }
+  // perf 2026-12-03: a new ground chunk took 60 to 160 ms to generate and paint, in one frame (the hitch while
+  // riding). Chunks the view cannot reach yet are built by a worker (render/chunk_worker.js) and only turned into
+  // a mesh here; a chunk the view already reaches is still built at once, as before. cfg.chunkWorker false: no worker.
+  const chunkStats = { worker: 0, main: 0, mainWorst: 0, showWorst: 0, failed: null };
+  let chunkWorker = null, workerEpoch = 0, extraWater = [];
+  const asked = new Map(), arrived = [];   // 'cx,cz' -> epoch it was asked in; built chunks waiting to be shown
+  function chunkWorkerOff(e) {
+    chunkStats.failed = String(e?.message || e || 'error').slice(0, 200);
+    console.warn('Ground chunk worker off:', chunkStats.failed);
+    try { chunkWorker?.terminate(); } catch { /* already gone */ }
+    chunkWorker = null; asked.clear(); arrived.length = 0;
+  }
+  function startChunkWorker() {
+    if (chunkWorker || chunkStats.failed || cfg.chunkWorker === false || typeof Worker !== 'function') return;
+    try {
+      chunkWorker = new Worker(new URL('./chunk_worker.js', import.meta.url), { type: 'module' });
+      chunkWorker.onerror = chunkWorkerOff; chunkWorker.onmessageerror = chunkWorkerOff;
+      chunkWorker.onmessage = ({ data: m }) => { if (m.type === 'built') { asked.delete(`${m.a},${m.b}`); arrived.push(m); } else if (m.type === 'fail') chunkWorkerOff(m.error); };
+      chunkWorker.postMessage({ type: 'init', world, cfg, seed, city, water: extraWater });
+    } catch (e) { chunkWorkerOff(e); }
+  }
+  function showChunk(a, b, gen, mesh) {
+    gen.props.push(...campPropsInChunk(world,gen.x0,gen.z0,gen.size),...findPropsInChunk(world,gen.x0,gen.z0,gen.size),...crossingPropsInChunk(world,gen.x0,gen.z0,gen.size,cfg.paint?.bridge,cfg.paint?.enabled?createPaint(world,cfg.paint).waterAt:null),...nodePropsInChunk(world,gen.x0,gen.z0,gen.size),...sitePropsInChunk(world,gen.x0,gen.z0,gen.size),...dressPropsInChunk(cfg.paint?.dress,gen.x0,gen.z0,gen.size));
+    scene.add(mesh);
+    const coastMesh = coastline?.mesh(gen);
+    if (coastMesh) scene.add(coastMesh);
+    loaded.set(`${a},${b}`, { gen, mesh, coastMesh, used: frame });
+    propAt = null;   // new props may be in view
+  }
   function dropChunk(key) {
     const c = loaded.get(key);
     if (!c) return;
@@ -308,6 +337,7 @@ export function createWorldGround({ scene, renderer, world, cfg, catalog, cutout
     const t = sprites.get(key);
     if (!t) return;
     scene.remove(t.mesh, ...t.extras);
+    batch?.untrack(t);
     t.mesh.material.dispose();
     for (const e of t.extras) e.material.dispose();
     if(t.decal)t.mesh.geometry.dispose();
@@ -364,14 +394,33 @@ export function createWorldGround({ scene, renderer, world, cfg, catalog, cutout
     if (groundTex && (!painter || painter.ready())) {
       const plan = planChunks(loaded, wanted, { limit: cfg.drawCache ?? 16, perFrame: 1 });
       for (const k of plan.drop) dropChunk(k);
-      for (const [a, b] of plan.build) {
-        const gen = buildChunk(world, cfg, a, b, seed, { city }), mesh = groundMesh(gen);
-        gen.props.push(...campPropsInChunk(world,gen.x0,gen.z0,gen.size),...findPropsInChunk(world,gen.x0,gen.z0,gen.size),...crossingPropsInChunk(world,gen.x0,gen.z0,gen.size,cfg.paint?.bridge,cfg.paint?.enabled?createPaint(world,cfg.paint).waterAt:null),...nodePropsInChunk(world,gen.x0,gen.z0,gen.size),...sitePropsInChunk(world,gen.x0,gen.z0,gen.size),...dressPropsInChunk(cfg.paint?.dress,gen.x0,gen.z0,gen.size));
-        scene.add(mesh);
-        const coastMesh = coastline?.mesh(gen);
-        if (coastMesh) scene.add(coastMesh);
-        loaded.set(`${a},${b}`, { gen, mesh, coastMesh, used: frame });
-        propAt = null;   // new props may be in view
+      if (painter) startChunkWorker();
+      // a chunk the worker finished: shown (one a frame) if it is still wanted
+      while (arrived.length) {
+        const m = arrived.shift();
+        if (!painter || m.epoch !== workerEpoch || loaded.has(`${m.a},${m.b}`) || !wanted.some(([a, b]) => a === m.a && b === m.b)) continue;
+        const t0 = performance.now();
+        showChunk(m.a, m.b, m.gen, painter.mesh(m.gen, m.painted));
+        chunkStats.worker++; chunkStats.showWorst = Math.max(chunkStats.showWorst, performance.now() - t0);
+        break;
+      }
+      // missing chunks, nearest first: one the view reaches is built here at once (one a frame, as before); the
+      // others are asked of the worker, a few at a time
+      const reach = (cfg.propRadius ?? 55) * viewScale + 22;
+      let built = false;
+      for (const [a, b] of wanted) {
+        const key = `${a},${b}`;
+        if (loaded.has(key)) continue;
+        if (chunkWorker && painter && Math.hypot(Math.max(a * S - x, 0, x - (a + 1) * S), Math.max(b * S - z, 0, z - (b + 1) * S)) > reach) {
+          if (!asked.has(key) && asked.size < 3) { asked.set(key, workerEpoch); try { chunkWorker.postMessage({ type: 'build', a, b, epoch: workerEpoch }); } catch (e) { chunkWorkerOff(e); } }
+          continue;
+        }
+        if (built) continue;
+        built = true;
+        const t0 = performance.now();
+        const gen = buildChunk(world, cfg, a, b, seed, { city });
+        showChunk(a, b, gen, groundMesh(gen));
+        chunkStats.main++; chunkStats.mainWorst = Math.max(chunkStats.mainWorst, performance.now() - t0);
       }
     }
     // props: refresh when the camera has moved a few units (or a chunk came in)
@@ -421,6 +470,7 @@ export function createWorldGround({ scene, renderer, world, cfg, catalog, cutout
       if (!t) continue;
       liftThing(t, p.x, p.z, t.decal ? 0 : pullOf(t));
       scene.add(t.mesh, ...t.extras);
+      if (!t.decal) batch?.track(t);   // drawn in a batch when it can be (render/prop_batch.js, 2026-12-02)
       t.drawSignature = sigOf(p);
       t.at = [p.x, p.z];
       sprites.set(k, t); changed = true;
@@ -455,7 +505,7 @@ export function createWorldGround({ scene, renderer, world, cfg, catalog, cutout
     if (waterVisible) {   // small things (sprites, props, units) farther than REACH from that water are left out of the reflection
       const REACH = 45;
       for (const o of scene.children) {
-        if (!o.visible || !o.geometry || !o.isMesh) continue;
+        if (!o.visible || !o.geometry || !o.isMesh || o.userData.propRun) continue;   // prop batches (render/prop_batch.js) hold props from everywhere in view
         if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
         if (o.geometry.boundingSphere.radius * Math.max(o.scale.x, o.scale.y, o.scale.z) > 30) continue;
         const { x, z } = o.position;
@@ -543,6 +593,8 @@ export function createWorldGround({ scene, renderer, world, cfg, catalog, cutout
     if (sig === waterSig || !cfg.paint?.enabled) return;
     waterSig = sig;
     createPaint(world, cfg.paint).setExtraWater(cw);
+    extraWater = cw; workerEpoch++; asked.clear();   // the worker paints with the same moats; what it was building is stale
+    if (chunkWorker) try { chunkWorker.postMessage({ type: 'water', list: cw }); } catch (e) { chunkWorkerOff(e); }
     for (const [key, c] of [...loaded]) if (cw.some(g => { const h = (g.n / 2 + 1) * g.cell; return c.gen.x0 < g.x + h && c.gen.x0 + S > g.x - h && c.gen.z0 < g.z + h && c.gen.z0 + S > g.z - h; })) dropChunk(key);
   }
   // war 8a (render/hall_channel_fx.js): the thing drawing a prop by its key ('town:' + town_props key), and a new
@@ -559,11 +611,12 @@ export function createWorldGround({ scene, renderer, world, cfg, catalog, cutout
       if (!f && !t.gateFaded) continue;
       t.gateFaded = f > 0;
       const u = t.mesh.material.uniforms;
+      batch?.touch(t);   // a batched gate shows the fade at once (render/prop_batch.js)
       u.uOpacity.value = 1 - (1 - GATE_FADE.opacity) * f;
       u.uTint.value.copy(white).lerp(black, GATE_FADE.dark * f);
     }
   }
   let spans = null;   // P7 swing bridges: each bridge's drawn line (render/swing_bridge_fx.js draws the pier and the turning deck on it)
   const bridges = () => spans ||= bridgeSpans(world, cfg.paint?.bridge, cfg.paint?.enabled ? createPaint(world, cfg.paint).waterAt : null);
-  return { update, bridges, spotsInView: () => shownSpots, setTowns, captureWater, thingAt, fadeGates, artThing, waterStats: () => waterEffects?.stats(), things: () => list, lights: () => list.flatMap(t => t.lights), chunks: () => loaded.size };
+  return { update, bridges, spotsInView: () => shownSpots, setTowns, captureWater, thingAt, fadeGates, artThing, waterStats: () => waterEffects?.stats(), chunkStats: () => ({ ...chunkStats, on: !!chunkWorker, waiting: asked.size }), things: () => list, lights: () => list.flatMap(t => t.lights), chunks: () => loaded.size };
 }

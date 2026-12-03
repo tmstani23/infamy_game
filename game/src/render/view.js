@@ -1,6 +1,7 @@
 // Everything on screen. Reads the game state every frame and never changes it.
 import { VIDEO_DEFAULTS, pixelRatioFor, createVideoSettings } from '../video_settings.js';
 import * as THREE from 'three';
+import { keepShaders } from './keep_shaders.js';
 import { ITEMS } from '../sim/inventory.js';
 import { VIEW_DIR, CAM_QUAT, CAM_RIGHT, CAM_UP, PPU, toScreen } from './iso.js';
 import { shared, MAX_LIGHTS } from './shading.js';
@@ -51,6 +52,7 @@ import { cameraDiscontinuity } from '../camera_tracking.js';
 import { groundY, maxGroundY } from '../castle_height.js';
 import { createBossFx } from './boss_fx.js';
 import { createRelicFx } from './relic_fx.js';
+import { createPropBatcher } from './prop_batch.js';
 import { createWadeFx } from './wade_fx.js';   // wading in river water (2026-12-01)
 
 const DAY_SKY = new THREE.Color(0x2b2f31), NIGHT_SKY = new THREE.Color(0x06080c);
@@ -63,8 +65,41 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
   let zoomNow = zoom, spriteSweepAt = 0;
   const SPRITE_TEXELS = 160 / 3;   // page pixels per world unit at sprite scale 1 (a 160 px cell covers 3 units)
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  const keptShaders = keepShaders(renderer);   // short effects' shaders are compiled once, not on every use (render/keep_shaders.js)
   renderer.info.autoReset=false; // count all water/bloom/main passes together for diagnostics
   let frameDrawMs=0,frameWorkers=0;
+  // graphics card time of the frame's passes (2026-12-02 fps hunt): a timer query, a browser built-in
+  // (EXT_disjoint_timer_query_webgl2) some browsers do not offer. Only runs while the P readout asks for stats.
+  const gpuGl = renderer.getContext(), gpuExt = new URLSearchParams(location.search).has('gpusample') ? null : gpuGl.getExtension?.('EXT_disjoint_timer_query_webgl2') || null;   // ?gpusample tries the other way below
+  const gpuWaiting = []; let gpuOn = !!gpuExt, gpuOpen = null, gpuMs = -1, gpuWorst = 0, gpuWorstAt = 0, gpuAskedAt = -1e9;
+  function gpuBegin(now) {
+    if (!gpuOn || now - gpuAskedAt > 2000 || gpuWaiting.length > 8) return;
+    try { gpuOpen = gpuGl.createQuery(); gpuGl.beginQuery(gpuExt.TIME_ELAPSED_EXT, gpuOpen); } catch { gpuOpen = null; gpuOn = false; }
+  }
+  function gpuEnd(now) {
+    if (!gpuOn) return;
+    try {
+      if (gpuOpen) { gpuGl.endQuery(gpuExt.TIME_ELAPSED_EXT); gpuWaiting.push(gpuOpen); gpuOpen = null; }
+      while (gpuWaiting.length && gpuGl.getQueryParameter(gpuWaiting[0], gpuGl.QUERY_RESULT_AVAILABLE)) {
+        const q = gpuWaiting.shift(), broken = gpuGl.getParameter(gpuExt.GPU_DISJOINT_EXT);
+        if (!broken) { const ms = gpuGl.getQueryParameter(q, gpuGl.QUERY_RESULT) / 1e6;
+          gpuMs = gpuMs < 0 ? ms : gpuMs * 0.9 + ms * 0.1;
+          if (ms > gpuWorst || now - gpuWorstAt > 8000) { gpuWorst = ms; gpuWorstAt = now; } }
+        gpuGl.deleteQuery(q);
+      }
+    } catch { gpuOn = false; gpuOpen = null; }
+  }
+  // a browser without that timer (Firefox): once in 64 frames read one pixel back, which waits for the graphics side to
+  // finish the frame's passes, and time the wait. The waited frame is longer, so its wait is reported (gpuWait) and kept out of the work figures.
+  let gpuSampleN = 0, gpuWaitMs = 0; const gpuPixel = new Uint8Array(4);
+  function gpuSample(now) {
+    gpuWaitMs = 0;
+    if (gpuOn || now - gpuAskedAt > 2000 || (++gpuSampleN & 63)) return;
+    try { gpuGl.readPixels(0, 0, 1, 1, gpuGl.RGBA, gpuGl.UNSIGNED_BYTE, gpuPixel); } catch { return; }   // reading a pixel back waits for the passes (finish() returns at once in Chrome)
+    const ms = gpuWaitMs = performance.now() - now;
+    gpuMs = gpuMs < 0 ? ms : gpuMs * 0.7 + ms * 0.3;
+    if (ms > gpuWorst || now - gpuWorstAt > 8000) { gpuWorst = ms; gpuWorstAt = now; }
+  }
   const frameParts={};   // F3 breakdown of the frame's CPU time (2026-11-07 lag hunt)
   const framePeaks={};   // worst single frame of each part over the last 8 s, so a hitch can be read after stopping
   let partAt=0;const mark=k=>{const n=performance.now(),v=n-partAt;frameParts[k]=(frameParts[k]||0)*0.9+v*0.1;const pk=framePeaks[k];if(!pk||v>pk.v||n-pk.at>8000)framePeaks[k]={v,at:n};partAt=n;};
@@ -125,10 +160,17 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
   scene.add(await buildGround(district.ground, renderer, district.bounds));
   scene.add(await buildCityDocks(district.docks));   // the harbour piers on piles (render/city_docks.js, 2026-11-23)
   const roomLights = [], blueprintWalls = [], blueprintDoors = [];
+  // perf 2026-12-02: the rooms (3,000+ objects) hang under one group that is only shown while the view is near them.
+  // Out on the island three.js placed and tested every one of them each frame, in all three passes, for nothing.
+  const roomsRoot = new THREE.Group(), roomsBox = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+  scene.add(roomsRoot);
   const roomCharacterScales = Object.fromEntries(rooms.map(r => [r.name, r.template.characterScale || 1]));
   for (const r of rooms) {
     const built = await buildRoom3d(r, parts, renderer);
-    scene.add(built.group, ...built.glows);
+    roomsRoot.add(built.group, ...built.glows);
+    { const sz = (r.renderLayout || r).size, k = r.worldScale || 1;
+      roomsBox.minX = Math.min(roomsBox.minX, r.origin.x); roomsBox.maxX = Math.max(roomsBox.maxX, r.origin.x + sz[0] * k);
+      roomsBox.minZ = Math.min(roomsBox.minZ, r.origin.z); roomsBox.maxZ = Math.max(roomsBox.maxZ, r.origin.z + sz[1] * k); }
     roomLights.push(...built.lights);
     const baseOpacity = r.template.scenePainting ? 0.8 : 1;
     const scale = r.worldScale || 1;
@@ -141,7 +183,9 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
   for (const d of rings) { scene.add(d); d.traverse(c => c.layers.set(UI_LAYER)); }   // door rings hide with F2 too
   const things = await buildScenery(scenery, renderer);
   // the island around the camera while the hero is out there (render/world_ground.js, frontier W3.4)
-  const worldGround = world && worldChunks && cutouts ? createWorldGround({ scene, renderer, world, cfg: worldChunks, catalog, cutouts, bounds: district.bounds, gate: doors.find(d=>d.gate&&d.place==='street'), railZ: (district.buildings || []).find(b => b.railStation)?.z ?? null, resourceSpots, spotConfig }) : null;
+  // prop batching (2026-12-02, render/prop_batch.js): the island's trees and props drawn as a few instanced runs; worldChunks.propBatch switches it
+  const propBatcher = world && worldChunks && cutouts ? createPropBatcher({ scene, renderer, on: !!worldChunks.propBatch }) : null;
+  const worldGround = world && worldChunks && cutouts ? createWorldGround({ scene, renderer, batch: propBatcher, world, cfg: worldChunks, catalog, cutouts, bounds: district.bounds, gate: doors.find(d=>d.gate&&d.place==='street'), railZ: (district.buildings || []).find(b => b.railStation)?.z ?? null, resourceSpots, spotConfig }) : null;
   // train plan: railway track on the island; each train car is a sprite (train_* art, 2026-11-07), only its body and shadow
   const railTrack = worldGround ? createRailTrack({ scene, snow: (x, z) => islandBiome(world, x, z) === 'snow', hide: (() => { const c = cityOnIsland(world, district.bounds); return (x, z) => x > c.minX && x < c.maxX + 0.6 && z > c.minZ && z < c.maxZ; })(), carSprite: async model => { const s = new CharacterSprite(await loadSheets(catalog, model)); scene.add(s.thing.mesh, s.shadow); return s; } }) : null;
   // frontier weather, purely visual (render/weather.js, 2026-11-20): fog banks, rain, snow
@@ -394,8 +438,8 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
       const flick = l.fire
         ? 0.8 + 0.2 * Math.sin(time * 9 + l.seed) * Math.sin(time * 4.3 + l.seed * 2)
         : 0.94 + 0.06 * Math.sin(time * 3 + l.seed);
-      shared.uLightPos.value[i].set(l.pos.x, l.pos.y, l.pos.z, l.radius);
-      shared.uLightCol.value[i].set(l.color.r, l.color.g, l.color.b, 1.25 * flick);
+      shared.uLightPos.value.set([l.pos.x, l.pos.y, l.pos.z, l.radius], i * 4);   // flat lists, see render/shading.js
+      shared.uLightCol.value.set([l.color.r, l.color.g, l.color.b, 1.25 * flick], i * 4);
     });
     shared.uLightCount.value = near.length;
   }
@@ -411,9 +455,11 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
         covering = s.x0 < hs.x1 && hs.x0 < s.x1 && s.y0 < hs.y1 && hs.y0 < s.y1 && behind(hero.thing, t)
           && [0.25, 1.0, 1.8].some(y => t.covers(probe.copy(hero.pos).setY(hero.pos.y + y)));
       }
+      const cutWas = t.cut;
       t.cut = THREE.MathUtils.clamp(t.cut + (covering ? dt : -dt) * 4, 0, 1);
       const u = t.mesh.material.uniforms;
       u.uCut.value = t.cut;
+      if (t.cut !== cutWas) propBatcher?.touch(t);   // a batched prop shows the change at once (render/prop_batch.js)
       if (hero) u.uCutCenter.value.copy(hero.pos).setY(hero.pos.y + 1.0);
     }
   }
@@ -659,7 +705,8 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
     updateBlueprintWalls(state, presentationId, sprites.get(presentationId)||hero, dt);
     mark('lights');
     // buildings, props and banners stand still, so only the units are re-checked each frame (render/draw_order.js)
-    sorter.sort([...things, ...banners.things, ...(worldGround?.things() || []), ...campfireFx.things(), ...folkFx.things(), ...findsFx.things(), ...(swingBridges?.things() || [])], [...[...sprites.values()].filter(Boolean).map(s => s.thing), ...(railTrack?.things() || []), ...(cityStation?.things() || []), ...(ferryShips?.things() || []), ...(mooredBoats?.things() || []), ...(crowFx?.things() || [])]);
+    sortLists[0] = [...things, ...banners.things, ...(worldGround?.things() || []), ...campfireFx.things(), ...folkFx.things(), ...findsFx.things(), ...(swingBridges?.things() || [])]; sortLists[1] = [...[...sprites.values()].filter(Boolean).map(s => s.thing), ...(railTrack?.things() || []), ...(cityStation?.things() || []), ...(ferryShips?.things() || []), ...(mooredBoats?.things() || []), ...(crowFx?.things() || [])];
+    sortNow(camera);
     for (const d of drivers.values()) if (d?.cart) d.thing.mesh.renderOrder = d.cart.renderOrder + (d.behind ? -1 : 1);   // the coachman just before or after his rickshaw
     // P7: boats under a rail trestle or a road bridge deck draw below it (both draw just under the sorted sprites)
     if (railTrack || swingBridges) for (const [id, sp] of sprites) {
@@ -671,15 +718,35 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
     // effect particles are sized in world units: pixels per unit of each target drawn
     const px = renderer.getDrawingBufferSize(bufSize).y / (camera.top - camera.bottom);
     fxShared.uPx.value = px * bloom.scale;
-    worldGround?.captureWater(camera, time);
-    mark('water');
-    bloom.render(scene, camera, video.glow);
-    mark('glow');
-    fxShared.uPx.value = px;
-    renderer.render(scene, camera);
-    bloom.composite();
+    // perf 2026-12-02: the scene is drawn up to three times a frame (water mirror, glow, picture) and three.js
+    // worked out every object's place again each time (5500 objects). Once a frame is enough: nothing moves between them.
+    // the rooms are shown only while the view reaches them (the ground point under the middle of the view, and how
+    // far the view reaches from it over the ground, with room to spare for wall height and the water mirror)
+    { const k = camera.position.y / VIEW_DIR.y, gx = camera.position.x - VIEW_DIR.x * k, gz = camera.position.z - VIEW_DIR.z * k;
+      const reach = Math.hypot(camera.right - camera.left, (camera.top - camera.bottom) / VIEW_DIR.y) / 2 / camera.zoom + 40;
+      roomsRoot.visible = Math.hypot(Math.max(roomsBox.minX - gx, 0, gx - roomsBox.maxX), Math.max(roomsBox.minZ - gz, 0, gz - roomsBox.maxZ)) < reach;
+      farX = gx; farZ = gz; farReach = reach + FAR_SPARE; }
+    // the same as scene.updateMatrixWorld(), but the hidden rooms are skipped (they are placed again the frame they show)
+    for (const o of scene.children) if ((o !== roomsRoot || o.visible) && !(farRest && isFar(o))) o.updateMatrixWorld();   // far things rest: placed again the frame they come near
+    scene.matrixWorldAutoUpdate = false;
+    mark('places');
+    propBatcher?.update(camera);
+    mark('batch');
+    gpuBegin(partAt);
+    try {
+      if (farRest) for (const o of scene.children) if (o.visible && isFar(o)) { o.visible = false; farHidden.push(o); }
+      farCount = farHidden.length;
+      worldGround?.captureWater(camera, time);
+      mark('water');
+      bloom.render(scene, camera, video.glow);
+      mark('glow');
+      fxShared.uPx.value = px;
+      renderer.render(scene, camera);
+      bloom.composite();
+    } finally { for (const o of farHidden) o.visible = true; farHidden.length = 0; scene.matrixWorldAutoUpdate = true; gpuEnd(performance.now()); }
     mark('draw');
     frameDrawMs=performance.now()-frameStart;
+    gpuSample(performance.now()); partAt=performance.now();
     resumingPresentation=false;
   }
 
@@ -835,6 +902,31 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
     }
   }
   const sorter = createSorter();   // draw order of all sprites, kept between frames
+  // only what the view shows is ordered (2026-12-02 fps hunt; worldChunks.sortInView switches it): the view as a box in
+  // screen units like render/prop_batch.js, wider than its margin so everything it batches has a fresh number
+  let sortInView = !!worldChunks?.sortInView;
+  // far things rest (2026-12-03 fps hunt; worldChunks.farRest switches it): about 2,400 props of the capital and of far
+  // towns sit in the scene while riding the island, and three.js placed and then culled each one in every pass (water,
+  // glow, picture). A thing that cannot reach the view is now left unplaced and hidden for the frame's passes. Only plain
+  // culled meshes rest, judged by the same bounding ball three.js culls with, with 100 units to spare, so the picture is the same.
+  let farRest = !!worldChunks?.farRest, farCount = 0, farX = 0, farZ = 0, farReach = 0;
+  const farHidden = [], FAR_SPARE = 100;
+  function isFar(o) {
+    if (!o.isMesh || !o.frustumCulled || !o.matrixAutoUpdate || o.children.length || o.isInstancedMesh || o.isSkinnedMesh || o.isBatchedMesh) return false;
+    const bs = o.geometry?.boundingSphere; if (!bs) return false;
+    const s = o.scale, c = bs.center, p = o.position;
+    const lim = farReach + Math.abs(p.y) * 2 + (bs.radius + Math.hypot(c.x, c.y, c.z)) * Math.max(Math.abs(s.x), Math.abs(s.y), Math.abs(s.z));
+    const dx = p.x - farX, dz = p.z - farZ;
+    return dx * dx + dz * dz > lim * lim;
+  }
+  const sortLists = [[], []], sortBox = { x0: 0, x1: 0, y0: 0, y1: 0 }, SORT_MARGIN = 32;
+  function sortNow(cam) {
+    if (!sortInView) return sorter.sort(sortLists[0], sortLists[1]);
+    const cx = cam.position.dot(CAM_RIGHT), cy = cam.position.dot(CAM_UP);
+    const hw = (cam.right - cam.left) / 2 / cam.zoom + SORT_MARGIN, hh = (cam.top - cam.bottom) / 2 / cam.zoom + SORT_MARGIN;
+    sortBox.x0 = cx - hw; sortBox.x1 = cx + hw; sortBox.y0 = cy - hh; sortBox.y1 = cy + hh;
+    sorter.sort(sortLists[0], sortLists[1], sortBox);
+  }
   const lanternLights = new Map();   // unit id -> the light that follows it during Red Lantern
   function addHits(hits, state, followId) {
     crowFx?.hits(hits, state);   // crows circle over fights and come down by the dead
@@ -937,7 +1029,22 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
       }
       banners.setDoors(spots);
     },
-    graphicsStats:()=>({spritePages:spriteMemory(),drawMs:frameDrawMs,calls:renderer.info.render.calls,sprites:sprites.size,workers:frameWorkers,
+    // objects in the scene and how many are showing (2026-12-02): three.js walks every one of them on each pass
+    sceneCount(){let all=0,shown=0;const walk=(o,vis)=>{all++;vis=vis&&o.visible;if(vis)shown++;for(const c of o.children)walk(c,vis);};walk(scene,true);return {all,shown};},
+    // what the picture pass draws, grouped by the kind of material (2026-12-02 fps hunt): [count, label] biggest first;
+    // 'always' marks things drawn even when off screen (frustumCulled off)
+    drawnKinds(){const fr=new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)),n=new Map();
+      const walk=o=>{if(!o.visible)return;if((o.isMesh||o.isPoints||o.isLine||o.isSprite)&&o.layers.test(camera.layers)&&(!o.frustumCulled||fr.intersectsObject(o))){
+        const m=Array.isArray(o.material)?o.material[0]:o.material,u=m?.uniforms?Object.keys(m.uniforms).filter(k=>!(k in shared)).slice(0,2).join('+'):'';
+        const k=`${o.isInstancedMesh?'inst ':''}${o.isPoints?'points ':''}${m?.name||u||m?.type||'?'}${o.frustumCulled?'':` always(${o.parent===scene?'top':o.parent?.isMesh?'on mesh':'in group'} ${o.geometry?.attributes?.position?.count??'?'}v order ${Math.round(o.renderOrder*10)/10})`}`;n.set(k,(n.get(k)||0)+1);}
+        for(const c of o.children)walk(c);};walk(scene);
+      return [...n].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([k,v])=>`${v} ${k}`);},
+    keptShaders: () => keptShaders.count(),   // DEV console: how many shaders are being kept compiled
+    farRest: on => { if (on !== undefined) farRest = !!on; return { on: farRest, resting: farCount }; },   // DEV console: infamy.view.farRest(true | false)
+    sortView: (on, cam) => { sortInView = !!on; if (cam) { sortNow(cam); propBatcher?.update(cam); } },   // DEV console: infamy.view.sortView(true | false); with a camera it applies at once
+    propBatch: (on, cam) => { propBatcher?.setEnabled(on); if (cam) propBatcher?.update(cam); },   // DEV console: infamy.view.propBatch(true | false); with a camera it applies at once (same-frame A/B checks)
+    gpuWait:()=>gpuWaitMs,
+    graphicsStats:()=>(gpuAskedAt=performance.now(),{gpu:{ms:gpuMs,worst:gpuWorst,sampled:!gpuOn},batch:propBatcher?.stats(),ground:worldGround?.chunkStats(),spritePages:spriteMemory(),drawMs:frameDrawMs,calls:renderer.info.render.calls,sprites:sprites.size,workers:frameWorkers,
       geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,programs:renderer.info.programs?.length || 0,
       width:renderer.domElement.width,height:renderer.domElement.height,pixelRatio:renderer.getPixelRatio(),parts:{...frameParts},peaks:Object.fromEntries(Object.entries(framePeaks).map(([k,p])=>[k,p.v]))}),
     setPresentationActive(active){

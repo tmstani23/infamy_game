@@ -119,7 +119,7 @@ gate, town site), each with a radius.
   border. Use world-coordinate noise and the jittered grid; no per-chunk normalising.
 - **Budgets:**
   - a chunk build stays within +20% of the W3.6 numbers (average 0.8 ms, worst 9 ms). Measured after W3.10: average 1.9 ms, worst 15 ms on the profile walk (warm builds 0.55 / 2.5 ms; sim tick unchanged at 2.31 ms); ground painting about 15 ms per new chunk on the render side. Proposed budget: average 2 ms, worst 16 ms, with a later speed-up step;
-  - each spot mixes at most 4 materials (decided per point, so chunk borders always agree); a chunk uses up to 16 (four weight maps). A per-chunk top 8 made seams where neighbours picked different sets;
+  - each spot mixes at most 4 materials (decided per point, so chunk borders always agree); a chunk uses up to 16 (four weight maps). On screen (2026-12-03) the island ground shader blends only the 8 strongest materials at each pixel (ISLAND_MIX). A per-chunk top 8 made seams where neighbours picked different sets;
   - no extra draw calls per prop.
 - **Numbers in data:** every scale, threshold and density goes in `world_paint.json`, so can
   tune it without code.

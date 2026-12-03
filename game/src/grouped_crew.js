@@ -1,6 +1,7 @@
 import { unitName,unitStatus } from './selection_panel.js';
 import { crewCommandGroup } from './sim/deployment_rally.js';
 import { syncChildren } from './stable_list.js';
+import { setText } from './set_text.js';
 
 // 2026-10-28: double-click a group header = the camera follows that group; drag a pip onto
 // another group = transfer (the crew take that group's duty from the Deployment menu)
@@ -125,7 +126,7 @@ export function createGroupedCrew({root,game,heroId,units,crewInput,send=()=>{},
       s.head.setAttribute('aria-pressed',String(chosen>0));s.el.classList.toggle('selected',chosen>0);
       const nodes=members.map(e=>{
         let p=pips.get(e.id);if(!p){const el=document.createElement('div'),name=document.createElement('span'),hp=document.createElement('div'),group=document.createElement('b'),status=document.createElement('small'),hpt=document.createElement('small');el.className='mate';el.draggable=e.id!==heroId;name.className='name';hp.className='pip';hpt.className='hpt';group.className='group';status.className='crew-status';el.append(name,hp,hpt,group,status);p={el,name,hp,hpt,group,status};pips.set(e.id,p);}
-        p.el.dataset.id=e.id;p.name.textContent=e.id===heroId?(e.mounted?'Hero, mounted':'Hero'):unitName(units,e.type);p.el.classList.toggle('hero',e.id===heroId);p.hp.style.setProperty('--hp',`${Math.max(0,e.hp/e.maxHp*100)}%`);{const t=hpText(e);if(p.hpt.textContent!==t)p.hpt.textContent=t;}
+        p.el.dataset.id=e.id;setText(p.name,e.id===heroId?(e.mounted?'Hero, mounted':'Hero'):unitName(units,e.type));p.el.classList.toggle('hero',e.id===heroId);p.hp.style.setProperty('--hp',`${Math.max(0,e.hp/e.maxHp*100)}%`);{const t=hpText(e);if(p.hpt.textContent!==t)p.hpt.textContent=t;}
         const status=unitStatus(e,game.state),location=where(e);if(p.status.textContent!==status)p.status.textContent=status;
         p.group.textContent=crewInput.groupOf(e.id)||'';p.el.classList.toggle('picked',selected.has(e.id));p.el.classList.toggle('dim',partial&&!selected.has(e.id));p.el.classList.toggle('down',!!e.downed);p.el.classList.toggle('hurt',e.hp/e.maxHp<.5);
         p.el.title=`${p.name.textContent} · ${Math.ceil(e.hp)}/${e.maxHp} HP · ${label} · ${status}${location?' · '+location:''}. Click selects and shows them in the target frame; Shift+click adds or removes; double-click also follows with the camera${e.id===heroId?'':'; drag onto another group to transfer'}.`;return p.el;
@@ -156,7 +157,7 @@ export function createGroupedCrew({root,game,heroId,units,crewInput,send=()=>{},
         {el.classList.add('ship');const b=document.createElement('span');b.className='unl';b.textContent='Unload all';b.title=v.ship?'Everyone steps off; a ship out on the water sails in to shore first':'Everyone steps out and waits beside it';b.addEventListener('mousedown',e=>e.stopPropagation());b.addEventListener('click',e=>{e.stopPropagation();send(v.ship?{id:heroId,type:'ship',action:'unload',ships:[v.id]}:{id:heroId,type:'omnibus',action:'deploy',vehicles:[v.id]});});el.append(b);}
         p={el,name,hp,seats,key:''};pips.set('veh:'+v.id,p);}
       const rs=v.ship?SH.riders(v):O.riders(v),n=v.ship?SH.holdOf(v):O.seatsOf(v),k=rs.map(r=>r.id).join(',')+'|'+n;
-      p.name.textContent=v.ship?`${unitName(units,v.type)} · ${unitStatus(v,game.state).toLowerCase()}`:`${v.type==='rickshaw'?'Rickshaw':'Omnibus'}${v.vorder?.kind==='stay'?' · staying':v.driver?' · driving':''}`;
+      setText(p.name,v.ship?`${unitName(units,v.type)} · ${unitStatus(v,game.state).toLowerCase()}`:`${v.type==='rickshaw'?'Rickshaw':'Omnibus'}${v.vorder?.kind==='stay'?' · staying':v.driver?' · driving':''}`);
       p.hp.style.setProperty('--hp',`${Math.max(0,v.hp/v.maxHp*100)}%`);{const t=hpText(v);if(p.el.hpt.textContent!==t)p.el.hpt.textContent=t;}
       if(p.key!==k){p.key=k;p.seats.replaceChildren(...Array.from({length:n},(_,i)=>{const r=rs[i],d=document.createElement('span');
         d.className='seat'+(r?(r.type==='hero'?' hero':r.type==='settler'?' settler':''):' empty');if(r){d.textContent=unitName(units,r.type).slice(0,1);d.title=unitName(units,r.type)+(r.type==='hero'?'':' · right-click: only he steps out');
@@ -174,7 +175,7 @@ export function createGroupedCrew({root,game,heroId,units,crewInput,send=()=>{},
         el.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();const r=game.state.entities[u.id];if(r?.ride?.horse)send({id:heroId,type:'mount',horse:r.ride.horse,units:[u.id]});});
         p={el,name,hp,seats,d};pips.set('mnt:'+u.id,p);}
       const horse=game.state.entities[u.ride.horse];
-      p.name.textContent=`Mount · ${horse?.name||'Horse'}`;p.d.textContent=unitName(units,u.type).slice(0,1);p.d.title=unitName(units,u.type);
+      setText(p.name,`Mount · ${horse?.name||'Horse'}`);setText(p.d,unitName(units,u.type).slice(0,1));p.d.title=unitName(units,u.type);
       p.hp.style.setProperty('--hp',`${Math.max(0,u.hp/u.maxHp*100)}%`);{const t=hpText(u);if(p.el.hpt.textContent!==t)p.el.hpt.textContent=t;}p.el.classList.toggle('hurt',u.hp/u.maxHp<.5);
       p.el.classList.toggle('picked',selected.has(u.id));
       p.el.title=`${unitName(units,u.type)} on ${horse?.name||'a horse'} · ${Math.ceil(u.hp)}/${u.maxHp} HP. Click selects him: right-click the ground to send him, V to follow, Z to stay, Shift+H or right-click this card to get him off; double-click: the camera follows him.`;

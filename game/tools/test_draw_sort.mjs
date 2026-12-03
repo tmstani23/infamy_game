@@ -61,6 +61,45 @@ for (const [nStatic, nMovers, frames] of [[30, 6, 30], [400, 60, 15], [900, 120,
   createSorter().sort(fixed,[]);
   assert.ok(reads<fixed.length*20,`spatial rebuild bounded screen reads: ${reads}`);
 }
+// With a view box (2026-12-02): only the things touching the box are ordered, exactly as sortThings orders just those;
+// the rest keep their numbers. The box moves each frame, units move, scenery streams in and out.
+{
+  const inBox = (t, b) => !(t.screen.x1 < b.x0 || t.screen.x0 > b.x1 || t.screen.y1 < b.y0 || t.screen.y0 > b.y1);
+  for (const [nStatic, nMovers, frames, half] of [[300, 40, 40, 12], [1500, 150, 25, 20], [1500, 150, 6, 500]]) {
+    const fixed = Array.from({ length: nStatic }, () => thing(rand() * 160 - 80, rand() * 160 - 80, 0.3 + rand() * (rand() < 0.1 ? 6 : 1.5), 1 + rand() * 6));
+    const units = Array.from({ length: nMovers }, () => thing(rand() * 80 - 40, rand() * 80 - 40, 0.45, 2));
+    const sorter = createSorter();
+    let most = 0;
+    for (let f = 0; f < frames; f++) {
+      for (const m of units) place(m, m.foot.minX + 0.45 + (rand() - 0.5) * 2, m.foot.minZ + 0.45 + (rand() - 0.5) * 2, 0.45, 2);
+      if (f % 6 === 3) fixed.push(thing(rand() * 60 - 30, rand() * 60 - 30, 0.5 + rand() * 4, 3));
+      if (f % 9 === 8) fixed.splice(Math.floor(rand() * fixed.length), 1);
+      const cx = f * 3 - 30, cy = f * 2 - 10, box = { x0: cx - half, x1: cx + half, y0: cy - half * 0.6, y1: cy + half * 0.6 };
+      const shown = [...fixed, ...units].filter(t => inBox(t, box)), rest = [...fixed, ...units].filter(t => !inBox(t, box));
+      const kept = orders(rest);
+      sorter.sort(fixed, units, box);
+      const got = orders(shown);
+      assert.deepEqual(orders(rest), kept, `view box frame ${f}: things outside the box keep their numbers`);
+      sortThings(shown);
+      assert.deepEqual(got, orders(shown), `view box frame ${f} with ${nStatic} statics, ${nMovers} movers, half ${half}`);
+      most = Math.max(most, shown.length);
+      if (f % 4 === 1) { sortThings([...fixed, ...units]); const want = orders([...fixed, ...units]); sorter.sort(fixed, units); assert.deepEqual(orders([...fixed, ...units]), want, `whole sort still exact after view box frames (${f})`); }
+    }
+    assert.ok(most > 5, `view box test saw things (${most})`);
+  }
+  // an island-sized scene: 4,000 props and buildings, 60 units, 400 on show
+  const fixed = Array.from({ length: 4000 }, () => thing(rand() * 600 - 300, rand() * 600 - 300, 0.3 + rand() * 2, 1 + rand() * 5));
+  const units = Array.from({ length: 60 }, () => thing(rand() * 40 - 20, rand() * 40 - 20, 0.45, 2));
+  const sorter = createSorter(), box = { x0: -45, x1: 45, y0: -25, y1: 25 };
+  sorter.sort(fixed, units); sorter.sort(fixed, units, box);
+  let t0 = performance.now();
+  for (let f = 0; f < 50; f++) sorter.sort(fixed, units);
+  const whole = (performance.now() - t0) / 50;
+  t0 = performance.now();
+  for (let f = 0; f < 50; f++) sorter.sort(fixed, units, box);
+  const part = (performance.now() - t0) / 50;
+  console.log(`draw sort, island scene: whole ${whole.toFixed(2)} ms, view box ${part.toFixed(2)} ms (${[...fixed, ...units].filter(t => inBox(t, box)).length} on show)`);
+}
 // speed on a port-town-sized scene (695 props + 43 buildings + banners, ~120 units)
 const statics = Array.from({ length: 760 }, () => thing(rand() * 200 - 100, rand() * 150 - 50, 0.3 + rand() * 2, 1 + rand() * 5));
 const movers = Array.from({ length: 120 }, () => thing(rand() * 100 - 50, rand() * 100 - 50, 0.45, 2));
