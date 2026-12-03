@@ -259,8 +259,10 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
     const size = Math.max(...pack.map(e => e.wm.size || pack.length));
     const hurt = sp.predator === 'lone' ? lead.hp <= (lead.maxHp || statsOf(lead).hp) * (H.loneBreakAt ?? 0.3) : pack.length <= Math.ceil(size * (H.breakAt ?? 0.5)) && size > 1;
     const crowd = people.filter(p => p.owner === clan && dist(p, lead) <= (H.groupRadius ?? 18) + 4).length > (H.bigGroup ?? 9);
-    const stalking = pack.some(e => e.wm.mode === 'stalk'), prey = people.some(p => p.owner === clan && pack.some(e => dist(p, e) <= (stalking ? (H.range ?? 260) + 40 : H.lose ?? 70)));
     const allOut = pack.some(e => e.wm.allOut || fierce(e));   // hit: they fight to the end, only losing you ends it; a boss's pack (the pale wolf) never breaks off (2026-11-30)
+    // lost: nobody of the clan within lose of any of them (all out: allOutLose, the user 2026-12-03 "ride away and they break off after about 100")
+    const lose = allOut ? H.allOutLose ?? 100 : H.lose ?? 70;
+    const stalking = pack.some(e => e.wm.mode === 'stalk'), prey = people.some(p => p.owner === clan && pack.some(e => dist(p, e) <= (stalking ? (H.range ?? 260) + 40 : lose)));
     if ((!allOut && (hurt || crowd)) || !prey || (!pack.some(fierce) && pack.every(e => state.tick > (e.wm.huntEnd ?? 0)))) endHunt(d, pack, !allOut && (hurt || crowd));
   }
   function endHunt(d, pack, run) {
@@ -335,19 +337,24 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
     if (!alive(t) || !t.wm) return;
     const sp = speciesOf(t), by = Object.values(state.entities).find(e => e.id === t.hitBy?.id);
     if (sp?.predator && clan) {
-      if (t.wm.lastDone && !hunting(t)) { flee(t, by?.x ?? t.x - 1, by?.z ?? t.z, false); return; }   // a wolf that had its last bite only runs (fix list 2026-11-29)
-      const d = denOf(t.wm.den), pack = (t.wm.den ? packOf(t.wm.den) : [t]).filter(e => !e.wm?.lastDone || hunting(e));
-      // you started it (they were not hunting you): the whole pack comes all out (2026-11-27); hitting back in a hunt of theirs does not
-      if (!hunting(t) || t.wm.clan !== clan) { const all = pack.length ? pack : [t]; const calm = (t.wm.calm ?? -1) > state.tick; startHunt(d || { id: null, kind: t.species }, all, clan, by, true); for (const e of all) if (e.boss || (!calm && !t.guarded)) e.wm.allOut = true; }   // (not a pack you just drove off, hit as it runs, nor a guarded place's pack: 2026-11-28, it bites and falls back)
-      else for (const e of pack) { e.wm.mode = e.wm.mode === 'stalk' ? 'hunt' : e.wm.mode; e.wm.provoked = true;
-        if (e.wm.allOut) { const until = state.tick + secs(P.hunt?.seconds ?? 90); e.wm.huntEnd = Math.max(e.wm.huntEnd ?? 0, until); (e.angry ||= {})[clan] = Math.max(e.angry[clan] ?? 0, until); } }   // all out: every hit keeps the fight going
-      if (sp.toDeath) for (const e of pack.length ? pack : [t]) Object.assign(e.wm, { toDeath: true, allOut: true });   // a bear you hit fights you to the death (2026-12-02)
+      // hit one and the whole pack fights that clan to the death, day or night: no falling back, no limping off, no
+      // running (2026-12-03; replaces the 2026-11-27..29 rules: a pack driven off, a guarded pack and a wolf that had
+      // its last bite no longer run). Only losing them (hunt.lose away from all of them) ends it.
+      const d = denOf(t.wm.den), pack = (t.wm.den ? packOf(t.wm.den) : [t]);
+      const all = pack.length ? pack : [t];
+      for (const e of all) delete e.wm.lastDone;
+      const join = all.filter(e => !hunting(e) || e.wm.clan !== clan);
+      if (join.length) startHunt(d || { id: null, kind: t.species }, join, clan, by, true);
+      const until = state.tick + secs(P.hunt?.seconds ?? 90);
+      for (const e of all) {
+        if (e.wm.mode === 'stalk' || e.wm.mode === 'limp' || e.wm.mode === 'last' || e.wm.mode === 'back') e.wm.mode = 'hunt';
+        Object.assign(e.wm, { provoked: true, toDeath: true, allOut: true });
+        e.wm.huntEnd = Math.max(e.wm.huntEnd ?? 0, until); (e.angry ||= {})[clan] = Math.max(e.angry[clan] ?? 0, until);
+      }
       return;
     }
-    if (sp?.charge && clan && typeOf(t).young) {   // a young boar turns on whoever hit it (2026-12-03, was: runs) and its mother comes too
-      const mum = leadOf(t);
-      if (mum && !typeOf(mum).young && dist(mum, t) <= 25) charge(mum, clan);
-      charge(t, clan);
+    if (sp?.charge && clan) {   // hit any boar and the whole sounder (sow and young) charges that clan to the death, day or night (2026-12-03)
+      for (const o of [t, ...herdOf(t).filter(o => o !== t && dist(o, t) <= 25)]) charge(o, clan, true);
       return;
     }
     // fighting back (2026-12-02): a boar always; a stag sometimes (type fightBack), a stallion always; any of them
@@ -393,10 +400,12 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
     return true;
   }
   // a boar goes for that clan: a guarded place's boar keeps at it until nobody is left near, an old tusker longer than a sow
-  function charge(t, clan) {
-    const span = secs(t.guarded ? 600 : typeOf(t).chargeSeconds ?? speciesOf(t)?.charge?.seconds ?? 6);
+  // toDeath (hit, 2026-12-03): it keeps at them until it dies or loses them (charge.deathGiveUp away, 100)
+  function charge(t, clan, toDeath = false) {
+    const span = secs(t.guarded || toDeath ? 600 : typeOf(t).chargeSeconds ?? speciesOf(t)?.charge?.seconds ?? 6);
     (t.angry ||= {})[clan] = state.tick + span;
-    if (t.guarded) t.wm.chargeEnd = state.tick + span;
+    if (toDeath) t.wm.toDeath = true;
+    if (t.guarded || toDeath) t.wm.chargeEnd = state.tick + span;
     if (t.wm.mode !== 'charge') { t.wm.mode = 'charge'; t.wm.chargeEnd = state.tick + span; state.casts.push({ kind: 'wildCharge', species: t.species, a: t.id, x: t.x, z: t.z, place: t.place }); }
   }
 
@@ -517,12 +526,12 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
         const sc = dist(p, e) * 0.3 + (p.hp / (p.maxHp || statsOf(p).hp || 1)) * 12 + friends * 2;
         if (sc < bs) { bs = sc; best = p; }
       }
-      if (!best) best = people.find(p => p.owner === m.clan && p.type === 'hero' && dist(p, e) <= (H.reach ?? 30) && (m.provoked || lone)) || null;
+      if (!best) best = people.find(p => p.owner === m.clan && p.type === 'hero' && dist(p, e) <= (H.reach ?? 30)) || null;   // no crew near: the hero (2026-12-03, was: only once he hit them)
       if (best) m.prey = best.id;
       t = best;
     }
     if (!t) {   // nobody in reach: run after the nearest of them (the pack regroups on the fight)
-      const far = people.filter(p => p.owner === m.clan && (p.type !== 'hero' || lone || m.provoked)).sort((a, b) => dist(a, e) - dist(b, e))[0];
+      const far = people.filter(p => p.owner === m.clan).sort((a, b) => dist(a, e) - dist(b, e))[0];
       if (far && dist(far, e) <= (H.lose ?? 70) * 3 && toward(e, unit, far)) { delete m.stuck; return; }
       stopPath(e); e.anim = 'idle'; if (far) stuck(e); return;
     }
@@ -559,30 +568,32 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
     const m = e.wm, unit = statsOf(e);
     if (!m || !alive(e)) return;
     if (hunting(e)) { huntStep(e, people); return; }
+    if (m.toDeath && m.mode !== 'charge' && !predator(e)) { delete m.toDeath; delete e.angry; }   // a charge to the death that was cut short (caught, put out of it)
     if (m.held) { if (state.entities[m.held]?.catchCast?.horse === e.id) { e.anim = 'idle'; return; } delete m.held; }   // standing for the hero's catch (catchHorse)
     if (m.mode === 'charge') {
       for (const [clan, until] of Object.entries(e.angry || {})) if (state.tick >= until) delete e.angry[clan];
       if (e.angry && !Object.keys(e.angry).length) delete e.angry;
-      const giveUp = e.guarded ? 20 : typeOf(e).giveUp ?? speciesOf(e)?.charge?.giveUp ?? 10;
+      const giveUp = Math.max(e.guarded ? 20 : typeOf(e).giveUp ?? speciesOf(e)?.charge?.giveUp ?? 10, m.toDeath ? speciesOf(e)?.charge?.deathGiveUp ?? 100 : 0);   // hit: it chases until you are this far off (2026-12-03)
       if (e.angry && state.tick < m.chargeEnd && fightStep(e, giveUp)) return;
       if (e.swing) { fightStep(e, giveUp); return; }   // finish the bite it started
       delete e.angry; m.mode = 'idle';
+      if (m.toDeath) { delete m.toDeath; stopPath(e); Object.assign(m, { until: state.tick + secs(range(R.alert || [3, 6])) }); return; }   // lost them: no running off
+      if (sightCharge(e, people)) return;   // an old tusker who still sees them goes again
       if (e.guarded) { Object.assign(m, { mode: 'walk', x: m.home[0], z: m.home[1], until: state.tick + secs(12) }); return; }   // nobody left: back to its place
       const near = people.filter(p => Math.hypot(p.x - e.x, p.z - e.z) < giveUp * 2).sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z))[0];
       flee(e, near?.x ?? e.x - 1, near?.z ?? e.z, false);
     }
     // looking about every few ticks (spread over the animals): anyone close, any noise in earshot
     if ((state.tick + (+e.id || 0)) % 5 === 0) {
+      if (sightCharge(e, people)) return;   // an old tusker charges whoever he sees (2026-12-03)
       if (m.pace && m.mode !== 'flee') pace(e);   // rested
       const f = fearOf(e, people) || noise.find(([x, z, r]) => Math.hypot(x - e.x, z - e.z) <= r);
-      if (sightCharge(e, people)) return;   // an old tusker who still sees them goes again
       if (f && !stand(e, f)) flee(e, f[0], f[1]);
     }
     if (m.mode === 'stand') {   // a bear come upon by day rears up, then lumbers off away from them
       e.anim = 'attack';
       if (state.tick < m.until) return;
       const [fx, fz] = m.from || [e.x - 1, e.z], a = Math.atan2(e.z - fz, e.x - fx) + (rng() - 0.5) * 0.6, r = range(speciesOf(e)?.stand?.away || [25, 40]);
-      if (sightCharge(e, people)) return;   // an old tusker charges whoever he sees (2026-12-03)
       const p = areas.nav.nearestFree(e.x + Math.cos(a) * r, e.z + Math.sin(a) * r);
       delete m.from;
       Object.assign(m, p ? { mode: 'walk', x: p[0], z: p[1], until: state.tick + secs(r / (unit.walk || 1) * 2 + 4) } : { mode: 'idle', until: state.tick + secs(3) });

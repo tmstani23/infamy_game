@@ -54,7 +54,7 @@
     },
     "species": {
       "deer": { "habitat": { "f": 1, "p": 0.7, "h": 0.6, "b": 0.4, "k": 0.2 }, "weight": 2, "group": [2, 5], "lead": "stag", "leadChance": 0.6, "rest": "doe", "graze": true, "drop": "deer_hide" },
-      "boar": { "habitat": { "f": 1, "b": 1, "h": 0.5, "k": 0.5 }, "weight": 1, "group": [3, 7], "lead": "boar_sow", "rest": "boar_young", "graze": true, "drop": "boar_hide", "charge": { "seconds": 6, "giveUp": 10 },
+      "boar": { "habitat": { "f": 1, "b": 1, "h": 0.5, "k": 0.5 }, "weight": 1, "group": [3, 7], "lead": "boar_sow", "rest": "boar_young", "graze": true, "drop": "boar_hide", "charge": { "seconds": 6, "giveUp": 10, "deathGiveUp": 100 },
         "lone": { "_note": "Sounders (2026-12-02): a sow and her young; about loneChance of boar groups are one old tusker on his own (type boar), who charges for his own charge.seconds", "chance": 0.3, "type": "boar" },
         "herd": { "_note": "A sounder keeps close round the sow (spread), drifts as she moves (drift) and, in forest or bamboo (fileOn), trails behind her in single file (fileGap apart). Boar are night animals: by day they wander dayWander x as far and rest dayRest x as long, at night nightWander x and nightRest x.", "spread": 5, "drift": 12, "file": true, "fileOn": ["f", "b"], "fileGap": 1.7, "dayWander": 0.4, "dayRest": 2.5, "nightWander": 1.4, "nightRest": 0.6 } },
       "wolf": { "predator": "pack", "habitat": {}, "group": [3, 4], "lead": "wolf", "rest": "wolf", "roam": 60, "drop": "wolf_pelt", "gear": { "_note": "W7: about 1 kill in 4 to 5 gives a wearable (src/sim/gear_catalog.js FRONTIER_GEAR)", "chance": 0.22, "items": ["wolf_fur_cloak", "wolf_fang_charm"] } },
@@ -96,7 +96,7 @@
       "wakeDistance": 450, "sleepDistance": 530, "spawnClear": 55, "denRestDays": 1, "roam": 30, "fearScale": 0.6, "breakDistance": 60, "calmSeconds": 60,
       "dens": { "perRegion": { "bear": 3, "wolf": 4 }, "awayFromKind": { "bear": 250, "wolf": 300 }, "habitat": { "f": 1, "m": 1, "n": 0.7, "h": 0.4, "b": 0.6 }, "minShare": 0.6, "step": 125, "look": 150, "awayFrom": 400, "gap": 300, "range": 220 },
       "howl": { "chance": 0.02, "range": 900 },
-      "hunt": { "chance": 0.5, "loneChance": 0.4, "dayFactor": 0.08, "workerChance": 0.25, "range": 350, "groupRadius": 18, "smallGroup": 8, "bigGroup": 9, "closeIn": 14, "stalkSeconds": 120, "reach": 30, "lose": 70, "seconds": 90, "biteBack": [1.5, 3], "backOff": 6, "breakAt": 0.5, "loneBreakAt": 0.3, "lowAt": 0.25, "breakRun": [12, 18], "limpSeconds": [2.5, 4], "lastSeconds": 6 }
+      "hunt": { "chance": 0.5, "loneChance": 0.4, "dayFactor": 0.08, "workerChance": 0.25, "range": 350, "groupRadius": 18, "smallGroup": 8, "bigGroup": 9, "closeIn": 14, "stalkSeconds": 120, "reach": 30, "lose": 70, "allOutLose": 100, "seconds": 90, "biteBack": [1.5, 3], "backOff": 6, "breakAt": 0.5, "loneBreakAt": 0.3, "lowAt": 0.25, "breakRun": [12, 18], "limpSeconds": [2.5, 4], "lastSeconds": 6 }
     }
   },
   "folk": {

@@ -147,7 +147,7 @@ console.log(`  pelts ${clan.hides?.wolf_pelt || 0}`);
   for (const e of pack) if (!e.dead) { e.hp = 0; g.wildAnimals.killed(hero, e); e.dead = true; }
 }
 
-// (fix list 2026-11-29) a badly hurt wolf breaks off, doubles back for one last bite, then runs off for good; a boss never does
+// (2026-12-03, replaces fix list 2026-11-29 limp / last bite): a pack you hit fights to the death, even a badly hurt wolf
 {
   let pack = [];
   for (const d of dens.filter(x => x.kind === 'wolf' && x !== wolfDen).slice(0, -1).reverse()) {   // a den whose pack is home
@@ -164,12 +164,50 @@ console.log(`  pelts ${clan.hides?.wolf_pelt || 0}`);
   for (const e of [w, boss]) Object.assign(e, { maxHp: 10000, hp: 2000 });   // low (a fifth), but no single blow of the hero's ends it
   for (const e of pack.slice(2)) { e.hp = 0; g.wildAnimals.killed(hero, e); e.dead = true; }
   const seen = [], bossModes = new Set(), hits = new Set(); let bitAfter = false;
-  run(400, () => { if (!w.dead && seen.at(-1) !== w.wm.mode) seen.push(w.wm.mode); if (!boss.dead) bossModes.add(boss.wm.mode);
+  const heroHp = hero.hp;
+  run(160, () => { if (!w.dead && seen.at(-1) !== w.wm.mode) seen.push(w.wm.mode); if (!boss.dead) bossModes.add(boss.wm.mode);
     for (const h of S.hits || []) if (h.a === w.id && seen.includes('last')) bitAfter = true; });
   const at = k => seen.indexOf(k); console.log('  low wolf:', seen.join('>'), 'dead', !!w.dead, 'bit', bitAfter, 'boss', [...bossModes].join(','));
-  assert.ok(at('limp') >= 0 && at('last') > at('limp') && seen.lastIndexOf('flee') > at('last'), `breaks off, doubles back, runs off (${seen})`);
-  assert.ok(bitAfter, 'the last bite lands');
+  assert.ok(at('limp') < 0 && at('last') < 0 && at('flee') < 0 && at('back') < 0, `a hurt wolf you hit fights on, no running (${seen})`);
+  assert.ok(pack.every(e => e.dead || e.wm.toDeath), 'the whole pack fights to the death');
+  hero.hp = heroHp;
   assert.ok(!bossModes.has('limp') && !bossModes.has('last') && !bossModes.has('flee'), `the boss never breaks off (${[...bossModes]})`);
+  for (const e of pack) if (!e.dead) { e.hp = 0; g.wildAnimals.killed(hero, e); e.dead = true; }
+}
+
+// (2026-12-03, "hunting me but they don't attack") a pack hunting a hero with none of his crew in reach bites him;
+// crew following him go for wolves attacking him (they used to wait until bitten themselves)
+{
+  Object.assign(A.predators.hunt, { chance: 0, loneChance: 0 });
+  let pack = [], d = null;
+  for (const x of dens.filter(x => x.kind === 'wolf' && x !== wolfDen).slice(1, 10)) {
+    S.night = true; go(x.x + 160, x.z); run(200);
+    pack = wild('wolf').filter(e => e.wm.den === x.id && !e.dead);
+    if (pack.length >= 2 && pack.every(e => !e.wm.toDeath)) { d = x; break; }
+  }
+  assert.ok(d, 'a pack for the hero');
+  Object.assign(hero, { x: pack[0].x + 12, z: pack[0].z, hp: hero.maxHp || 840 }); delete hero.dead; delete hero.order;
+  for (const e of crew) Object.assign(e, { x: hero.x + 200, z: hero.z, order: { kind: 'move', x: hero.x + 200, z: hero.z, arrived: true } });
+  g.wildAnimals.startHunt(d.id, hero.owner, hero);
+  let bit = false;
+  for (let i = 0; i < 400 && !bit; i++) { g.step([]); for (const h of S.hits || []) if (h.t === hero.id && S.entities[h.a]?.species === 'wolf') bit = true; }
+  assert.ok(bit, 'a pack hunting a lone hero bites him');
+  const left = pack.filter(e => !e.dead);
+  assert.ok(left.length, 'wolves left for the next check');
+  {
+    const c = S.entities[g.spawn('thug', 'thug', hero.x + 1, hero.z, { owner: hero.owner })];   // (a fresh one: the first fight's thug is down)
+    Object.assign(c, { place: 'world', area: 'world', order: { kind: 'follow', target: hero.id } });
+    // one wolf that just bit the hero, held still (no mind: it neither bites again nor runs), angry at the clan
+    const w = left[0], wm = w.wm;
+    Object.assign(w, { x: hero.x + 8, z: hero.z, hp: 5000, maxHp: 5000, angry: { [hero.owner]: S.tick + 2000 } }); delete w.wm; delete w.swing;
+    for (const e of left.slice(1)) Object.assign(e, { dead: true, hp: 0 });
+    hero.hitBy = { id: w.id, tick: S.tick };
+    let crewHit = false;
+    for (let i = 0; i < 100 && !crewHit; i++) { g.step([]); for (const h of S.hits || []) if (h.a === c.id && h.t === w.id) crewHit = true; }
+    w.wm = wm;
+    assert.ok(crewHit, 'following crew go for a wolf attacking the hero');
+    delete S.entities[c.id];   // (out of the way of the checks below)
+  }
   for (const e of pack) if (!e.dead) { e.hp = 0; g.wildAnimals.killed(hero, e); e.dead = true; }
 }
 

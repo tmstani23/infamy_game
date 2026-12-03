@@ -92,6 +92,7 @@ S.night = false;
   W2.provoke(Object.assign(young, { hitBy: { id: hero.id, tick: S.tick } }), hero.owner);
   assert.equal(young.wm.mode, 'charge', 'the young one fights back');
   assert.equal(sow.wm.mode, 'charge', 'its mother charges');
+  assert.ok(herd.every(e => e.wm.mode === 'charge' && e.wm.toDeath), 'hit one: the whole sounder charges to the death (2026-12-03)');
   // and the charge lands: the hero (standing still, not fighting back) takes their bites
   { const hp0 = hero.hp, bit = new Set();
     Object.assign(hero, { x: sow.x + 3, z: sow.z, anim: 'idle' }); delete hero.order;
@@ -99,7 +100,8 @@ S.night = false;
     console.log(`  boar charge: hero ${Math.round(hp0)} -> ${Math.round(hero.hp)}, biters ${[...bit].map(id => S.entities[id]?.type).join(',')}`);
     assert.ok(hero.hp < hp0, 'the boar bites land');
     assert.ok(bit.has(sow.id), 'the sow bites'); }
-  delete young.angry; delete sow.angry;
+  for (const e of herd) { delete e.angry; delete e.wm.toDeath; e.wm.mode = 'idle'; }
+  Object.assign(hero, { x: sow.x - 80, z: sow.z }); delete hero.order;   // (the hero walks off, out of their sight)
   // single file in the woods behind her
   sow.wm.mode = 'idle'; delete sow.angry;
   for (const e of herd.slice(1)) Object.assign(e.wm, { mode: 'idle', until: S.tick + 999 });

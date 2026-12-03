@@ -215,7 +215,23 @@ export function createCombat({ knockouts = null, options, decide=(k,e,search)=>s
     const atWar = t => { const foe = t.owner || t.workerOwner; return Object.values(state.frontier?.wars?.list || {}).some(w => (w.attacker === e.owner && w.defender === foe) || (w.defender === e.owner && w.attacker === foe)); };
     if (hostile(e, old) && (!cop(old) || old.wave) && Math.hypot(old.x - ax, old.z - az) < (e.leash ?? (island ? SPOT.leash ?? LEASH : LEASH)) && (!e.trainGuard || sees(e, old))) return old;
     // (only enemies of a war its clan is in: rival clans out on the island are not picked on sight)
-    if (island) return nearestEnemy(e, e.x, e.z, e.aggro ?? Math.max(AGGRO, SPOT.range ?? AGGRO), islandReady ? atWar : null);
+    // 2026-12-03 (the user): out on the island crew go for anyone attacking the hero or a mate within spot range, and for any
+    // wild animal or bandit that is after the clan (hostile() already asks that it is angry at them): wolves, a charging boar
+    if (island && islandReady) {
+      const R = e.aggro ?? Math.max(AGGRO, SPOT.range ?? AGGRO), L = e.leash ?? SPOT.leash ?? LEASH;
+      const all = where.all(), ks = where.near(e.x, e.z, R), count = ks ? ks.length : all.length;
+      let pick = null, pd = Infinity;
+      for (let n = 0; n < count; n++) {
+        const u = all[ks ? ks[n] : n];
+        if (!u || u === e || u.owner !== e.owner || u.dead || u.place !== e.place || state.entities[u.id] !== u || !u.hitBy || state.tick - u.hitBy.tick >= secs(RETALIATE_SECONDS)) continue;
+        const by = state.entities[u.hitBy.id];
+        if (!by || (cop(by) && !by.wave) || Math.hypot(by.x - ax, by.z - az) >= L || !hostile(e, by) || !sees(e, by)) continue;
+        const d = Math.hypot(by.x - e.x, by.z - e.z);
+        if (d < pd) { pd = d; pick = by; }
+      }
+      if (pick) return pick;
+    }
+    if (island) return nearestEnemy(e, e.x, e.z, e.aggro ?? Math.max(AGGRO, SPOT.range ?? AGGRO), islandReady ? t => atWar(t) || wild(t) : null);
     return nearestEnemy(e, e.x, e.z, e.aggro ?? AGGRO);
   }
 
