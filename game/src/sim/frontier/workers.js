@@ -394,7 +394,11 @@ export function createWorkers({state,data,world,spotData=null,spotRules=null}) {
     const stages=spotRules?.stages, saved=state.frontier.spots?.[spot.id];
     const base=stages ? Math.ceil(R.harvestTicks*spot.pieces.length/spotYield(spot,saved,stages)) : R.harvestTicks;
     const harvest=s.camp ? Math.ceil(base/Math.max(0.01,CW().gatherSpeed ?? 1)) : base;   // camp-only gather speed (2026-11-10); town workers never change
-    w.trip={origin:backPath.at(-1),destination:outPath.at(-1),outPath,backPath,out,harvest,back,total:Math.max(1,out+back+harvest),resource:R.resources[spot.kind],load:R.load,harvested:false};
+    // 2026-12-03 (the user): a camp worker swings at least war.camp.swingTicks at the spot; its load grows by the same share
+    // of the trip, so camp income per tick stays exactly what the shorter swing gave
+    const swing=s.camp ? Math.max(harvest,CW().swingTicks ?? 0) : harvest,total=Math.max(1,out+back+swing);
+    const load=swing>harvest ? Math.round(R.load*total/Math.max(1,out+back+harvest)*100)/100 : R.load;
+    w.trip={origin:backPath.at(-1),destination:outPath.at(-1),outPath,backPath,out,harvest:swing,back,total,resource:R.resources[spot.kind],load,harvested:false};
     if(spot.cast)w.trip.cast=castPoint(spot,w);   // fishing poles (2026-11-23): the water point this worker casts at
     delete w.departure;
     w.dropoff=drop.b.id;w.elapsed=0;w.phase=0;return true;

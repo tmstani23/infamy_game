@@ -852,7 +852,10 @@ async function start() {
       if(game.state.dodges.length)view.addDodges(fog.seenEvents(game.state.dodges,game.state,'t'));
       if(game.state.casts.length)view.addCasts(fog.seenEvents(game.state.casts,game.state,'target'),game.state,heroId);
     }
-    sound.update(game.state,view.audioFocus(game.state,heroId,crewInput.selected()));topBar.observe();
+    { const focus=view.audioFocus(game.state,heroId,crewInput.selected());   // 2026-12-03: sleeping workers drawn near the camera tap too (war camp gatherers)
+      const drawn=focus?.place==='world'?Object.entries(withWorkerPresentations(game.state,frontier,{...focus,owner:game.state.entities[heroId]?.owner}).entities).filter(([id])=>id.startsWith('worker:')).map(([,e])=>e):null;
+      sound.update(game.state,focus,drawn); }
+    topBar.observe();
   });
   // Input publication is small and independent of render cadence. Movement is
   // latest-value; discrete commands stay ordered and are consumed exactly once.

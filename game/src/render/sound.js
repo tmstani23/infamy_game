@@ -290,16 +290,18 @@ export function createSound({ base = '../assets/sounds/',storage } = {}) {
     subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},
     async preview(){unlock();await ready;if(!buffers.katana_clash_1||settings.muted||!settings.master||!settings.effects)return false;play('katana_clash_1',.55);return true;},
     // after each tick: new swings, hits and casts
-    update(state, focus) {
+    // drawnWorkers: sleeping workers drawn near the camera from their trip records (worker_details.js withWorkerPresentations), so their taps are heard too
+    update(state, focus, drawnWorkers = null) {
       const me = focus;
       movementLoops(state, me);
       fireSounds(state, me);
       trainSounds(state, me);
       bridgeSounds(state, me);
       // worker hammer taps (2026-11-08): quiet, only workers near the camera, at most 3 per tick, each worker about once a second
+      // 2026-12-03: also sleeping workers drawn from their trip records (war camp gatherers far from your units were silent)
       if (me && state.tick !== lastTapTick) {
         lastTapTick = state.tick; let taps = 0;
-        for (const e of Object.values(state.entities)) {
+        for (const e of drawnWorkers?.length ? [...Object.values(state.entities), ...drawnWorkers] : Object.values(state.entities)) {
           if (taps >= 3) break;
           if (e.ship && e.mending && !e.dead) {   // ships S6: a ship mending at its yard, a few blows a second, plank and nail
             let k = 0; for (const ch of String(e.id)) k = (k * 31 + ch.charCodeAt(0)) >>> 0;
