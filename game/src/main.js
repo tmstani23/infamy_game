@@ -70,6 +70,7 @@ import { createActionBar } from './action_bar.js';
 import { createCrewBar } from './crew_bar.js';
 import { createSelectionPanel, unitWhere, unitName } from './selection_panel.js';
 import { createUnitFrames, frameTarget } from './unit_frames.js';
+import { createRidePanel } from './ride_panel.js';   // Vehicle and mount panel (2026-12-03)
 import { createBuildingPanel } from './building_panel.js';
 import { createInteriorInfo } from './interior_info.js';
 import { createSound } from './render/sound.js';
@@ -666,7 +667,9 @@ async function start() {
   const warBanner=createWarBanner({button:warBannerButton,game,heroId,view,catalog,send:c=>pending.push(c),onStart:()=>{frontierBuildUI?.cancel();crewInput.clear();foundButton.cancel();warCamp.cancel();},blocked:warBlocked,openCamp:id=>warCamp.show(id),defending:()=>townWar.defendingHere(),openDefense:id=>townWar.show(id)});
   const utilityMenu=createUtilityMenu({root:$('utilitymenu'),anchor:$('ryo'),buttons:['deploymentbtn','characterbtn','inventorybtn','settingsbtn','unstuckbtn','pausebtn','mutebtn','fullscreenbtn','townbtn','townsbtn','vehiclesbtn','goalbtn','ctlbtn','fieldguidebtn','combatlogbtn','daynight'].map($)});
   const crewCommands=document.createElement('div');crewCommands.id='crewcommands';document.body.appendChild(crewCommands);
-  const crewBar = createCrewBar({ root: crewCommands, game, heroId, crewInput, catalog, jump, send: c => pending.push(c) });   // send: the Mount panel's Stay here / Send to stable
+  const crewBar = createCrewBar({ root: crewCommands, game, heroId, crewInput });
+  const ridePanelEl=document.createElement('div');ridePanelEl.id='ridepanel';document.body.appendChild(ridePanelEl);
+  const ridePanel = createRidePanel({ root: ridePanelEl, game, heroId, crewInput, catalog, units, jump, send: c => pending.push(c) });   // always open: what the hero rides and its commands, and his horse
   // a lone left-clicked enemy or townsperson shows in the target frame (top left), not the unit card
   const lone = ids => ids.length === 1 && game.state.entities[ids[0]]?.owner !== game.state.entities[heroId]?.owner;
   const selPanel = createSelectionPanel({ root: $('selpanel'), game, units, catalog, crewInput, where, skip: lone, hideOwnedBy:()=>game.state.entities[heroId]?.owner, onInspect:id=>unitFrames.inspect(id), workers:()=>frontierBuildUI?.isRosterOpen?.() && !$('townpanel').hidden ? [] : frontierBuildUI?.selectedWorkers?.()||[],   // 2026-11-11: hidden while the Workers pane shows the same cards
@@ -1031,7 +1034,7 @@ async function start() {
       presentation.measure('map',()=>gameMap.update());
       officeHint(now * 1000);   // the goal flashes on the docked Deployment menu run with the map open too (2026-11-20)
     }
-    if(!presentation.map){bar.update(game.state.tick - 1 + clock.alpha());crewBar.update();}
+    if(!presentation.map){bar.update(game.state.tick - 1 + clock.alpha());crewBar.update();ridePanel.update();}
     selectionDock.update();
     warLantern.update();warBanner.update();
     { const away=game.state.entities[heroId]?.place==='world'?'none':'';if(lanternButton.style.display!==away){lanternButton.style.display=away;$('rallybtn').style.display=away;} }   // 2026-11-12: no Rally or War Lantern on the island
