@@ -1,7 +1,7 @@
 // Woodblock loading screen worker (2026-12-01): draws the print on an OffscreenCanvas so it keeps a steady
 // pace while the main thread is busy building the city. Messages from src/loading_print.js:
-// init {canvas, base, w, h, hidden}, size {w, h}, hidden {hidden}, finish. Replies: printed, fail {error}.
-import { startRenderer, clockStep, platesAt, TOTAL_SECONDS, GL_OPTS } from './loading_print.js';
+// init {canvas, base, lay, pick, w, h, hidden, finishing}, size {w, h}, hidden {hidden}, finish. Replies: printed, fail {error}.
+import { startRenderer, clockStep, platesAt, loadPrint, TOTAL_SECONDS, GL_OPTS } from './loading_print.js';
 
 let draw = null, w = 1, h = 1, hidden = false, finishing = false, t = 0, last = 0, printed = false;
 const raf = typeof self.requestAnimationFrame === 'function' ? f => self.requestAnimationFrame(f) : f => setTimeout(() => f(performance.now()), 16);
@@ -19,13 +19,12 @@ function frame(now) {
 
 self.onmessage = async ({ data: m }) => {
   if (m.type === 'init') {
-    ({ w, h, hidden } = m);
+    ({ w, h, hidden } = m); finishing = finishing || !!m.finishing;
     try {
       const gl = m.canvas.getContext('webgl', GL_OPTS);
       if (!gl) throw new Error('no WebGL in worker');
-      const [fin, data, lay] = await Promise.all([bitmap(m.base + 'print_final.jpg', false), bitmap(m.base + 'print_data.png', true),
-        fetch(m.base + 'print_layout.json').then(r => r.json())]);
-      draw = startRenderer(gl, fin, data, lay);
+      const { fin, data, colors } = await loadPrint(m.lay, m.pick, bitmap, m.base);
+      draw = startRenderer(gl, fin, data, m.lay, colors);
       last = performance.now(); raf(frame);
     } catch (e) { postMessage({ type: 'fail', error: String(e?.message || e) }); }
   } else if (m.type === 'size') { w = m.w; h = m.h; }

@@ -1,7 +1,9 @@
-// Woodblock loading screen (2026-12-01): while the game loads, a print of the harbour is "printed" plate by plate.
-// Black key lines press first, then grey, wood, red and teal are rubbed in through painted rub patches
-// (assets/environment/patchsheet.png). The status line is written in the print's blank title box.
-// Art is baked by tools/bake_loading_print.py into art/ui/loading/ (finished print + plate data atlas).
+// Woodblock loading screen (2026-12-01): while the game loads, a woodblock print is "printed" plate by plate.
+// Black key lines press first, then four colour plates are rubbed in through painted rub patches
+// (assets/environment/patchsheet.png). Several prints (2026-12-03): each load shows the next print in turn,
+// each in its own painted colours (plate inks and the margin test rubs come from that painting).
+// The status line sits on a strip in the bottom margin. Art is baked by tools/bake_loading_print.py into
+// art/ui/loading/ (prints.json + per print: finished print and plate data atlas).
 // Presentation only: it reads nothing from the sim. Own tiny WebGL shader, never the shared sprite shader.
 
 export const PLATES = ['key', 'grey', 'warm', 'red', 'teal'];
@@ -45,6 +47,7 @@ uniform float uP0,uP1,uP2,uP3,uP4,uCp;
 uniform vec4 uPrint;
 uniform vec2 uTexel;
 uniform float uRub0,uRubStep,uFieldScale;
+uniform vec3 uD0,uD1,uD2,uD3,uD4;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);}
 vec3 at(vec2 uv,vec2 o){return texture2D(uData,clamp(uv,.002,.998)*.5+o).rgb;}
@@ -70,8 +73,8 @@ void main(){
     float dab=at(v,vec2(.5,.5)).b;
     float j=clamp(floor((v.x-uRub0)/uRubStep),0.,4.);
     float p=j<.5?uP0:j<1.5?uP1:j<2.5?uP2:j<3.5?uP3:uP4;
-    vec3 dc=j<.5?vec3(22.,20.,24.):j<1.5?vec3(112.,118.,116.):j<2.5?vec3(196.,160.,112.):j<3.5?vec3(160.,52.,40.):vec3(28.,70.,76.);
-    col=mix(col,dc/255.,dab*smoothstep(0.,.25,p*1.3-(1.-dab))*.8);
+    vec3 dc=j<.5?uD0:j<1.5?uD1:j<2.5?uD2:j<3.5?uD3:uD4;   // this print's plate inks
+    col=mix(col,dc,dab*smoothstep(0.,.25,p*1.3-(1.-dab))*.8);
   } else {
     vec3 w1=at(v,vec2(0.)),w2=at(v,vec2(.5,0.));
     float A=0.,wet=0.,mk=0.;
@@ -109,7 +112,7 @@ const CSS = `
 @media (max-aspect-ratio:5/4){#loading .lp-side{display:none;}}`;
 
 // Compiles the shader and uploads the art. Shared by the worker (OffscreenCanvas) and the main-thread fallback.
-export function startRenderer(gl, fin, data, lay) {
+export function startRenderer(gl, fin, data, lay, colors = HARBOUR_INKS) {
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
   const prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG)); gl.linkProgram(prog);
@@ -128,6 +131,7 @@ export function startRenderer(gl, fin, data, lay) {
   gl.uniform4fv(U('uPrint'), lay.print); gl.uniform2f(U('uTexel'), 1 / lay.width, 1 / lay.height);
   const step = lay.rubs[1][0] - lay.rubs[0][0]; gl.uniform1f(U('uRub0'), lay.rubs[0][0] - step / 2); gl.uniform1f(U('uRubStep'), step);
   gl.uniform1f(U('uFieldScale'), lay.fieldScale);
+  colors.forEach((c, i) => gl.uniform3f(U('uD' + i), c[0] / 255, c[1] / 255, c[2] / 255));
   const PU = PLATES.map((_, i) => U('uP' + i)), uCp = U('uCp');
   return (p, w, h) => {
     if (gl.canvas.width !== w || gl.canvas.height !== h) { gl.canvas.width = w; gl.canvas.height = h; }
@@ -138,6 +142,23 @@ export function startRenderer(gl, fin, data, lay) {
   };
 }
 export const GL_OPTS = { alpha: false, antialias: false, premultipliedAlpha: false };
+const HARBOUR_INKS = [[22, 20, 24], [112, 118, 116], [196, 160, 112], [160, 52, 40], [28, 70, 76]];
+
+// Which print this load shows (2026-12-03: "use the next one each load"): the one after last time's, in turn.
+export const nextPrintIndex = (last, n) => (Number.isInteger(last) && last >= 0 ? (last + 1) % n : 0);
+const PICK_KEY = 'infamy.loadingPrint';
+function pickPrint(n) {
+  let last = null;
+  try { const v = localStorage.getItem(PICK_KEY); if (v !== null) last = parseInt(v, 10); } catch (e) { /* no storage */ }
+  const i = nextPrintIndex(last, n);
+  try { localStorage.setItem(PICK_KEY, String(i)); } catch (e) { /* no storage */ }
+  return i;
+}
+// Loads one print's two images with load(url); if they are missing, falls back to the first print (the harbour).
+export async function loadPrint(lay, i, load, base) {
+  const get = p => Promise.all([load(base + p.final, false), load(base + p.data, true)]).then(([fin, data]) => ({ fin, data, colors: p.plateColors }));
+  try { return await get(lay.prints[i]); } catch (e) { if (i === 0) throw e; console.warn('loading print:', e); return get(lay.prints[0]); }
+}
 
 function loadImage(src) {
   return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('missing ' + src)); i.src = src; });
@@ -165,31 +186,33 @@ export function createLoadingPrint(el, { base = 'art/ui/loading/' } = {}) {
   setBox(label);
   const fallback = e => { if (e) console.warn('loading print:', e); dead = true; worker?.terminate();
     if (!el.isConnected) return; el.classList.remove('print-loading'); el.textContent = finishing ? '' : label; if (finishing) el.remove(); };
-  const close = () => { if (dead) return; setBox('The harbour is ready');
+  const close = () => { if (dead) return; setBox('The print is ready');
     setTimeout(() => { el.classList.add('done'); setTimeout(() => { dead = true; worker?.terminate(); el.remove(); style.remove(); }, 650); }, 600); };
   const size = () => [Math.max(1, Math.round(canvas.clientWidth * devicePixelRatio)), Math.max(1, Math.round(canvas.clientHeight * devicePixelRatio))];
-  fetch(url + 'print_layout.json').then(r => r.json()).then(lay => { const [bx, by, bw, bh] = lay.titleBox;
-    Object.assign(box.style, { left: bx * 100 + '%', top: by * 100 + '%', width: bw * 100 + '%', height: bh * 100 + '%' }); }).catch(() => {});
-
   let worker = null, mainFinish = null;
-  if (canvas.transferControlToOffscreen && typeof Worker !== 'undefined') {
-    try {
-      worker = new Worker(new URL('./loading_print_worker.js', import.meta.url), { type: 'module' });
-      const off = canvas.transferControlToOffscreen(); const [w, h] = size();
-      worker.postMessage({ type: 'init', canvas: off, base: url, w, h, hidden: el.hidden }, [off]);
-      worker.onmessage = ({ data: m }) => { if (m.type === 'printed') close(); else if (m.type === 'fail') fallback(m.error); };
-      worker.onerror = e => fallback(e.message);
-      new ResizeObserver(() => { const [w2, h2] = size(); worker?.postMessage({ type: 'size', w: w2, h: h2 }); }).observe(canvas);
-      new MutationObserver(() => worker?.postMessage({ type: 'hidden', hidden: el.hidden })).observe(el, { attributes: true, attributeFilter: ['hidden'] });
-    } catch (e) { worker = null; console.warn('loading print worker:', e); }
-  }
-  if (!worker) {
+  fetch(url + 'prints.json').then(r => { if (!r.ok) throw new Error('missing prints.json'); return r.json(); }).then(lay => {
+    if (dead) return;
+    const [bx, by, bw, bh] = lay.titleBox;
+    Object.assign(box.style, { left: bx * 100 + '%', top: by * 100 + '%', width: bw * 100 + '%', height: bh * 100 + '%' });
+    const pick = pickPrint(lay.prints.length);
+    if (canvas.transferControlToOffscreen && typeof Worker !== 'undefined') {
+      try {
+        worker = new Worker(new URL('./loading_print_worker.js', import.meta.url), { type: 'module' });
+        const off = canvas.transferControlToOffscreen(); const [w, h] = size();
+        worker.postMessage({ type: 'init', canvas: off, base: url, lay, pick, w, h, hidden: el.hidden, finishing }, [off]);
+        worker.onmessage = ({ data: m }) => { if (m.type === 'printed') close(); else if (m.type === 'fail') fallback(m.error); };
+        worker.onerror = e => fallback(e.message);
+        new ResizeObserver(() => { const [w2, h2] = size(); worker?.postMessage({ type: 'size', w: w2, h: h2 }); }).observe(canvas);
+        new MutationObserver(() => worker?.postMessage({ type: 'hidden', hidden: el.hidden })).observe(el, { attributes: true, attributeFilter: ['hidden'] });
+        return;
+      } catch (e) { worker = null; console.warn('loading print worker:', e); }
+    }
     const gl = canvas.getContext('webgl', GL_OPTS);
-    if (!gl) { fallback(); return plain; }
-    let t = 0, last = performance.now(), draw = null;
-    Promise.all([loadImage(url + 'print_final.jpg'), loadImage(url + 'print_data.png'), fetch(url + 'print_layout.json').then(r => r.json())])
-      .then(([fin, data, lay]) => { if (!dead) { draw = startRenderer(gl, fin, data, lay); last = performance.now(); } }).catch(fallback);
-    let printed = false;
+    if (!gl) { fallback(); return; }
+    let t = 0, last = performance.now(), draw = null, printed = false;
+    loadPrint(lay, pick, src => loadImage(src), url)
+      .then(({ fin, data, colors }) => { if (!dead) { draw = startRenderer(gl, fin, data, lay, colors); last = performance.now(); } })
+      .catch(fallback);
     const frame = now => {
       if (dead) return;
       const dt = Math.min(0.1, (now - last) / 1000); last = now;
@@ -201,7 +224,8 @@ export function createLoadingPrint(el, { base = 'art/ui/loading/' } = {}) {
     };
     requestAnimationFrame(frame);
     mainFinish = () => { if (!draw) fallback(); };
-  }
+    if (finishing) mainFinish();
+  }).catch(fallback);
 
   return {
     status(msg) {
