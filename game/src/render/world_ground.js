@@ -62,7 +62,7 @@ export function createWorldGround({ scene, renderer, world, cfg, catalog, cutout
   const waterEffects = createWaterEffects({ world, cfg, renderer, scene });
   const reflectionFrustum = new THREE.Frustum(), reflectionProjection = new THREE.Matrix4(), waterBox = new THREE.Box3();
   let towns = [];   // founded towns' things (src/town_props.js), set by setTowns
-  let painter = null, groundTex = null, frame = 0, last = null, list = [], shown = false, propAt = null;
+  let painter = null, groundTex = null, frame = 0, last = null, list = [], shown = false, propAt = null, spritesVer = 0;
   loadGroundTextures(renderer).then(async t => {
     if(cfg.islandArt?.enabled){const tops=await Promise.all(['forest','snow','dry'].map(b=>loadTex(`art/ground/top_${b}.png`)));tops.forEach(tex=>{tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.anisotropy=renderer.capabilities.getMaxAnisotropy();});t={...t,tTopForest:tops[0],tTopSnow:tops[1],tTopDry:tops[2]};}
     if (cfg.paint?.enabled) painter = createIslandPainter({ world, cfg, renderer, groundTex: t, waterEffects });
@@ -341,7 +341,7 @@ export function createWorldGround({ scene, renderer, world, cfg, catalog, cutout
     t.mesh.material.dispose();
     for (const e of t.extras) e.material.dispose();
     if(t.decal)t.mesh.geometry.dispose();
-    sprites.delete(key);
+    sprites.delete(key); spritesVer++;
   }
 
   // 2026-11-07: grass and other props must not grow over laid track. A set of 1.5-unit cells within ~2 units of
@@ -450,14 +450,18 @@ export function createWorldGround({ scene, renderer, world, cfg, catalog, cutout
     if(CW&&gate&&railZ!==null&&cfg.islandArt?.enabled){const gx=city.maxX+CW.out,gz=city.minZ-bounds.minZ+railZ;if(Math.hypot(gx-x,gz-z)<R+30)want.set('rail-gate',{art:'rail_gate',x:gx,z:gz});}
     for (const p of towns) if (Math.hypot(p.x - x, p.z - z) < R + 10) want.set(`town:${p.key}`, p);
     wall.forEach((p, i) => { if (Math.hypot(p.x - x, p.z - z) < R + 10) want.set(`city-wall:${i}`, p); });
+    // perf 2026-12-03: every prop in view was measured against every piece of every resource spot in view at each refresh.
+    // A prop farther from a spot than its farthest piece plus the clearance cannot be covered by it, so those are passed by first.
+    const spotReach = spotConfig ? spots.map(s => { let r = 0; for (const [dx, dz] of s.pieces) r = Math.max(r, Math.hypot(dx, dz)); return r + spotConfig.clearance + 0.01; }) : [];
+    const nearSpot = p => { for (let i = 0; i < spots.length; i++) { const s = spots[i], ex = p.x - s.x, ez = p.z - s.z, rr = spotReach[i]; if (ex * ex + ez * ez < rr * rr) return true; } return false; };
     for (const c of loaded.values()) {
       if (Math.abs(c.gen.x0 + S / 2 - x) > S / 2 + R + 40 + 120 || Math.abs(c.gen.z0 + S / 2 - z) > S / 2 + R + 40 + 120) continue;
       const near = propsInView(c.gen.props, x, z, R);
       for(const [i,p]of (c.gen.art||[]).entries())if(Math.hypot(p.x-x,p.z-z)<R+60)want.set(`${c.gen.id}:art:${i}`,p);
       for (const p of near) {
         // Authored camp/site props stay; only generated decorative props are covered by resource pieces.
-        if (cleared(p) || (spotConfig && !p.art && !p.feature && coveredBySpot(p, spots, spotConfig.clearance))) continue;
-        want.set(`${c.gen.id}:${p._i ??= c.gen.props.indexOf(p)}`, p);
+        if (cleared(p) || (spotConfig && !p.art && !p.feature && nearSpot(p) && coveredBySpot(p, spots, spotConfig.clearance))) continue;
+        want.set(p._k ??= `${c.gen.id}:${p._i ??= c.gen.props.indexOf(p)}`, p);   // the name is made once and kept on the prop
       }
     }
     let changed = false, pending = false;
@@ -473,7 +477,7 @@ export function createWorldGround({ scene, renderer, world, cfg, catalog, cutout
       if (!t.decal) batch?.track(t);   // drawn in a batch when it can be (render/prop_batch.js, 2026-12-02)
       t.drawSignature = sigOf(p);
       t.at = [p.x, p.z];
-      sprites.set(k, t); changed = true;
+      sprites.set(k, t); changed = true; spritesVer++;
     }
     if (pending) propAt = null;
     if (changed) list = [...sprites.values()].filter(t=>!t.decal);
@@ -603,9 +607,13 @@ export function createWorldGround({ scene, renderer, world, cfg, catalog, cutout
   // 2026-11-19: a gatehouse a train runs through goes see-through black while a car is under it, with the wall that runs
   // on through its gate cells (castle gates, the city's railway gate). cars: [[x, z]] from render/rail_track.js carSpots
   const GATE_FADE = { reach: 9, opacity: 0.5, dark: 1, rate: 6 }, white = new THREE.Color(1, 1, 1), black = new THREE.Color(0, 0, 0);
+  // perf 2026-12-03: the gates are picked out once per change of the things (it read the name of every thing on the
+  // island each frame). spritesVer counts every thing added or removed.
+  let gatesVer = -1; const gates = [];
   function fadeGates(cars, dt) {
-    for (const [k, t] of sprites) {
-      if (!(k.endsWith(':cgate') || k.includes(':cwg:') || k === 'rail-gate') || !t.at || !t.mesh?.material?.uniforms?.uOpacity) continue;
+    if (gatesVer !== spritesVer) { gatesVer = spritesVer; gates.length = 0; for (const [k, t] of sprites) if (k.endsWith(':cgate') || k.includes(':cwg:') || k === 'rail-gate') gates.push(t); }
+    for (const t of gates) {
+      if (!t.at || !t.mesh?.material?.uniforms?.uOpacity) continue;
       const near = cars.some(([x, z]) => Math.hypot(x - t.at[0], z - t.at[1]) < GATE_FADE.reach);
       const f = t.gateFade = Math.max(0, Math.min(1, (t.gateFade || 0) + (near ? 1 : -1) * GATE_FADE.rate * dt));
       if (!f && !t.gateFaded) continue;

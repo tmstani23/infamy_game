@@ -98,6 +98,7 @@ export function createPropBatcher({ scene, renderer, on = false }) {
   }
   // read prop i's material and place into its row; sets ok[i] (it can be drawn in a batch) and keeps it hot while it changes
   const put = (d, i, v) => { v = Math.fround(v); if (d[i] === v) return 0; d[i] = v; return 1; };
+  const set = (d, i, v) => { if (d[i] === v) return 0; d[i] = v; return 1; };   // a run's buffer value: 1 when it changed (both sides are 32-bit floats already)
   function verify(i, t) {
     const m = t.mesh, r = recOf(t);
     if (!(ok[i] = batchable(m, r) ? 1 : 0)) return;
@@ -219,18 +220,29 @@ export function createPropBatcher({ scene, renderer, on = false }) {
       const run = runs[r], P = pool[r] ||= makeRun(), A = P.attrs, im = P.mesh.instanceMatrix.array, m = run.items.length;
       const fr = A.iFrame.array, fo = A.iFogAt.array, ti = A.iTint.array, se = A.iSelf.array, mi = A.iMisc.array, sh = A.iShape.array;
       let cutFrom = null;
+      // perf 2026-12-03: every run's seven buffers went to the card every frame (about 180 uploads), changed or not.
+      // Each value is now compared with what the buffer already holds, and only the rows that differ are sent
+      // (none when the same props stand in the same order as last frame).
+      let lo = m, hi = -1;
       for (let j = 0; j < m; j++) {
         const i = sorted[run.items[j]], o = i * DATA, j4 = j * 4, j3 = j * 3, j16 = j * 16;
-        for (let k = 0; k < 16; k++) im[j16 + k] = d[o + k];
-        fr[j4] = d[o + 16]; fr[j4 + 1] = d[o + 17]; fr[j4 + 2] = d[o + 18]; fr[j4 + 3] = d[o + 19];
-        fo[j4] = d[o + 20]; fo[j4 + 1] = d[o + 21]; fo[j4 + 2] = d[o + 22]; fo[j4 + 3] = d[o + 23];
-        ti[j3] = d[o + 24]; ti[j3 + 1] = d[o + 25]; ti[j3 + 2] = d[o + 26];
-        se[j3] = d[o + 27]; se[j3 + 1] = d[o + 28]; se[j3 + 2] = d[o + 29];
-        mi[j4] = d[o + 30]; mi[j4 + 1] = d[o + 31]; mi[j4 + 2] = d[o + 32]; mi[j4 + 3] = d[o + 33];
-        sh[j3] = d[o + 34]; sh[j3 + 1] = d[o + 35]; sh[j3 + 2] = run.slots[j];
+        let ch = 0;
+        for (let k = 0; k < 16; k++) ch |= set(im, j16 + k, d[o + k]);
+        ch |= set(fr, j4, d[o + 16]) | set(fr, j4 + 1, d[o + 17]) | set(fr, j4 + 2, d[o + 18]) | set(fr, j4 + 3, d[o + 19])
+          | set(fo, j4, d[o + 20]) | set(fo, j4 + 1, d[o + 21]) | set(fo, j4 + 2, d[o + 22]) | set(fo, j4 + 3, d[o + 23])
+          | set(ti, j3, d[o + 24]) | set(ti, j3 + 1, d[o + 25]) | set(ti, j3 + 2, d[o + 26])
+          | set(se, j3, d[o + 27]) | set(se, j3 + 1, d[o + 28]) | set(se, j3 + 2, d[o + 29])
+          | set(mi, j4, d[o + 30]) | set(mi, j4 + 1, d[o + 31]) | set(mi, j4 + 2, d[o + 32]) | set(mi, j4 + 3, d[o + 33])
+          | set(sh, j3, d[o + 34]) | set(sh, j3 + 1, d[o + 35]) | set(sh, j3 + 2, run.slots[j]);
+        if (ch) { if (j < lo) lo = j; hi = j; }
         if (!cutFrom && d[o + 31] > 0) cutFrom = things[i].batchRec.cutCenter.value;   // the hero's place, the same for every prop
       }
-      for (const a of P.uploads) { a.clearUpdateRanges(); a.addUpdateRange(0, m * a.itemSize); a.needsUpdate = true; }
+      // ranges add up until three.js has sent them (it clears them then), so a frame that is not drawn loses nothing
+      if (hi >= lo) for (const a of P.uploads) {
+        if (a.updateRanges.length > 8) { a.clearUpdateRanges(); a.addUpdateRange(0, a.array.length); }
+        else a.addUpdateRange(lo * a.itemSize, (hi - lo + 1) * a.itemSize);
+        a.needsUpdate = true;
+      }
       const maps = P.mat.uniforms.uMaps.value;
       for (let k = 0; k < slots; k++) maps[k] = run.textures[k] || run.textures[0];
       if (cutFrom) P.mat.uniforms.uCutCenter.value.copy(cutFrom);

@@ -16,7 +16,8 @@ const overlaps = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a
 
 const setOrder = (t, order) => {
   t.mesh.renderOrder = 10 + order * 4;
-  t.extras.forEach((m, i) => { m.renderOrder = 11 + order * 4 + i % 3; });
+  const ex = t.extras;
+  for (let i = 0; i < ex.length; i++) ex[i].renderOrder = 11 + order * 4 + i % 3;
 };
 
 // Topological sort of everything that overlaps on screen; ties go back to front
@@ -47,6 +48,7 @@ export function sortThings(things) {
 const BUCKET = 4;   // screen units per cell of the statics lookup grid
 const cellKey = (i, j) => (i + 32768) * 65536 + (j + 32768);
 
+let sorters = 0;
 export function createSorter() {
   let cached = [], cachedScreens = [], base = null;
   let pending = new Int32Array(0), done = new Uint8Array(0), seen = new Int32Array(0), heap = new Int32Array(0);
@@ -54,6 +56,11 @@ export function createSorter() {
   let stamp = 0;
   const act = [];   // with a view box: the things on show this frame (indices into all, statics first)
   let inView = new Int32Array(0), viewStamp = 0;
+  // perf 2026-12-03: plain number lists for the every-frame passes (reading each thing's screen box and depth
+  // through its object was most of the sort's time). boxes: the statics' screen boxes (x0, x1, y0, y1), filled when
+  // the statics are worked out (a static's box is a new object whenever it changes, which changed() catches);
+  // depthOf: the depth of each thing being ordered this frame.
+  let boxes = new Float64Array(0), depthOf = new Float64Array(0);
 
   function changed(statics) {
     if (statics.length !== cached.length) return true;
@@ -61,7 +68,74 @@ export function createSorter() {
     return false;
   }
 
+  // Most rebuilds are a few props coming and going as the view moves (perf 2026-12-03: every one was a full rebuild,
+  // about 8 ms on the island, a hitch each time the prop set refreshed at a gallop). Things still in the list with
+  // the same screen box keep what was worked out between them; only pairs with a new thing are compared. The result
+  // is the same as a full rebuild. Returns null (do the full rebuild) when under half the list is kept, when the
+  // kept things changed order (ties go by place in the list), or when a thing is listed twice.
+  const AT = `sortAt${sorters++}`;   // each thing notes its place in cached under this name (a Map lookup per thing cost more than the rest)
+  function carryOver(statics) {
+    const n = statics.length, old = cached.length;
+    if (!old) return null;
+    const to = new Int32Array(old).fill(-1), fresh = [];
+    let kept = 0, last = -1;
+    for (let k = 0; k < n; k++) {
+      const t = statics[k], i = t[AT];
+      if (!(i >= 0) || cached[i] !== t || cachedScreens[i] !== t.screen) { fresh.push(k); continue; }
+      if (i <= last) return null;
+      last = i; to[i] = k; kept++;
+    }
+    if (kept * 2 < n) return null;
+    const after = new Array(n), pend = new Int32Array(n), isFresh = new Uint8Array(n);
+    for (const k of fresh) { after[k] = []; isFresh[k] = 1; }
+    for (let i = 0; i < old; i++) {
+      const k = to[i];
+      if (k < 0) continue;
+      const a = [];
+      for (const j of base.after[i]) { const kj = to[j]; if (kj >= 0) { a.push(kj); pend[kj]++; } }
+      after[k] = a;
+    }
+    const cells = base.cells;   // the lookup grid, renumbered in place
+    for (const [key, list] of cells) {
+      let w = 0;
+      for (let r = 0; r < list.length; r++) { const k = to[list[r]]; if (k >= 0) list[w++] = k; }
+      if (w) list.length = w; else cells.delete(key);
+    }
+    for (const k of fresh) {
+      const s = statics[k].screen;
+      for (let i = Math.floor(s.x0 / BUCKET); i <= Math.floor(s.x1 / BUCKET); i++)
+        for (let j = Math.floor(s.y0 / BUCKET); j <= Math.floor(s.y1 / BUCKET); j++) {
+          const key = cellKey(i, j), list = cells.get(key);
+          if (list) list.push(k); else cells.set(key, [k]);
+        }
+    }
+    const visited = new Int32Array(n);
+    let mark = 0;
+    for (const k of fresh) {
+      const s = statics[k].screen;
+      mark++;
+      for (let x = Math.floor(s.x0 / BUCKET); x <= Math.floor(s.x1 / BUCKET); x++)
+        for (let y = Math.floor(s.y0 / BUCKET); y <= Math.floor(s.y1 / BUCKET); y++)
+          for (const j of cells.get(cellKey(x, y))) {
+            if (j === k || visited[j] === mark) continue;
+            visited[j] = mark;
+            if (isFresh[j] && j < k) continue;   // two new things: compared when the first of them was done
+            if (!overlaps(s, statics[j].screen)) continue;
+            const lo = k < j ? k : j, hi = k < j ? j : k;   // asked the same way round as the full rebuild: earlier in the list first
+            if (behind(statics[lo], statics[hi])) { after[lo].push(hi); pend[hi]++; } else { after[hi].push(lo); pend[lo]++; }
+          }
+    }
+    return { after, pending: pend, cells };
+  }
+  function keep(statics) {
+    cached = statics.slice(); cachedScreens = statics.map(t => t.screen);
+    for (let k = 0; k < statics.length; k++) statics[k][AT] = k;
+    seen = new Int32Array(statics.length); stamp = 0;
+  }
+
   function build(statics) {
+    const carried = base ? carryOver(statics) : null;
+    if (carried) { keep(statics); return carried; }
     const n = statics.length, after = Array.from({ length: n }, () => []), pend = new Int32Array(n);
     const cells = new Map();
     for (let k = 0; k < n; k++) {
@@ -88,8 +162,7 @@ export function createSorter() {
         if(behind(statics[i],statics[j])){after[i].push(j);pend[j]++;}else{after[j].push(i);pend[i]++;}
       }
     }
-    cached = statics.slice(); cachedScreens = statics.map(t => t.screen);
-    seen = new Int32Array(n); stamp = 0;
+    keep(statics);
     return { after, pending: pend, cells };
   }
 
@@ -104,7 +177,7 @@ export function createSorter() {
 
   // min-heap of indices by (depth, index): the same pick as sortThings' scan
   let size = 0;
-  const less = (a, b) => all[a].depth < all[b].depth || (all[a].depth === all[b].depth && a < b);
+  const less = (a, b) => depthOf[a] < depthOf[b] || (depthOf[a] === depthOf[b] && a < b);
   function push(x) {
     let i = size++;
     while (i > 0) { const p = (i - 1) >> 1; if (!less(x, heap[p])) break; heap[i] = heap[p]; i = p; }
@@ -131,15 +204,18 @@ export function createSorter() {
   // while they are off screen. Out on the island this is a few hundred of several thousand things.
   function sortInView(ns, n, b) {
     viewStamp++; act.length = 0;
-    let firstMover = -1;
-    for (let k = 0; k < n; k++) {
+    const bx0 = b.x0, bx1 = b.x1, by0 = b.y0, by1 = b.y1;
+    for (let k = 0, o = 0; k < ns; k++, o += 4) {
+      if (boxes[o + 1] < bx0 || boxes[o] > bx1 || boxes[o + 3] < by0 || boxes[o + 2] > by1) continue;
+      inView[k] = viewStamp; pending[k] = 0; done[k] = 0; depthOf[k] = all[k].depth; act.push(k);
+    }
+    const firstMover = act.length;
+    for (let k = ns; k < n; k++) {
       const s = all[k].screen;
-      if (s.x1 < b.x0 || s.x0 > b.x1 || s.y1 < b.y0 || s.y0 > b.y1) continue;
-      if (k >= ns && firstMover < 0) firstMover = act.length;
-      inView[k] = viewStamp; pending[k] = 0; done[k] = 0; act.push(k);
+      if (s.x1 < bx0 || s.x0 > bx1 || s.y1 < by0 || s.y0 > by1) continue;
+      inView[k] = viewStamp; pending[k] = 0; done[k] = 0; depthOf[k] = all[k].depth; act.push(k);
     }
     const count = act.length;
-    if (firstMover < 0) firstMover = count;
     for (let a = 0; a < firstMover; a++) for (const j of base.after[act[a]]) if (inView[j] === viewStamp) pending[j]++;
     for (let a = firstMover; a < count; a++) {
       const m = act[a], s = all[m].screen;
@@ -169,16 +245,21 @@ export function createSorter() {
   }
 
   function sort(statics, movers, box = null) {
-    if (!base || changed(statics)) base = build(statics);
     const ns = statics.length, n = ns + movers.length;
-    all.length = 0;
-    for (const t of statics) all.push(t);
+    if (!base || changed(statics)) {
+      base = build(statics);
+      all.length = 0;
+      for (const t of statics) all.push(t);
+      if (boxes.length < ns * 4) boxes = new Float64Array(ns * 8);
+      for (let k = 0, o = 0; k < ns; k++, o += 4) { const s = statics[k].screen; boxes[o] = s.x0; boxes[o + 1] = s.x1; boxes[o + 2] = s.y0; boxes[o + 3] = s.y1; }
+    } else all.length = ns;   // the statics are still in place from when they were worked out
     for (const t of movers) all.push(t);
-    if (pending.length < n) { pending = new Int32Array(n * 2); done = new Uint8Array(n * 2); heap = new Int32Array(n * 2); inView = new Int32Array(n * 2); }
+    if (pending.length < n) { pending = new Int32Array(n * 2); done = new Uint8Array(n * 2); heap = new Int32Array(n * 2); inView = new Int32Array(n * 2); depthOf = new Float64Array(n * 2); }
     for (const a of touched) dynAfter[a].length = 0;
     touched.length = 0;
     if (box) return sortInView(ns, n, box);
     pending.set(base.pending); pending.fill(0, ns, n); done.fill(0, 0, n);
+    for (let i = 0; i < n; i++) depthOf[i] = all[i].depth;
 
     for (let m = ns; m < n; m++) {
       const s = all[m].screen;

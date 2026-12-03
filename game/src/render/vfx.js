@@ -241,8 +241,12 @@ export function createParticles(scene, { max = 1500, additive = true } = {}) {
         col[i * 4] = p.color[0]; col[i * 4 + 1] = p.color[1]; col[i * 4 + 2] = p.color[2]; col[i * 4 + 3] = a;
         info[i * 3] = p.size * (1 + p.grow * k); info[i * 3 + 1] = p.shape; info[i * 3 + 2] = p.rot;
       });
-      geo.setDrawRange(0, list.length);
-      for (const n of ['position', 'aColor', 'aInfo']) geo.attributes[n].needsUpdate = true;
+      // perf 2026-12-03: an idle system sent its whole buffers to the card every frame (40 systems, 1.3 MB a frame with
+      // no particle alive). Now nothing is drawn or sent while it is empty, and only the live particles' part otherwise.
+      const live = list.length;
+      geo.setDrawRange(0, live);
+      points.visible = live > 0;
+      if (live) for (const n of ['position', 'aColor', 'aInfo']) { const a = geo.attributes[n]; a.clearUpdateRanges(); a.addUpdateRange(0, live * a.itemSize); a.needsUpdate = true; }
     },
   };
 }

@@ -1,4 +1,6 @@
 import { modeRules } from './sim/modes/index.js';
+import { quietDom } from './dom_quiet.js';
+quietDom();   // perf 2026-12-03: writes that change nothing are skipped (dom_quiet.js)
 import {createShopUI} from './shop_ui.js';
 import { createHQStash } from './inventory_ui.js';
 import {watchCrewGroup} from './crew_watch.js';

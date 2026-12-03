@@ -260,6 +260,7 @@ export function createCrowFx({ scene, world, groundY = () => 0, isBuilding = () 
   }
 
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3();
+  let ptX = new Float64Array(32), ptY = new Float64Array(32), ptZ = new Float64Array(32), ptF = new Float64Array(32);   // one outline's points: place and tone
   function draw(night) {
     for (const s of used) { s.mesh.visible = false; pool.push(s); }
     used.length = 0;
@@ -273,15 +274,26 @@ export function createCrowFx({ scene, world, groundY = () => 0, isBuilding = () 
         const hs = Math.atan2(-sx, sy), c = Math.cos(hs), s = Math.sin(hs);
         let o = n * TRIS * 9;
         const kk = b.k * (1 + (b.y - groundY(b.x, b.z) - 4.6) * 0.06);   // higher birds a touch bigger, so the flock has depth
+        // perf 2026-12-03: plain numbers in kept lists (it made a small array for every point, tone and step of the
+        // middle, about 500 a bird a frame). The same sums in the same order, so every corner and tone is unchanged.
+        const lim = 0.3 * b.k, dr = EDGE.r - BASE.r, dg = EDGE.g - BASE.g, db = EDGE.b - BASE.b;
         for (const [pts] of crowOutline(b.ph, b.gliding, b.bank || 0)) {
-          const T = [], lift = Y => Math.min(1, Math.max(0, Y / (0.3 * b.k))) * 0.3;   // each point's tone: lighter the higher it sits on the bird on screen
-          let Ym = 0;
-          const P = pts.map(([x, y, z]) => { const rx = x * c - y * s, ry = x * s + y * c, X = rx * kk, Y = (ry * 0.92 + z * 0.45) * kk;
-            T.push(tone(lift(Y))); Ym += Y / pts.length;
-            return [b.x + CAM_RIGHT.x * X + CAM_UP.x * Y, b.y + CAM_UP.y * Y, b.z + CAM_RIGHT.z * X + CAM_UP.z * Y]; });
-          const m = P.reduce((a, p) => [a[0] + p[0] / P.length, a[1] + p[1] / P.length, a[2] + p[2] / P.length], [0, 0, 0]);
-          const mid = tone(lift(Ym));
-          for (let i = 0; i < P.length; i++) { const j = (i + 1) % P.length; flyPos.set(m, o); flyPos.set(P[i], o + 3); flyPos.set(P[j], o + 6); flyCol.set(mid, o); flyCol.set(T[i], o + 3); flyCol.set(T[j], o + 6); o += 9; }
+          const np = pts.length;
+          if (np > ptX.length) { ptX = new Float64Array(np * 2); ptY = new Float64Array(np * 2); ptZ = new Float64Array(np * 2); ptF = new Float64Array(np * 2); }
+          let Ym = 0, mx = 0, my = 0, mz = 0;
+          for (let i = 0; i < np; i++) {
+            const pt = pts[i], x = pt[0], y = pt[1], z = pt[2], rx = x * c - y * s, ry = x * s + y * c, X = rx * kk, Y = (ry * 0.92 + z * 0.45) * kk;
+            ptF[i] = Math.min(1, Math.max(0, Y / lim)) * 0.3; Ym += Y / np;   // each point's tone: lighter the higher it sits on the bird on screen
+            const wx = b.x + CAM_RIGHT.x * X + CAM_UP.x * Y, wy = b.y + CAM_UP.y * Y, wz = b.z + CAM_RIGHT.z * X + CAM_UP.z * Y;
+            ptX[i] = wx; ptY[i] = wy; ptZ[i] = wz; mx += wx / np; my += wy / np; mz += wz / np;
+          }
+          const fm = Math.min(1, Math.max(0, Ym / lim)) * 0.3, mr = BASE.r + dr * fm, mg = BASE.g + dg * fm, mb = BASE.b + db * fm;
+          for (let i = 0; i < np; i++) {
+            const j = (i + 1) % np, fi = ptF[i], fj = ptF[j];
+            flyPos[o] = mx; flyPos[o + 1] = my; flyPos[o + 2] = mz; flyPos[o + 3] = ptX[i]; flyPos[o + 4] = ptY[i]; flyPos[o + 5] = ptZ[i]; flyPos[o + 6] = ptX[j]; flyPos[o + 7] = ptY[j]; flyPos[o + 8] = ptZ[j];
+            flyCol[o] = mr; flyCol[o + 1] = mg; flyCol[o + 2] = mb; flyCol[o + 3] = BASE.r + dr * fi; flyCol[o + 4] = BASE.g + dg * fi; flyCol[o + 5] = BASE.b + db * fi; flyCol[o + 6] = BASE.r + dr * fj; flyCol[o + 7] = BASE.g + dg * fj; flyCol[o + 8] = BASE.b + db * fj;
+            o += 9;
+          }
         }
         n++;
         const above = b.y - groundY(b.x, b.z);
@@ -305,7 +317,8 @@ export function createCrowFx({ scene, world, groundY = () => 0, isBuilding = () 
       if (b.spot?.ground || (!b.spot?.host && b.mode !== 'sit')) { shadowAt(b.x, b.z, 0.6 * sc, 0.32 * sc); shadowAt(b.x, b.z, 0.34 * sc, 0.18 * sc); }   // a soft contact shadow, darker under the feet
     }
     flyGeo.setDrawRange(0, n * TRIS * 3);
-    flyGeo.attributes.position.needsUpdate = true; flyGeo.attributes.color.needsUpdate = true;
+    // perf 2026-12-03: only the flying crows' part of the buffers goes to the card (it was all 23,490 points, 560 KB a frame, for a few birds)
+    if (n > 0) for (const a of [flyGeo.attributes.position, flyGeo.attributes.color]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * TRIS * 3 * a.itemSize); a.needsUpdate = true; }
     flyMesh.visible = n > 0;
     shadows.count = nShadow; shadows.instanceMatrix.needsUpdate = true;
     shadows.material.opacity = 1 - 0.75 * night;

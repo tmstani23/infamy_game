@@ -160,6 +160,7 @@ Island ground, props and trails are painted by the layered procedure in [world_p
 | `contract_menu.js` | Contract board menu (`#contracts`) at the village shrine. |
 | `game_map.js` | Full game map (M): territory, businesses, police, units, quarters and the season score; the game keeps running. |
 | `fps.js` | FPS readout (P). |
+| `dom_quiet.js` | quietDom(), run first in main.js: skips DOM writes that would set the value already there (2026-12-03). |
 
 **Other**
 

@@ -35,6 +35,7 @@ export function createPoliceMenu({ panel, game, heroId, send, selected = () => [
   });
 
   function update() {
+    if (!open) { if (!panel.hidden) panel.hidden = true; return; }   // perf 2026-12-03: closed, it asked the sim for the nearest police door four times a frame
     const c = clan(), h = access()?.actor, w = where(), P = game.police;
     if (!w) open = false;
     panel.hidden = !open;

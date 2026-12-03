@@ -375,11 +375,12 @@ export function createAbilityFx({ scene, overlay, posOf, spriteOf, unitToScreen,
     },
 
     update(dt, state, heroId, viewPlace = null) {
+      const ents = Object.values(state.entities);   // perf 2026-12-03: listed once (it was listed seven times a frame)
       crewFx.update(dt,state,heroId,viewPlace);kurodaFx.update(dt, state, heroId);
       shakedownFx.update(dt, state, heroId, viewPlace);
       sweepFx.update(state,heroId,viewPlace);
       const aiming = new Set();
-      for (const e of Object.values(state.entities)) {
+      for (const e of ents) {
         // the red aim line shows only at night, faint, fading toward the target (2026-10-29)
         const aim = state.night && e.rifle?.aim, a = aim && !e.dead && !e.downed && posOf(e.id), b = a && posOf(aim.target);
         if (!b) continue;
@@ -390,7 +391,7 @@ export function createAbilityFx({ scene, overlay, posOf, spriteOf, unitToScreen,
       }
       const tNow = performance.now() / 1000;
       // the enforcer's burning club sheds a few embers (2026-10-28: hotter club, a few embers)
-      for (const e of Object.values(state.entities)) {
+      for (const e of ents) {
         if (e.type !== 'yakuza_enforcer' || e.dead || e.downed) continue;
         const p = posOf(e.id);
         if (p) for (let n = count(3, dt); n > 0; n--)
@@ -424,7 +425,7 @@ export function createAbilityFx({ scene, overlay, posOf, spriteOf, unitToScreen,
       } else if (vanishText) { vanishText.remove(); vanishText = null; }
       // units drawn to a Distract pebble: a small dim-blue ? over their heads while they look
       const puzzled = new Set();
-      for (const e of Object.values(state.entities)) {
+      for (const e of ents) {
         if (!e.distracted || e.distracted.until <= state.tick || e.dead || e.downed || !overlay) continue;
         const p = posOf(e.id), sp = spriteOf(e.id);
         if (!p || !sp?.thing.mesh.visible) continue;
@@ -453,7 +454,7 @@ export function createAbilityFx({ scene, overlay, posOf, spriteOf, unitToScreen,
       }
 
       const veiledIds = new Set();
-      for (const e of Object.values(state.entities)) {
+      for (const e of ents) {
         // a bandit's body with ryo on it: a gold glint now and then, so it reads as lootable
         if (e.dead && (e.loot > 0 || e.gearItem)) {
           const q = posOf(e.id);
@@ -505,7 +506,7 @@ export function createAbilityFx({ scene, overlay, posOf, spriteOf, unitToScreen,
       for (const id of veilTrails.keys()) if (!veiledIds.has(id)) veilTrails.delete(id);
 
       // the lanterns: four paper lanterns circling a Red Lantern unit, bobbing and glowing
-      for (const e of Object.values(state.entities)) {
+      for (const e of ents) {
         if (!e.buffs?.lantern || e.dead || e.downed || lanterns.has(e.id)) continue;
         lanterns.set(e.id, lanternSet());
       }
@@ -585,10 +586,10 @@ export function createAbilityFx({ scene, overlay, posOf, spriteOf, unitToScreen,
 
       // auras under units with an active buff
       const seen = new Set(), now0 = performance.now() / 1000;
-      const rallyOwners = new Set(Object.values(state.entities).filter(u => u.buffs?.rally && !u.dead).map(u => u.owner));
+      const rallyOwners = new Set(ents.filter(u => u.buffs?.rally && !u.dead).map(u => u.owner));
       for (const [id, t] of rallyCasts) if (!state.entities[id] || (now0 - t > 1.5 && !rallyOwners.has(state.entities[id].owner))) rallyCasts.delete(id);
       // resting at your own campfire and still hurt (2026-12-01): now and then a small warm spark drifts up off them
-      for (const e of Object.values(state.entities)) {
+      for (const e of ents) {
         if (!(e.sitting || e.campRest) || e.dead || e.downed || !(e.hp < e.maxHp) || Math.random() > dt * 2.6) continue;
         const p = posOf(e.id);
         if (!p) continue;
@@ -596,7 +597,7 @@ export function createAbilityFx({ scene, overlay, posOf, spriteOf, unitToScreen,
         glow.emit({ x: p.x + Math.cos(a) * r, y: rand(0.5, 0.8), z: p.z + Math.sin(a) * r, vy: rand(0.5, 0.75), drag: 0.2, sway: 0.35, life: rand(1.8, 2.4),
           size: rand(0.16, 0.28), color: Math.random() < 0.5 ? [1, 0.78, 0.38] : [0.95, 0.95, 0.55], alpha: 1, shape: SHAPE.ember, twinkle: 0.3 });
       }
-      for (const e of Object.values(state.entities)) {
+      for (const e of ents) {
         // the hero who cast Rally keeps its aura while their crew is rallied
         // (after its own buff ends, or if it went down and got up)
         const rallied = e.type === 'hero' && !e.buffs?.rally && !e.downed && rallyCasts.has(e.id)
@@ -654,7 +655,7 @@ export function createAbilityFx({ scene, overlay, posOf, spriteOf, unitToScreen,
       // downed enemies: a blood-red outline round the body, dark with bright flashes,
       // so they're easy to find and execute (2026-10-26)
       const me = state.entities[heroId]?.owner;
-      for (const e of Object.values(state.entities)) {
+      for (const e of ents) {
         if (!e.downed || e.dead || e.owner === me || e.cart) continue;   // 7c-5: never on an ox cart
         const sp = spriteOf(e.id);
         if (!sp || !sp.thing.mesh.visible) continue;
@@ -674,8 +675,8 @@ export function createAbilityFx({ scene, overlay, posOf, spriteOf, unitToScreen,
       // own knocked out friends on the frontier who can still be revived (sim/knockouts.js, the user 2026-12-03): the same red
       // ground ring a downed unit gets in the city, kept on and pulsing softly, quicker in the last 10 s; it gives way to
       // the green heal while someone kneels over them
-      const kneeling = new Set(Object.values(state.entities).filter(u => Number.isFinite(u.revive?.start)).map(u => u.revive.target));
-      for (const e of Object.values(state.entities)) {
+      const kneeling = new Set(ents.filter(u => Number.isFinite(u.revive?.start)).map(u => u.revive.target));
+      for (const e of ents) {
         if (e.owner !== me || e.place !== 'world' || e.released || kneeling.has(e.id)) continue;
         if (!(e.type === 'hero' ? e.dead : e.downed && !e.dead) || (e.ko && e.ko.until <= state.tick)) continue;
         if (e.warTroop || e.guard || e.worker || e.type === 'settler' || e.wild || e.cop) continue;
@@ -699,7 +700,7 @@ export function createAbilityFx({ scene, overlay, posOf, spriteOf, unitToScreen,
       // One overhead channel/status per unit. Specialist labels use existing sim timestamps;
       // the two-second Taunt readout is visual only, not a longer cast or forced attack.
       const busy = new Set();
-      for (const e of Object.values(state.entities)) {
+      for (const e of ents) {
         const charm=e.buffs?.charming, p = posOf(e.id);
         let x = e.execute || (e.markScrub?{...e.markScrub,scrubbing:true}:null) || (charm?.until>state.tick?{start:charm.start,len:charm.until-charm.start,charming:true}:null);
         const visible = !e.dead && !e.downed && !e.jailed && spriteOf(e.id)?.thing.mesh.visible;

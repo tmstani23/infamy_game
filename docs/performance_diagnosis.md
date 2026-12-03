@@ -134,6 +134,20 @@ Sharp video setting (3196x1504), Firefox, RTX 2070, riding at max zoom: 25 to 38
 - Ground chunks built in the frame (60 to 160 ms each): chunk worker.
 - Card timing: timer query where the browser has it, else a one-pixel read-back every 64 frames, kept out of the work figure.
 
+## Frontier frame rate, second round (2026-12-03)
+- Rides 9 to 12 on Sharp (Firefox, max zoom, gallop): 44, 50, 50, 60 fps; game work per frame 14.0 to 9.0 ms. Ride 12: whole frame 16.7 ms, 10 of 475 frames late, 1 of them from work.
+- Causes fixed:
+  - Whole buffers sent every frame: idle particle systems and ship foam (draw range 0 still uploads), the crow flock, prop batch runs. Now addUpdateRange on the used or changed rows only, and idle particle systems are hidden.
+  - Prop set refresh every 12 units of camera travel rebuilt the whole draw-order overlap base (about 8 ms hitch once a second at a gallop). draw_order.js carryOver keeps pairs of things whose screen box is unchanged; rebuild 8.3 to 1.7 ms.
+  - About 75 HUD writes a frame that set the value already there (each a style check in Chromium). src/dom_quiet.js quietDom() skips them.
+  - Closed menus (police, clinic, land office) still did their work each frame; they now return at once.
+  - The unit list (Object.values of entities) was built about 21 times a frame in view.js and abilityfx.js; now once.
+  - Far things are measured in full only when the view could have reached them (view.js farOdo).
+- Reading the fps panel: "late, last 8 s: N of M frames (K from work)". Late = more than 25 ms since the frame before; from work = that frame's game work was over 15 ms. Late frames not from work are the graphics side or the browser.
+- A lower resolution did not raise fps (one step below Sharp: graphics time hardly moved with under half the pixels), so the game is not pixel-bound. Do not ask for lower-resolution tests.
+- The "card about" figure in Firefox tracks the refresh (15.4 at a steady 60 fps); not a cost to chase.
+- The test browser pane and Node tests run on the player's own PC and lag a game being played there (fake naval lag seen 2026-12-03). Never run them during a playtest.
+
 ## 100-a-side battles (2026-11-21)
 
 Ticks about 20-25% faster in a 100-a-side battle, same fight results.

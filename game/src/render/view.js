@@ -423,38 +423,55 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
     d.thing.mesh.visible = m.visible;
     d.behind = BEHIND[dir]; d.cart = m;
   }
+  let ents = [];   // every unit in the state being drawn, listed at the top of render()
   function syncSprites(state) {
-    for (const e of Object.values(state.entities)) if (!sprites.has(e.id)) { sprites.set(e.id, null); addSprite(e); }
+    for (const e of ents) if (!sprites.has(e.id)) { sprites.set(e.id, null); addSprite(e); }
     for (const [id, s] of sprites) if (!state.entities[id] && s && !tameFx.holds(id)) { scene.remove(s.thing.mesh, s.shadow, s.hidden, s.ring, s.bar, s.nameplate); if (s.team) scene.remove(s.team); if (s.aura) scene.remove(s.aura); s.dispose(); sprites.delete(id); trickle.delete(id); }
   }
 
+  const pickL = [], pickD = [];   // this frame's nearest lights and their squared distances
   function updateLights(time) {
     const wild = ((heroPlace === 'world' && !cityView) || worldView) && heroPos ? [...(worldGround?.lights() || []), Object.assign(wildGlow, { pos: wildGlow.pos.set(heroPos.x, 1.2 + groundY(heroPos.x, heroPos.z), heroPos.z) })] : [];
     const trainLamps = [...(railTrack?.lights() || []), ...(cityStation?.lights() || []), ...(stolenChests?.lights() || [])];   // + the robbery guard's lantern (render/stolen_chest.js)   // train oil lamps (render/train_fx.js)
-    const near = [...lights, ...wild, ...trainLamps].filter(l => !l.off)
-      .map(l => ({ l, d: (l.pos.x - camTarget.x) ** 2 + (l.pos.z - camTarget.z) ** 2 }))
-      .sort((a, b) => a.d - b.d).slice(0, MAX_LIGHTS);
-    near.forEach(({ l }, i) => {
+    // perf 2026-12-03: the nearest lights are picked into two kept lists (it made an object for every light and sorted
+    // them all each frame). The same pick and order as sorting by distance: nearest first, ties in the order found.
+    pickL.length = pickD.length = 0;
+    for (const src of [lights, wild, trainLamps]) for (const l of src) {
+      if (l.off) continue;
+      const d = (l.pos.x - camTarget.x) ** 2 + (l.pos.z - camTarget.z) ** 2;
+      let k = pickL.length;
+      if (k === MAX_LIGHTS) { if (d >= pickD[k - 1]) continue; k--; }   // full: the farthest drops out
+      while (k > 0 && pickD[k - 1] > d) { pickL[k] = pickL[k - 1]; pickD[k] = pickD[k - 1]; k--; }
+      pickL[k] = l; pickD[k] = d;
+    }
+    const P = shared.uLightPos.value, C = shared.uLightCol.value;   // flat lists, see render/shading.js
+    for (let i = 0; i < pickL.length; i++) {
+      const l = pickL[i], o = i * 4;
       const flick = l.fire
         ? 0.8 + 0.2 * Math.sin(time * 9 + l.seed) * Math.sin(time * 4.3 + l.seed * 2)
         : 0.94 + 0.06 * Math.sin(time * 3 + l.seed);
-      shared.uLightPos.value.set([l.pos.x, l.pos.y, l.pos.z, l.radius], i * 4);   // flat lists, see render/shading.js
-      shared.uLightCol.value.set([l.color.r, l.color.g, l.color.b, 1.25 * flick], i * 4);
-    });
-    shared.uLightCount.value = near.length;
+      P[o] = l.pos.x; P[o + 1] = l.pos.y; P[o + 2] = l.pos.z; P[o + 3] = l.radius;
+      C[o] = l.color.r; C[o + 1] = l.color.g; C[o + 2] = l.color.b; C[o + 3] = 1.25 * flick;
+    }
+    shared.uLightCount.value = pickL.length;
   }
 
   // Open a see-through hole in anything drawn in front of the followed unit
-  const probe = new THREE.Vector3();
+  const probe = new THREE.Vector3(), NO_THINGS = [];
+  // perf 2026-12-03: only the big things are looked at, and their list is kept until the island's list of things changes
+  // (it walked every thing on the island each frame; world_ground.js makes a new list whenever its things change)
+  let bigThings = [], bigFrom = null;
   function updateCutaway(hero, dt) {
-    for (const t of [...things, ...(worldGround?.things() || [])]) {
-      if (!t.big) continue;
+    const ground = worldGround?.things() || NO_THINGS;
+    if (ground !== bigFrom) { bigFrom = ground; bigThings = [...things, ...ground].filter(t => t.big); }
+    for (const t of bigThings) {
       let covering = false;
       if (hero) {
         const s = t.screen, hs = hero.thing.screen;
         covering = s.x0 < hs.x1 && hs.x0 < s.x1 && s.y0 < hs.y1 && hs.y0 < s.y1 && behind(hero.thing, t)
           && [0.25, 1.0, 1.8].some(y => t.covers(probe.copy(hero.pos).setY(hero.pos.y + y)));
       }
+      if (!covering && t.cut === 0) continue;   // solid and staying solid: nothing to write (the shader reads the hole's place only while uCut is above 0)
       const cutWas = t.cut;
       t.cut = THREE.MathUtils.clamp(t.cut + (covering ? dt : -dt) * 4, 0, 1);
       const u = t.mesh.material.uniforms;
@@ -509,7 +526,8 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
   function render(state, prev, alpha, dt, time, followId) {
     frameAlpha = alpha;
     const frameStart=performance.now();renderer.info.reset();partAt=frameStart;
-    frameWorkers=Object.values(state.entities).filter(e=>e.worker).length;
+    ents = Object.values(state.entities);   // perf 2026-12-03: listed once a frame (it was listed nine times; nothing in the picture code adds or removes a unit)
+    frameWorkers=ents.filter(e=>e.worker).length;
     updateFlashes(dt);
     shared.uTime.value = time;
     shared.uNight.value = THREE.MathUtils.clamp(shared.uNight.value + Math.sign(nightTarget - shared.uNight.value) * dt / 1.2, 0, 1);
@@ -524,7 +542,7 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
     // effects only; the rules keep running, so this never touches the game)
     const fdt = freezeT > 0 ? 0 : dt;
     freezeT = Math.max(0, freezeT - dt);
-    const loaded = new Set(); for (const u of Object.values(state.entities)) if (u.aboard) loaded.add(u.aboard);
+    const loaded = new Set(); for (const u of ents) if (u.aboard) loaded.add(u.aboard);
     for (const [id, d] of drivers) if (!state.entities[id]) { if (d) { scene.remove(d.thing.mesh); d.dispose(); } drivers.delete(id); }
     wildEyes.begin(); let eyesMine = null; const myOwner = state.entities[followId]?.owner;
     for (const [id, s] of sprites) {
@@ -587,7 +605,7 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
         if (EY?.at?.[e.type] && s.coat && (night > 0.01 || s.eyesDark)) {
           let far = 0;
           if (night > 0.01 && !e.dead) {
-            eyesMine ??= Object.values(state.entities).filter(u => u.owner === myOwner && !u.dead && u.place === 'world');
+            eyesMine ??= ents.filter(u => u.owner === myOwner && !u.dead && u.place === 'world');
             let d = Infinity; for (const u of eyesMine) d = Math.min(d, Math.hypot(u.x - e.x, u.z - e.z));
             far = night * THREE.MathUtils.smoothstep(d, EY.near ?? 7, EY.far ?? 16);
             const close = 1 - THREE.MathUtils.smoothstep(d, EY.near ?? 7, EY.dimTo ?? 40);
@@ -679,12 +697,12 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
     railTrack?.update(state.frontier, (heroPlace === 'world' && !cityView) || worldView, dt, shared.uNight.value);
     if (railBlastFx) syncRailBlast(state, (heroPlace === 'world' && !cityView) || worldView, dt);
     // a hero robbing a freight wagon: loot hops out of the wagon into his hands (2026-11-21)
-    chestCashFx.steal(((heroPlace === 'world' && !cityView) || worldView) ? Object.values(state.entities).filter(e => e.robbing?.until > state.tick && e.place === 'world' && !e.dead && !e.downed && sprites.get(e.id)?.thing.mesh.visible).map(e => { const t = state.frontier?.rail?.trains?.[e.robbing.train], p = sprites.get(e.id).pos; return t?.wagonSpot ? { id: e.id, from: t.wagonSpot, to: { x: p.x, y: p.y, z: p.z } } : null; }).filter(Boolean) : [], dt);
+    chestCashFx.steal(((heroPlace === 'world' && !cityView) || worldView) ? ents.filter(e => e.robbing?.until > state.tick && e.place === 'world' && !e.dead && !e.downed && sprites.get(e.id)?.thing.mesh.visible).map(e => { const t = state.frontier?.rail?.trains?.[e.robbing.train], p = sprites.get(e.id).pos; return t?.wagonSpot ? { id: e.id, from: t.wagonSpot, to: { x: p.x, y: p.y, z: p.z } } : null; }).filter(Boolean) : [], dt);
     chestCashFx.update(dt);   // cashing a stolen chest: the loot flies into the hall
-    stolenChests?.update((heroPlace === 'world' && !cityView) || worldView, state.frontier?.rail?.chests, Object.values(state.entities).filter(e => e.chest && e.place === 'world' && !e.dead && sprites.get(e.id)).map(e => { const p = sprites.get(e.id).pos; return { id: e.id, x: p.x, y: p.y, z: p.z }; }), dt, Object.values(state.frontier?.rail?.trains || {}).filter(t => t.stopped && t.wagonSpot).map(t => ({ id: t.id, x: t.wagonSpot.x, z: t.wagonSpot.z, fast: !!t.robbing, robbed: !!state.frontier.rail.links?.[t.link]?.blast?.robbed })));   // train robbery: the stolen chest carried and dropped, the guard's lantern on a stopped train
+    stolenChests?.update((heroPlace === 'world' && !cityView) || worldView, state.frontier?.rail?.chests, ents.filter(e => e.chest && e.place === 'world' && !e.dead && sprites.get(e.id)).map(e => { const p = sprites.get(e.id).pos; return { id: e.id, x: p.x, y: p.y, z: p.z }; }), dt, Object.values(state.frontier?.rail?.trains || {}).filter(t => t.stopped && t.wagonSpot).map(t => ({ id: t.id, x: t.wagonSpot.x, z: t.wagonSpot.z, fast: !!t.robbing, robbed: !!state.frontier.rail.links?.[t.link]?.blast?.robbed })));   // train robbery: the stolen chest carried and dropped, the guard's lantern on a stopped train
     groundItemsFx.update(((heroPlace === 'world' && !cityView) || worldView) ? 'world' : (heroPlace === 'street' || cityView) ? 'street' : null, state.groundItems?.items, dt);   // dropped bag items (render/ground_items.js)
     { const out = (heroPlace === 'world' && !cityView) || worldView;   // fishing poles (2026-11-23): the sim sets e.fishing (cast point) while a worker harvests a fish spot
-      fishingFx.update(out ? Object.values(state.entities).filter(e => e.fishing && e.anim === 'idle' && e.place === 'world' && !e.dead && sprites.get(e.id)?.thing.mesh.visible).map(e => { const s = sprites.get(e.id); return { id: e.id, x: s.pos.x, y: s.pos.y, z: s.pos.z, tx: e.fishing[0], tz: e.fishing[1], order: s.thing.mesh.renderOrder }; }) : [], dt);
+      fishingFx.update(out ? ents.filter(e => e.fishing && e.anim === 'idle' && e.place === 'world' && !e.dead && sprites.get(e.id)?.thing.mesh.visible).map(e => { const s = sprites.get(e.id); return { id: e.id, x: s.pos.x, y: s.pos.y, z: s.pos.z, tx: e.fishing[0], tz: e.fishing[1], order: s.thing.mesh.renderOrder }; }) : [], dt);
       fishingFx.moor(out ? worldGround?.spotsInView() || [] : []); }
     weather?.update(state, camTarget, (heroPlace === 'world' && !cityView) || worldView, dt, video.weather !== false);
     wildDropFx.update(fdt);
@@ -725,17 +743,21 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
     { const k = camera.position.y / VIEW_DIR.y, gx = camera.position.x - VIEW_DIR.x * k, gz = camera.position.z - VIEW_DIR.z * k;
       const reach = Math.hypot(camera.right - camera.left, (camera.top - camera.bottom) / VIEW_DIR.y) / 2 / camera.zoom + 40;
       roomsRoot.visible = Math.hypot(Math.max(roomsBox.minX - gx, 0, gx - roomsBox.maxX), Math.max(roomsBox.minZ - gz, 0, gz - roomsBox.maxZ)) < reach;
-      farX = gx; farZ = gz; farReach = reach + FAR_SPARE; }
+      farX = gx; farZ = gz; farReach = reach + FAR_SPARE;
+      farOdo += Math.hypot(gx - farOdoX, gz - farOdoZ) + Math.max(0, farReach - farOdoReach); farOdoX = gx; farOdoZ = gz; farOdoReach = farReach; }
     // the same as scene.updateMatrixWorld(), but the hidden rooms are skipped (they are placed again the frame they show)
-    for (const o of scene.children) if ((o !== roomsRoot || o.visible) && !(farRest && isFar(o))) o.updateMatrixWorld();   // far things rest: placed again the frame they come near
+    farList.length = 0;
+    if (!farRest) { for (const o of scene.children) if (o !== roomsRoot || o.visible) o.updateMatrixWorld(); }
+    else for (const o of scene.children) { if (isFar(o)) farList.push(o); else if (o !== roomsRoot || o.visible) o.updateMatrixWorld(); }   // far things rest: placed again the frame they come near
     scene.matrixWorldAutoUpdate = false;
     mark('places');
-    propBatcher?.update(camera);
-    mark('batch');
-    gpuBegin(partAt);
     try {
-      if (farRest) for (const o of scene.children) if (o.visible && isFar(o)) { o.visible = false; farHidden.push(o); }
+      // hidden before the prop batcher looks over the scene, so its walk passes them by too
+      for (const o of farList) if (o.visible) { o.visible = false; farHidden.push(o); }   // found far in the 'places' walk above; anything added since is simply drawn the usual way
       farCount = farHidden.length;
+      propBatcher?.update(camera);
+      mark('batch');
+      gpuBegin(partAt);
       worldGround?.captureWater(camera, time);
       mark('water');
       bloom.render(scene, camera, video.glow);
@@ -848,7 +870,7 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
   }
   function bossFrame(state, dt, show) {
     if (!bossFx) return;
-    if (show) for (const e of Object.values(state.entities)) {
+    if (show) for (const e of ents) {
       if (e.place !== 'world' || e.dead || e.downed) continue;
       const s = sprites.get(e.id); if (!s?.thing?.mesh?.visible) continue;
       const p = s.pos, b = e.buffs, on = k => (b?.[k]?.until ?? -1) > state.tick;
@@ -890,7 +912,7 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
   let healTick = -1;
   const trickle = new Map();
   function showHeals(state, prev) {
-    for (const e of Object.values(state.entities)) {
+    for (const e of ents) {
       const p = prev.entities[e.id], s = sprites.get(e.id);
       if (!p || !s || !e.maxHp || e.dead || e.downed || p.downed || e.hp <= p.hp) continue;
       const gain = (e.hp - p.hp) / e.maxHp, steal = !!e.buffs?.lantern && gain > 0.002;   // more than regen gives in a tick
@@ -910,14 +932,27 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
   // glow, picture). A thing that cannot reach the view is now left unplaced and hidden for the frame's passes. Only plain
   // culled meshes rest, judged by the same bounding ball three.js culls with, with 100 units to spare, so the picture is the same.
   let farRest = !!worldChunks?.farRest, farCount = 0, farX = 0, farZ = 0, farReach = 0;
-  const farHidden = [], FAR_SPARE = 100;
-  function isFar(o) {
+  const farHidden = [], farList = [], FAR_SPARE = 100;   // farList: the things found far in this frame's 'places' walk (each is judged once a frame)
+  // perf 2026-12-03: a thing found far is not measured again until the view could have reached it. farOdo adds up how
+  // far the view's middle has moved and how much its reach has grown; a far thing notes the farOdo at which it could
+  // come near (farTill) and where it stood. While it has not moved and farOdo is below that, it is still far.
+  let farOdo = 0, farOdoX = 0, farOdoZ = 0, farOdoReach = 0, farSlack = 0;
+  function farNow(o) {   // measured in full; farSlack: how far beyond the reach it stands
     if (!o.isMesh || !o.frustumCulled || !o.matrixAutoUpdate || o.children.length || o.isInstancedMesh || o.isSkinnedMesh || o.isBatchedMesh) return false;
     const bs = o.geometry?.boundingSphere; if (!bs) return false;
     const s = o.scale, c = bs.center, p = o.position;
-    const lim = farReach + Math.abs(p.y) * 2 + (bs.radius + Math.hypot(c.x, c.y, c.z)) * Math.max(Math.abs(s.x), Math.abs(s.y), Math.abs(s.z));
-    const dx = p.x - farX, dz = p.z - farZ;
-    return dx * dx + dz * dz > lim * lim;
+    const lim = farReach + Math.abs(p.y) * 2 + (bs.radius + Math.sqrt(c.x * c.x + c.y * c.y + c.z * c.z)) * Math.max(Math.abs(s.x), Math.abs(s.y), Math.abs(s.z));
+    const dx = p.x - farX, dz = p.z - farZ, d2 = dx * dx + dz * dz;
+    if (d2 <= lim * lim) return false;
+    farSlack = Math.sqrt(d2) - lim;
+    return true;
+  }
+  function isFar(o) {
+    const p = o.position;
+    if (o.farTill > farOdo && p.x === o.farPx && p.z === o.farPz) return true;
+    if (!farNow(o)) return false;
+    o.farTill = farOdo + farSlack; o.farPx = p.x; o.farPz = p.z;
+    return true;
   }
   const sortLists = [[], []], sortBox = { x0: 0, x1: 0, y0: 0, y1: 0 }, SORT_MARGIN = 32;
   function sortNow(cam) {
@@ -1040,7 +1075,8 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
         for(const c of o.children)walk(c);};walk(scene);
       return [...n].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([k,v])=>`${v} ${k}`);},
     keptShaders: () => keptShaders.count(),   // DEV console: how many shaders are being kept compiled
-    farRest: on => { if (on !== undefined) farRest = !!on; return { on: farRest, resting: farCount }; },   // DEV console: infamy.view.farRest(true | false)
+    farRest: on => { if (on !== undefined) farRest = !!on; return { on: farRest, resting: farCount }; },
+    farCheck: () => farList.filter(o => !farNow(o)).length,   // DEV console: how many things resting this frame a full measure finds near (should be 0)   // DEV console: infamy.view.farRest(true | false)
     sortView: (on, cam) => { sortInView = !!on; if (cam) { sortNow(cam); propBatcher?.update(cam); } },   // DEV console: infamy.view.sortView(true | false); with a camera it applies at once
     propBatch: (on, cam) => { propBatcher?.setEnabled(on); if (cam) propBatcher?.update(cam); },   // DEV console: infamy.view.propBatch(true | false); with a camera it applies at once (same-frame A/B checks)
     gpuWait:()=>gpuWaitMs,

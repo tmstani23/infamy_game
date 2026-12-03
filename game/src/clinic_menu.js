@@ -44,6 +44,7 @@ export function createClinicMenu({ panel, game, heroId, send, selected = () => [
   });
 
   function update() {
+    if (!open) { if (!panel.hidden) panel.hidden = true; return; }   // perf 2026-12-03: closed, it asked the sim for the nearest clinic door twice a frame
     const c = clan(), h = access()?.actor;
     if (!atDoor()) open = false;
     panel.hidden = !open;

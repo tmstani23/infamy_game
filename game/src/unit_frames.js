@@ -131,7 +131,7 @@ export function createUnitFrames({ game, units, catalog, crewInput, heroId, view
 
   const set = (el, prop, v) => { if (el[prop] !== v) el[prop] = v; };
   function fill(f, e, hero) {
-    f.c.dataset.owner=e.owner;
+    if(f.c.dataset.owner!==String(e.owner))f.c.dataset.owner=e.owner;
     if (f.model !== e.model) {
       const url = portrait(catalog, e.model, null, CROP);
       f.pic.style.backgroundImage = url ? `url(${url})` : '';
@@ -180,7 +180,7 @@ export function createUnitFrames({ game, units, catalog, crewInput, heroId, view
     target.c.hidden = !shown; target.c.classList.toggle('known', !!memory);
     if(worker){const d=worker.workerDetail;fill(target,worker,h);target.status.textContent=d?.cargo?`Carrying ${d.cargo} ${d.resource}`:d?.harvesting?`Harvesting ${d.resource}, ${d.left}s left`:'Worker, use Workers pane for orders';}
     else if (memory) {
-      target.c.dataset.owner=memory.owner;
+      if(target.c.dataset.owner!==String(memory.owner))target.c.dataset.owner=memory.owner;
       target.id = memory.id;
       const url = portrait(catalog, memory.model, null, CROP); target.pic.style.backgroundImage = url ? `url(${url})` : '';
       target.name.textContent = unitName(units, memory.type === 'hero' ? memory.model : memory.type); target.fit = fitName(target.name);

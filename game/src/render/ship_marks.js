@@ -54,8 +54,10 @@ export function createFoam(scene, max = 1600, color = FOAM, order = 2, tex = nul
         pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z;
         info[i * 2] = p.size * (1 + (p.grow - 1) * k); info[i * 2 + 1] = p.alpha * Math.min(1, p.age / 0.12) * (1 - k) ** 1.3;
       });
-      geo.setDrawRange(0, list.length);
-      geo.attributes.position.needsUpdate = geo.attributes.aInfo.needsUpdate = true;
+      const live = list.length;   // perf 2026-12-03: nothing drawn or sent to the card while empty, only the live part otherwise (as render/vfx.js)
+      geo.setDrawRange(0, live);
+      points.visible = live > 0;
+      if (live) for (const a of [geo.attributes.position, geo.attributes.aInfo]) { a.clearUpdateRanges(); a.addUpdateRange(0, live * a.itemSize); a.needsUpdate = true; }
     },
     dispose() { scene.remove(points); geo.dispose(); points.material.uniforms.uTex.value.dispose(); points.material.dispose(); },
   };

@@ -29,6 +29,7 @@ export function createLandOfficeMenu({ panel, game, heroId, units, send }) {
   });
 
   function update() {
+    if (!open) { if (!panel.hidden) panel.hidden = true; return; }   // perf 2026-12-03: closed, nothing to look up
     if (!at()) open = false;
     panel.hidden = !open;
     const c = clan();
