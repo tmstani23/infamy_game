@@ -1249,7 +1249,7 @@ export function createGame(options) {
       if (c.type === 'ability') useAbility(e, c);
       // war checkpoint 7-1: a special ability of selected crew or troops cast by the player, or its auto switch (sim/special_cast.js)
       if (c.type === 'special' && e.type === 'hero') {   // 2026-11-25: troops cast their specials while the hero is dead or down too
-        specialCommand({ state, units }, e, c);
+        specialCommand({ state, units, shipGuns: options.frontier?.war?.ships?.guns }, e, c);
         // the slowing arrow rides on the archer's next shot: send the asked ones at the enemy nearest the spot
         if (c.ability === 'hamstring' && typeof c.auto !== 'boolean' && Number.isFinite(c.x) && Number.isFinite(c.z)) {
           const who = (c.units || []).filter(id => { const u = state.entities[id]; return u?.owner === e.owner && u.castReq?.until > state.tick && u.castReq.x === c.x && u.castReq.z === c.z; });

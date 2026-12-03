@@ -63,12 +63,16 @@ export const nearerToCast = (req, a, b) => !Number.isFinite(req?.x) ? null : Mat
 //                                    (one press, one caster, 2026-11-12): the one nearest the spot; a targeted ability needs the spot,
 //                                    an instant one takes it as the pointer's place (none given = the first listed). A unit on cooldown never queues.
 // { id: heroId, type: 'special', ability, units: [...], auto: bool } switch auto-cast for the listed units that have it
-export function specialCommand({ state, units }, hero, c) {
+export function specialCommand({ state, units, shipGuns = null }, hero, c) {
   const S = SPECIALS[c?.ability];
   if (!hero || hero.type !== 'hero' || !S) return 0;
   const now = state.tick ?? 0;
   const spot = Number.isFinite(c.x) && Number.isFinite(c.z);
-  let n = 0, best = null, bd = Infinity;
+  // 2026-12-03 ("every warship in range should shift f"): an aimed Deck Gatling fires from every listed warship that has
+  // the spot in reach (its range plus the sweep round the spot), not only the nearest; none in reach: the nearest as before.
+  // The deck Gatling has no cooldown, so the one press, one caster rule (2026-11-12) saves nothing here.
+  const gg = S.gun === 'deckGatling' ? shipGuns?.deckGatling : null, all = gg ? (gg.range ?? 13) + (gg.spotRadius ?? 5) : null;
+  let n = 0, best = null, bd = Infinity; const inReach = [];
   for (const id of Array.isArray(c.units) ? c.units : []) {
     const e = state.entities[id];
     if (!e || e.owner !== hero.owner || !specialsOf(units, e).includes(c.ability)) continue;
@@ -81,10 +85,11 @@ export function specialCommand({ state, units }, hero, c) {
     if (!S.ship && castWanted(state, e)) continue;   // already asked: the next press takes the next unit (a ship gun takes a new aim)
     const d = spot ? Math.hypot(e.x - c.x, e.z - c.z) : n++;   // no spot: listed order
     if (d < bd) { bd = d; best = e; }
+    if (spot && all != null && d <= all) inReach.push(e);
   }
   if (typeof c.auto === 'boolean') return n;
   if (!best) return 0;
-  if (S.ship) { (best.gunReq ||= {})[c.ability] = { x: c.x, z: c.z, until: now + CAST_WAIT_TICKS }; return 1; }   // each gun its own aim
+  if (S.ship) { const list = inReach.length ? inReach : [best]; for (const e of list) (e.gunReq ||= {})[c.ability] = { x: c.x, z: c.z, until: now + CAST_WAIT_TICKS }; return list.length; }   // each gun its own aim
   best.castReq = S.targeted ? { x: c.x, z: c.z, until: now + CAST_WAIT_TICKS } : { until: now + CAST_WAIT_TICKS };
   return 1;
 }

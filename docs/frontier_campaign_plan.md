@@ -1168,6 +1168,7 @@ Code: sim/campfire.js (numbers in data/units.json campfire), render/campfire_fx.
 - Deck and walls (2026-12-03): the deck is 31 wide (a 21 road with a 5 walkway each side). Each leaf has 4 walls that block walking: an outer pale riveted iron wall with chain and an inner dark lattice grating on each side, with pale or dark end posts at each wall end; lanterns stand on the grating line. The winch hut stands 27 aside, clear of the deck shut or open.
 - Lantern posts stand at both bank ends of each bridge, and lanterns run along both edges of each leaf (they turn with the deck).
 - Sounds: winch cranking while worked, timber groan when the deck starts to turn, a lock knock when it comes to rest.
+- Deck Gatling (Shift+F, 2026-12-03): an aimed Deck Gatling fires from every selected warship with the spot in reach, else the nearest.
 - War and wildlife (2026-12-03): animals within 90 flee a turning swing bridge (wildlife.json rules.noise.bridgeTurn). In war a shut bridge opens only by the winch; a waiting ship repeats its notice every 10 s, and while none of the owner's units is at the hut a paper tag over it reads "Ships waiting, Send a man to this winch hut".
 - Rail: new rail keeps 100 units from bridges and ford gravel bars (railways.json crossingClear, crossingCost).
 - Bridge V1-F3 moved to 9000,3185 (corridor C-V1F3). Resource spot ids are now stable across reseeds (tools/seed_resource_spots.mjs).
