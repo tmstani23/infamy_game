@@ -376,6 +376,22 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
     charge(e, foe.owner);
     return true;
   }
+  // An old tusker (type sight, 2026-12-03): anyone of a clan he sees within sight (not hidden, a clear line)
+  // he charges at once, day or night, instead of running. True when he goes for them.
+  function sightCharge(e, people) {
+    const S = typeOf(e).sight;
+    if (!S || e.guarded) return false;
+    let foe = null, fd = S;
+    for (const p of people) {
+      if (!state.clans?.[p.owner] || p.id === e.wm?.friend) continue;
+      const d = dist(p, e);
+      if (d <= fd && (!areas.nav?.clearLine || areas.nav.clearLine(e.x, e.z, p.x, p.z))) { fd = d; foe = p; }
+    }
+    if (!foe) return false;
+    delete e.wm.spent;
+    charge(e, foe.owner);
+    return true;
+  }
   // a boar goes for that clan: a guarded place's boar keeps at it until nobody is left near, an old tusker longer than a sow
   function charge(t, clan) {
     const span = secs(t.guarded ? 600 : typeOf(t).chargeSeconds ?? speciesOf(t)?.charge?.seconds ?? 6);
@@ -539,7 +555,7 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
     if (m.mode === 'charge') {
       for (const [clan, until] of Object.entries(e.angry || {})) if (state.tick >= until) delete e.angry[clan];
       if (e.angry && !Object.keys(e.angry).length) delete e.angry;
-      const giveUp = e.guarded ? 20 : speciesOf(e)?.charge?.giveUp ?? 10;
+      const giveUp = e.guarded ? 20 : typeOf(e).giveUp ?? speciesOf(e)?.charge?.giveUp ?? 10;
       if (e.angry && state.tick < m.chargeEnd && fightStep(e, giveUp)) return;
       if (e.swing) { fightStep(e, giveUp); return; }   // finish the bite it started
       delete e.angry; m.mode = 'idle';
@@ -551,12 +567,14 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
     if ((state.tick + (+e.id || 0)) % 5 === 0) {
       if (m.pace && m.mode !== 'flee') pace(e);   // rested
       const f = fearOf(e, people) || noise.find(([x, z, r]) => Math.hypot(x - e.x, z - e.z) <= r);
+      if (sightCharge(e, people)) return;   // an old tusker who still sees them goes again
       if (f && !stand(e, f)) flee(e, f[0], f[1]);
     }
     if (m.mode === 'stand') {   // a bear come upon by day rears up, then lumbers off away from them
       e.anim = 'attack';
       if (state.tick < m.until) return;
       const [fx, fz] = m.from || [e.x - 1, e.z], a = Math.atan2(e.z - fz, e.x - fx) + (rng() - 0.5) * 0.6, r = range(speciesOf(e)?.stand?.away || [25, 40]);
+      if (sightCharge(e, people)) return;   // an old tusker charges whoever he sees (2026-12-03)
       const p = areas.nav.nearestFree(e.x + Math.cos(a) * r, e.z + Math.sin(a) * r);
       delete m.from;
       Object.assign(m, p ? { mode: 'walk', x: p[0], z: p[1], until: state.tick + secs(r / (unit.walk || 1) * 2 + 4) } : { mode: 'idle', until: state.tick + secs(3) });

@@ -68,7 +68,7 @@
     "types": {
       "stag": { "sprite": "stag", "name": "Stag", "hp": 180, "fightBack": 0.5, "cornered": true, "chargeSeconds": 5, "damage": 22, "attackRange": 1.4, "attackSpeed": 1.2, "walk": 1.5, "run": 8, "radius": 0.45 },
       "doe": { "sprite": "doe", "name": "Doe", "hp": 140, "damage": 0, "attackRange": 1.3, "attackSpeed": 1.2, "walk": 1.5, "run": 8.2, "radius": 0.4 },
-      "boar": { "sprite": "boar", "name": "Old tusker", "chargeSeconds": 10, "hp": 650, "cornered": true, "damage": 28, "attackRange": 1.3, "attackSpeed": 1.1, "critChance": 0.1, "critMultiplier": 1.6, "walk": 1.2, "run": 6.5, "radius": 0.45 },
+      "boar": { "sprite": "boar", "name": "Old tusker", "_note": "2026-12-03: charges at once when hit and charges anyone of a clan he sees within sight (clear line, not hidden), day or night; chases them up to giveUp away", "sight": 16, "giveUp": 36, "chargeSeconds": 10, "hp": 650, "cornered": true, "damage": 28, "attackRange": 1.3, "attackSpeed": 1.1, "critChance": 0.1, "critMultiplier": 1.6, "walk": 1.2, "run": 6.5, "radius": 0.45 },
       "boar_sow": { "sprite": "boar", "name": "Wild sow", "hp": 520, "cornered": true, "damage": 24, "attackRange": 1.3, "attackSpeed": 1.1, "critChance": 0.1, "critMultiplier": 1.6, "walk": 1.2, "run": 6.5, "radius": 0.45 },
       "boar_young": { "sprite": "boar_young", "name": "Young boar", "young": true, "cornered": true, "hp": 180, "damage": 10, "attackRange": 1.1, "attackSpeed": 1.0, "walk": 1.3, "run": 6.8, "radius": 0.3 },
       "wolf": { "sprite": "wolf", "name": "Wolf", "hp": 150, "damage": 14, "attackRange": 1.3, "attackSpeed": 0.8, "critChance": 0.1, "critMultiplier": 1.6, "walk": 1.6, "run": 7.5, "radius": 0.4 },

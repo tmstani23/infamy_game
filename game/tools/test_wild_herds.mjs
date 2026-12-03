@@ -107,6 +107,32 @@ S.night = false;
   if (A.species.boar.herd.fileOn.includes(terrainAt(world, sow.x, sow.z))) { run(2); assert.ok(herd.slice(1).some(e => e.wm.mode === 'trail'), 'the young trail her'); }
 }
 
+// an old tusker (2026-12-03): charges the hero on sight, and at once when hit
+{
+  clear();
+  let tusk = null;
+  for (let i = 0; i < 40 && !tusk; i++) { clear(); const h = ents(W2.place('boar', hero.x + 40, hero.z)); if (h.length === 1) tusk = h[0]; }
+  assert.ok(tusk, 'a lone tusker placed');
+  Object.assign(hero, { x: tusk.x + 30, z: tusk.z, anim: 'idle', hp: hero.maxHp }); delete hero.order;
+  for (let i = 0; i < 10; i++) g.step([]);
+  assert.notEqual(tusk.wm.mode, 'charge', 'out of sight: he leaves the hero be');
+  Object.assign(hero, { x: tusk.x + 10, z: tusk.z, anim: 'idle' });
+  const hp0 = hero.hp; let charged = false;
+  for (let i = 0; i < 20 * 5; i++) { g.step([]); if (tusk.wm.mode === 'charge') charged = true; }
+  console.log(`  tusker on sight: charged ${charged}, hero ${Math.round(hp0)} -> ${Math.round(hero.hp)}`);
+  assert.ok(charged, 'in sight: he charges');
+  assert.ok(hero.hp < hp0, 'and his tusks land');
+  clear();
+  let t2 = null;
+  for (let i = 0; i < 40 && !t2; i++) { clear(); const h = ents(W2.place('boar', hero.x + 40, hero.z)); if (h.length === 1) t2 = h[0]; }
+  Object.assign(hero, { x: t2.x + 30, z: t2.z, anim: 'idle', hp: hero.maxHp });
+  W2.provoke(Object.assign(t2, { hitBy: { id: hero.id, tick: S.tick } }), hero.owner);
+  assert.equal(t2.wm.mode, 'charge', 'hit: he charges at once');
+  const d0 = Math.hypot(t2.x - hero.x, t2.z - hero.z);
+  for (let i = 0; i < 20 * 2; i++) g.step([]);
+  assert.ok(Math.hypot(t2.x - hero.x, t2.z - hero.z) < d0 - 5, 'hit by a shot from 30 away: he runs at the shooter');
+}
+
 // bears: by day one stands and rears up, then walks off; hit, it fights to the death
 {
   clear();
