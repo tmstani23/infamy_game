@@ -2468,7 +2468,7 @@ Mockups before each new panel (camp panel, war chest, queues, action bar ability
    - Idle workers: an idle worker carrying a load, with no job and no order, walks it to the nearest drop-off.
    - Gates in a war: a town's gates stop the attacker; a camp's gates stop the defender; a broken gate is a gap. Outside a war gates are open to all.
    - Camp palisade (5 timber a piece, a piece every 3.2 along the line, line placement) and gate (40 timber, two pieces long).
-   - Health bars over damaged structures (src/structure_bars.js); painted base fires (render/structure_fire.js via building_fire.js; 2026-12-03 replaced the centre ground patch that floated mid-wall). No damage numbers.
+   - Health bars over damaged structures (src/structure_bars.js); painted base fires (render/structure_fire.js via building_fire.js; 2026-12-03 replaced the centre ground patch that floated mid-wall; the base is read from the drawn footprint box). No damage numbers.
    - Ruin art: tools/add_ruins_art.py cuts ruin_wall, ruin_gate, ruin_palisade, ruin_palisade_gate, ruin_house, ruin_hall, ruin_watchtower, ruin_tent from ruined_buildings1_cut.png (made by tools/key_checker_sheet.py); `townArt._ruin` maps them; other ruins show burned_ruin.
    - Tests: tools/test_structures.mjs, tools/test_gates.mjs.
    - Open: ranged hits on structures show no projectile; fire-bomb throwers, cannons and Gatling as trained units (7); the long-distance island route graph does not know about gates; ruins and breaches after a war (8a); ruin wall and gate facing not checked by eye.

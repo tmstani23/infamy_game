@@ -45,18 +45,18 @@ export function createBuildingFire({ scene, lights = null }) {
   const card = (o = {}) => { const m = P.spr(FLAMES[0], 1, { color: FIRE.color, hot: FIRE.hot, add: true, flow: FIRE.flow, hotK: FIRE.hotK, ...o }); P.set(m, 0); return m; };
 
   function slotsOf(spec) {
-    const { x, z } = spec, a = Math.max(.8, spec.a), grow = (1 + a * FIRE.scaleWith) / 2, out = [];
+    const { x, z } = spec, ax = Math.max(.8, spec.ax ?? spec.a), az = Math.max(.8, spec.az ?? spec.a), a = (ax + az) / 2, grow = (1 + a * FIRE.scaleWith) / 2, out = [];
     // the two camera-facing edges (the camera sits to the south-east: +x and +z), walked from the far corners
     // through the front corner; u runs 0..1 along that path, the front corner at 0.5
-    const path = [[x + a, z - a], [x + a, z + a], [x - a, z + a]];
-    const len = 4 * a, peaks = [[.5, 1, .2], [.22, .7, .13], [.8, .55, .1]];
+    const path = [[x + ax, z - az], [x + ax, z + az], [x - ax, z + az]];
+    const e1 = 2 * az, len = 2 * az + 2 * ax, peaks = [[.5, 1, .2], [.22, .7, .13], [.8, .55, .1]];
     if (Math.random() < .5) peaks[1][0] = 1 - peaks[1][0], peaks[2][0] = 1 - peaks[2][0];
     const step = Math.max(FIRE.spacing[0], len / FIRE.maxSlots);
     for (let d = rand(.1, .4); d < len - .1; d += step * rand(1, FIRE.spacing[1] / FIRE.spacing[0])) {
-      const u = d / len, half = u < .5, k = half ? u * 2 : u * 2 - 1;
-      const [ax, az] = path[half ? 0 : 1], [bx, bz] = path[half ? 1 : 2];
+      const u = d / len, half = d < e1, k = half ? d / e1 : (d - e1) / (2 * ax);
+      const [sx, sz] = path[half ? 0 : 1], [ex, ez] = path[half ? 1 : 2];
       const env = Math.max(.12, ...peaks.map(([c, h, w]) => h * Math.exp(-(((u - c) / w) ** 2))));
-      const px = ax + (bx - ax) * k + (half ? FIRE.push : 0), pz = az + (bz - az) * k + (half ? 0 : FIRE.push);
+      const px = sx + (ex - sx) * k + (half ? FIRE.push : 0), pz = sz + (ez - sz) * k + (half ? 0 : FIRE.push);
       const s = (FIRE.height[0] + (FIRE.height[1] - FIRE.height[0]) * env) * grow * rand(.45, 1.25);
       out.push({ kind: env > .35 ? 'base' : 'low', p: new THREE.Vector3(px, groundY(px, pz), pz), s, at: u });
     }
@@ -77,7 +77,7 @@ export function createBuildingFire({ scene, lights = null }) {
     const slots = slotsOf(spec);
     for (const sl of slots) sl.cards = [0, 1].map(j => ({ m: card(), L: rand(...FIRE.life), ph: j * .5 + rand(-.1, .1), gen: -1 }));
     const smoke = Array.from({ length: FIRE.smoke.cards }, (_, i) => ({ m: P.spr(SMOKES[0], 1, { color: FIRE.smoke.far, hotK: 0, flow: .6 }), L: rand(...FIRE.smoke.life), ph: i / FIRE.smoke.cards, gen: -1 }));
-    const light = { pos: new THREE.Vector3(spec.x + spec.a * .7, groundY(spec.x, spec.z) + FIRE.light.y, spec.z + spec.a * .7), radius: clamp(spec.a * 2.2, ...FIRE.light.radius), color: new THREE.Color(...FIRE.light.color), fire: true, seed: rand(0, 10) };
+    const light = { pos: new THREE.Vector3(spec.x + (spec.ax ?? spec.a) * .7, groundY(spec.x, spec.z) + FIRE.light.y, spec.z + (spec.az ?? spec.a) * .7), radius: clamp(spec.a * 2.2, ...FIRE.light.radius), color: new THREE.Color(...FIRE.light.color), fire: true, seed: rand(0, 10) };
     if (lights) lights.push(light);
     const f = { spec, slots, smoke, light, owed: 0, level: spec.level ?? 1, show: true };
     fires.set(key, f);
@@ -148,13 +148,18 @@ export function createBuildingFire({ scene, lights = null }) {
   return { add, drop, has: k => fires.has(k), keys: () => [...fires.keys()], setLevel, setPower, light: k => fires.get(k)?.light || null, update };
 }
 
-// a building drawn as a world-ground thing (its sprite quad): the fire spec for it. The quad's middle projects onto
-// the footprint middle; its width spans the footprint corner to corner (2 a sqrt 2).
-export function specOfThing(thing, { a = null, roofDrop = .18 } = {}) {
-  const c = thing.mesh.position, w = Math.abs(thing.mesh.scale.x), h = Math.abs(thing.mesh.scale.y);
-  const lift = thing.lift || 0, cy = c.y - lift, gx = c.x - VIEW_DIR.x * cy / VIEW_DIR.y, gz = c.z - VIEW_DIR.z * cy / VIEW_DIR.y;
+// a building drawn as a world-ground thing (render/scenery.js Thing): its footprint box (thing.foot, world units) gives
+// the base; the sprite's middle is not over the footprint middle (2026-12-03 fix: the art's footprint point sits low
+// in the picture, so projecting the sprite middle to the ground put the base flames a third of the way up the walls).
+export function specOfThing(thing, { roofDrop = .18 } = {}) {
+  const c = thing.mesh.position, w = Math.abs(thing.mesh.scale.x), h = Math.abs(thing.mesh.scale.y), f = thing.foot;
   const roof = c.clone().addScaledVector(CAM_UP, h * (.5 - roofDrop));
-  return { x: gx, z: gz, a: a ?? w / (2 * Math.SQRT2) * .92, w, roof: { x: roof.x, y: roof.y, z: roof.z } };
+  if (f && Number.isFinite(f.minX)) {
+    const ax = (f.maxX - f.minX) / 2, az = (f.maxZ - f.minZ) / 2;
+    return { x: (f.minX + f.maxX) / 2, z: (f.minZ + f.maxZ) / 2, ax, az, a: (ax + az) / 2, w, roof: { x: roof.x, y: roof.y, z: roof.z } };
+  }
+  const lift = thing.lift || 0, cy = c.y - lift, gx = c.x - VIEW_DIR.x * cy / VIEW_DIR.y, gz = c.z - VIEW_DIR.z * cy / VIEW_DIR.y;
+  return { x: gx, z: gz, a: w / (2 * Math.SQRT2) * .92, w, roof: { x: roof.x, y: roof.y, z: roof.z } };
 }
 // no thing to measure: a square of half side a, its roof about 1.2 a above the middle
 export const specOfFootprint = (x, z, a) => ({ x, z, a, w: a * 2.8, roof: { x, y: groundY(x, z) + a * 1.25, z } });

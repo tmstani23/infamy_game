@@ -8,7 +8,6 @@ import { createBuildingFire, specOfThing, specOfFootprint } from './building_fir
 import { createParticles, SHAPE } from './vfx.js';
 import * as THREE from 'three';
 import { groundY } from '../castle_height.js';
-import { VIEW_DIR } from './iso.js';
 
 export function createStructureFire({ scene, lights = null, things = () => [] }) {
   const fire = createBuildingFire({ scene, lights });
@@ -22,7 +21,8 @@ export function createStructureFire({ scene, lights = null, things = () => [] })
     let best = null, size = 0;
     for (const t of things() || []) {
       if (!t?.mesh || t.decal) continue;
-      const c = t.mesh.position, cy = c.y - (t.lift || 0), gx = c.x - VIEW_DIR.x * cy / VIEW_DIR.y, gz = c.z - VIEW_DIR.z * cy / VIEW_DIR.y;
+      const f = t.foot; if (!f) continue;
+      const gx = (f.minX + f.maxX) / 2, gz = (f.minZ + f.maxZ) / 2;
       const w = Math.abs(t.mesh.scale.x);
       if ((gx - s.x) ** 2 + (gz - s.z) ** 2 < Math.max(2, (s.r || 4) * .6) ** 2 && w > size) { best = t; size = w; }
     }
@@ -36,10 +36,10 @@ export function createStructureFire({ scene, lights = null, things = () => [] })
       if (fire.has(s.key)) continue;
       const r = Math.max(1.5, Math.min(9, s.r || 4)), t = thingFor(s);
       const spec = t ? specOfThing(t) : specOfFootprint(s.x, s.z, r * .8);
-      spec.a = Math.min(spec.a, r);
+      if (!t) spec.a = Math.min(spec.a, r);   // a found building keeps its own footprint box
       fire.add(s.key, spec);
       const pool = new THREE.Mesh(new THREE.CircleGeometry(spec.a * 2.4, 32), new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xdb7a3d, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false }));
-      pool.rotation.x = -Math.PI / 2; pool.position.set(spec.x + spec.a * .5, 0.1 + groundY(spec.x, spec.z), spec.z + spec.a * .5); pool.renderOrder = 99804; scene.add(pool); pools.set(s.key, pool);
+      pool.rotation.x = -Math.PI / 2; pool.position.set(spec.x + (spec.ax ?? spec.a) * .5, 0.1 + groundY(spec.x, spec.z), spec.z + (spec.az ?? spec.a) * .5); pool.renderOrder = 99804; scene.add(pool); pools.set(s.key, pool);
     }
   }
   // 7c (2026-11-12): the smoke over a ruin moves. Slow grey puffs rise and drift from every ruined building in the
