@@ -48,8 +48,10 @@ function crossingBands(world) {
         if (d < best) { best = d; const n = Math.sqrt(l); tx = dx / n; tz = dz / n; }
       }
     }
-    const nx = -tz, nz = tx, edge = sign => { let s = 0; while (s < 400 && rawCode(world, f.x + nx * (s + 5) * sign, f.z + nz * (s + 5) * sign) === 'r') s += 5; return (s + 15) * sign; };
-    if (f.kind === 'bridge') return { x: f.x, z: f.z, tx, tz, along: rules.bridgeHalfWidth ?? 10.5, lo: edge(-1), hi: edge(1) };
+    const nx = -tz, nz = tx, edge = (sign, u = 0) => { const ox = f.x + tx * u, oz = f.z + tz * u; let s = 0; while (s < 400 && rawCode(world, ox + nx * (s + 5) * sign, oz + nz * (s + 5) * sign) === 'r') s += 5; return (s + 15) * sign; };
+    // Bridge band reaches the furthest river edge across the whole deck width (centre and both deck sides), so a slanted bank does not cut the walkways short
+    if (f.kind === 'bridge') { const along = rules.bridgeHalfWidth ?? 10.5, us = [-along, 0, along];
+      return { x: f.x, z: f.z, tx, tz, along, lo: Math.min(...us.map(u => edge(-1, u))), hi: Math.max(...us.map(u => edge(1, u))) }; }
     // Ford (2026-12-01, "still passable quite a ways beyond the ford"): walk the painted gravel bar's own oval,
     // not a rectangle across the whole river. Mirrors world_paint.js fordAt / world_crossings.json fordBed:
     // barAlong = fordBed.along, across = painted water half-width + fordBed.bankMargin (at least acrossMin).
@@ -98,14 +100,29 @@ export function crossingCell(world, x, z) {
 }
 
 // Beside a bridge (2026-12-02, "i can still run up on the side here then up onto the bridge"): the drawn shore's
-// rounded corners can paint water over cells the sim keeps as land (shoreline.js visual corners). Within
-// BRIDGE_SIDE units of a bridge deck's side, drawn water counts as river; the deck strip itself never is cut.
-const BRIDGE_SIDE = 60;
+// rounded corners can paint water over cells the sim keeps as land (shoreline.js visual corners, every corner within
+// rules.fordRadius of a crossing). Within BRIDGE_SIDE units of a bridge, drawn water counts as river; the deck strip
+// itself never is cut. Later 2026-12-02 ("still run ... along the water side of the bridge"): those land cells were
+// never cut finely, so the rule did nothing there; bridgeSideCell() names them for chunk_gen, and the reach covers
+// every visual corner round the bridge.
+const BRIDGE_SIDE = 200;
 function besideBridgeWater(world, x, z) {
   for (const f of crossingBands(world)) {
     if (f.oval) continue;
-    const dx = x - f.x, dz = z - f.z, u = Math.abs(dx * f.tx + dz * f.tz), v = -dx * f.tz + dz * f.tx;
-    if (u > f.along && u <= f.along + BRIDGE_SIDE && v >= f.lo - 40 && v <= f.hi + 40) return drawnWet(world, x, z);
+    const dx = x - f.x, dz = z - f.z;
+    if (dx * dx + dz * dz > BRIDGE_SIDE * BRIDGE_SIDE || Math.abs(dx * f.tx + dz * f.tz) <= f.along) continue;
+    return drawnWet(world, x, z);
+  }
+  return false;
+}
+// The 50-unit land cell around (x, z) has drawn water beside a bridge in it (a rounded corner's tip): chunk_gen cuts
+// it into fine rectangles like a crossing cell.
+export function bridgeSideCell(world, x, z) {
+  if ('wr'.includes(rawCode(world, x, z))) return false;
+  const T = world.terrain.cell, x0 = Math.floor(x / T) * T, z0 = Math.floor(z / T) * T, cx = x0 + T / 2, cz = z0 + T / 2;
+  if (!crossingBands(world).some(f => !f.oval && Math.hypot(cx - f.x, cz - f.z) < BRIDGE_SIDE + T)) return false;
+  for (const [ax, sx] of [[x0, 1], [x0 + T, -1]]) for (const [az, sz] of [[z0, 1], [z0 + T, -1]]) for (const d of [1.5, 7, 13, 18]) {
+    if (besideBridgeWater(world, ax + sx * d, az + sz * 1.5) || besideBridgeWater(world, ax + sx * 1.5, az + sz * d)) return true;
   }
   return false;
 }

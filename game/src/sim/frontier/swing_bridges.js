@@ -27,7 +27,7 @@ export function bridgeGeometry(worldData, SB = {}, rules = worldData?.rules || {
       u = Math.max(0, Math.min(1, ((c.x - a[0]) * dx + (c.z - a[1]) * dz) / l)), d = Math.hypot(a[0] + u * dx - c.x, a[1] + u * dz - c.z);
       if (d < best) { best = d; const n = Math.sqrt(l); tx = dx / n; tz = dz / n; } }
     const nx = -tz, nz = tx, half = (r.width ?? 100) / 2 + (SB.overhang ?? 6), w = rules.bridgeHalfWidth ?? 10.5;
-    const H = SB.hut || {}, beyond = half + (H.beyond ?? 3), aside = H.aside ?? 16;   // defaults = frontier.json (the drawn hut, world_features.js, reads these)
+    const H = SB.hut || {}, beyond = half + (H.beyond ?? 3), aside = H.aside ?? 27;   // defaults = frontier.json (world_features.js, chunk_gen.js and wandering_folk.js call without SB, so keep these equal)
     // 2026-12-02 (huts "50% closer"): `beyond` counts from the real bank (the last river cell out from the deck middle),
     // not from the river's listed width, which is far wider than the water at narrow crossings
     const bank = side => { for (let s = 0; s <= 300; s += 2) if (terrainAt(worldData, c.x + nx * s * side, c.z + nz * s * side) !== 'r') return s; return half; };
@@ -44,6 +44,7 @@ export function bridgeGeometry(worldData, SB = {}, rules = worldData?.rules || {
     // = the middle of the drawn water, shore = how far each end must reach before the whole width is on land; fold = the
     // way along the flow it folds (+1 = along t), the side with more open ground and never onto the winch hut.
     let leaves = null;
+    const HUT_CLEAR = 16;   // 2026-12-03 ("the winch hut needs to be clear of the bridge ... where its end rotation state is"): a leaf never folds within this of the hut
     if (worldData.terrain) {
       const wet = (x, z) => drawnWet(worldData, x, z), onto = SB.leafOnto ?? w / 2;
       const edge = sign => { let last = 0, dry = 0; for (let s = 0; s <= 200; s += 2) { if (wet(c.x + nx * s * sign, c.z + nz * s * sign)) { last = s; dry = 0; } else if ((dry += 2) > 12 && s > 12) break; } return last * sign; };
@@ -55,7 +56,7 @@ export function bridgeGeometry(worldData, SB = {}, rules = worldData?.rules || {
         const len = shore(k) + onto, x = mx + nx * len * k, z = mz + nz * len * k;
         const room = f => { let n = 0; for (let d = len - w; d <= len + w; d += 3) for (let u = 3; u <= len; u += 3) {
           const px = mx + nx * d * k + tx * u * f, pz = mz + nz * d * k + tz * u * f;
-          if (wet(px, pz) || passable(worldData, px, pz)) n++; if (Math.hypot(px - hut.x, pz - hut.z) < 8) n -= 50; } return n; };
+          if (wet(px, pz) || passable(worldData, px, pz)) n++; if (Math.hypot(px - hut.x, pz - hut.z) < HUT_CLEAR) n -= 50; } return n; };
         return { k, x, z, len, fold: room(1) >= room(-1) ? 1 : -1 };
       });
     }

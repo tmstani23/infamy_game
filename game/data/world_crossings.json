@@ -40,8 +40,8 @@
   "maxWidth": 0
  },
  "bridge": {
-  "_note": "Plain plank strip across the river at each of the 9 bridges (units). overhang = extra length past each edge of the painted water. width 21 (2026-11-20: 3x wider); the deck is the only walkable river there, keep world.json rules.bridgeHalfWidth (default 10.5 in sim/world_data.js) at half of it.",
+  "_note": "Plain plank strip across the river at each of the 9 bridges (units). overhang = extra length past each edge of the painted water. width 21 (2026-11-20: 3x wider), 31 since 2026-12-02 (a 21 road with a 5 walkway each side between iron walls); the deck is the only walkable river there, keep world.json rules.bridgeHalfWidth (default 10.5 in sim/world_data.js) at half of it.",
   "overhang": 6,
-  "width": 21
+  "width": 31
  }
 }

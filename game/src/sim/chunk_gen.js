@@ -9,11 +9,12 @@
 //   }
 // cfg is game/data/world_chunks.json. city (optional) = { minX, maxX, minZ, maxZ } in island
 // coordinates: the walled city is a blocker on the island (the way in is its gate, W3.5).
-import { terrainAt, passable, crossingCell, streamEdge } from './world_data.js';
+import { terrainAt, passable, crossingCell, bridgeSideCell, streamEdge } from './world_data.js';
 import { shorelineTopology } from './shoreline.js';
 import {islandArt} from './island_art.js';
 import { createPaint, trailSegments, hash2 } from '../world_paint.js';
 import { clusterProps, clusterReplaces } from './prop_clusters.js';
+import { bridgeGeometry } from './frontier/swing_bridges.js';
 
 export const chunkId = (cx, cz) => `c${cx}_${cz}`;
 
@@ -47,6 +48,9 @@ function coastDist(segments, x, z) {
   return d;
 }
 
+const leafCache = new WeakMap();
+const leafGeo = world => { let g = leafCache.get(world); if (!g) leafCache.set(world, g = world.fords ? bridgeGeometry(world) : []); return g; };
+
 export function buildChunk(world, cfg, cx, cz, seed = 1, { city = null, walk = null } = {}) {
   const size = cfg.chunk, tc = world.terrain.cell, n = Math.round(size / tc);
   const x0 = cx * size, z0 = cz * size;
@@ -62,7 +66,8 @@ export function buildChunk(world, cfg, cx, cz, seed = 1, { city = null, walk = n
   const shore = world.terrain.shoreline?.radius ? shorelineTopology(world) : null;
   // cells drawn with fine rectangles below: rounded ocean corners, and river cells holding part of a ford bar
   // or bridge deck (only the crossing art is walkable, 2026-11-20)
-  const fineCell = (i, j) => !!shore?.affectedCell(x0 / tc + j, z0 / tc + i) || crossingCell(world, x0 + (j + 0.5) * tc, z0 + (i + 0.5) * tc);
+  const fineCell = (i, j) => !!shore?.affectedCell(x0 / tc + j, z0 / tc + i) || crossingCell(world, x0 + (j + 0.5) * tc, z0 + (i + 0.5) * tc)
+    || bridgeSideCell(world, x0 + (j + 0.5) * tc, z0 + (i + 0.5) * tc);   // drawn water on land beside a bridge (2026-12-02)
   // river water is its own kind ('river', P4 2026-11-28): the Ferryman's charm lets its wearer's group wade it (areas.js wadeNav)
   const kindAt = (x, z) => terrainAt(world, x, z) === 'r' ? 'river' : 'terrain';
   for (let i = 0; i < n; i++) {
@@ -77,6 +82,22 @@ export function buildChunk(world, cfg, cx, cz, seed = 1, { city = null, walk = n
       if (blocked && start < 0) { start = j; kind = k; }
     }
   }
+  // Swing bridge walls (2026-12-03, "i can still run right through both types of wall"): each shut leaf has four walls
+  // along it (render/swing_bridge_fx.js: the outer iron wall WALL_IN in from each edge, the grating WALK in), so the
+  // river under each wall line is solid where the leaf lies shut. Only over river cells (fine cut as crossing cells): the
+  // leaf's bank end lies on land, which stays open when the leaf swings away; an open leaf's river is blocked anyway
+  // (swing_bridges.js deckBoxes).
+  const WALL_IN = 0.4, WALK = 5, WALL_HALF = 0.45, walls = [];
+  for (const b of leafGeo(world)) for (const l of b.leaves || []) {
+    const r = Math.hypot(l.len, b.w) + 2;
+    if (l.x + r < x0 || l.x - r > x0 + size || l.z + r < z0 || l.z - r > z0 + size) continue;
+    walls.push({ x: l.x, z: l.z, len: l.len, ax: -b.nx * l.k, az: -b.nz * l.k, tx: b.tx, tz: b.tz, e: [b.w - WALL_IN, b.w - WALK] });
+  }
+  const onWall = (x, z) => walls.some(l => {
+    const dx = x - l.x, dz = z - l.z, a = dx * l.ax + dz * l.az; if (a < 0 || a > l.len) return false;
+    const side = Math.abs(dx * l.tx + dz * l.tz);
+    return l.e.some(e => Math.abs(side - e) <= WALL_HALF);
+  });
   // Only cells touched by a rounded ocean corner or a crossing need fine rectangles. They feed
   // both live sliding and the nav grid. Half-unit steps remain within the
   // existing corner-slip distance so movement cannot snag on a raster stair.
@@ -89,7 +110,8 @@ export function buildChunk(world, cfg, cx, cz, seed = 1, { city = null, walk = n
       const current = new Map(); let start = -1, kind = null;
       for (let col = 0; col <= count; col++) {
         const x = ax + (col + 0.5) * pitch, z = az + (row + 0.5) * pitch;
-        const blocked = col < count && !passable(world, x, z), kk = blocked ? kindAt(x, z) : null;
+        const wall = col < count && walls.length && terrainAt(world, x, z) === 'r' && onWall(x, z);
+        const blocked = col < count && (wall || !passable(world, x, z)), kk = blocked ? (wall ? 'terrain' : kindAt(x, z)) : null;
         if (start >= 0 && (!blocked || kk !== kind)) {
           const k = `${start},${col},${kind}`, old = previous.get(k);
           if (old) old.maxZ = az + (row + 1) * pitch;
@@ -132,8 +154,24 @@ export function buildChunk(world, cfg, cx, cz, seed = 1, { city = null, walk = n
   }
   // P7f streams (2026-12-02): nothing grows in a stream or right on its edge (world_crossings.json streamBed.clear)
   const SB = cfg.paint?.enabled && cfg.paint.streamBed?.enabled ? cfg.paint.streamBed : null;
+  // Swing bridge leaves (2026-12-02, "the trees and stuff are painted over the bridge"): nothing grows where a leaf lies
+  // when folded open along its bank, or anywhere it sweeps over on the way (LEAF_CLEAR units of margin for a canopy)
+  const LEAF_CLEAR = 4, leafs = [];
+  for (const b of leafGeo(world)) for (const l of b.leaves || []) {
+    const r = Math.hypot(l.len, b.w) + LEAF_CLEAR;
+    if (l.x + r < x0 || l.x - r > x0 + size || l.z + r < z0 || l.z - r > z0 + size) continue;
+    leafs.push({ x: l.x, z: l.z, r, len: l.len, w: b.w, ax: -b.nx * l.k, az: -b.nz * l.k, bx: b.tx * l.fold, bz: b.tz * l.fold });   // a: toward the middle (shut), b: along the bank (open)
+  }
+  const underLeaf = (x, z) => leafs.some(l => {
+    const dx = x - l.x, dz = z - l.z; if (dx * dx + dz * dz > l.r * l.r) return false;
+    const a = dx * l.ax + dz * l.az, b = dx * l.bx + dz * l.bz;
+    for (let k = 0; k <= 6; k++) { const t = k * Math.PI / 12, c = Math.cos(t), sn = Math.sin(t), along = a * c + b * sn, side = b * c - a * sn;
+      if (along >= -LEAF_CLEAR && along <= l.len + LEAF_CLEAR && Math.abs(side) <= l.w + LEAF_CLEAR) return true; }
+    return false;
+  });
   const clearAt = (x, z, noTrail = false) => (noTrail || !segs.some(([a, b]) => segDist(x, z, a, b) < (C.corridor || 0)))
     && !(SB && streamEdge(world, x, z) < SB.clear)
+    && !underLeaf(x, z)
     && !sites.some(p => Math.hypot(p.x - x, p.z - z) < (C.site || 0))
     && !nodes.some(p => Math.hypot(p.x - x, p.z - z) < (C.node || 0))
     && !(city && x > city.minX - (C.city || 0) && x < city.maxX + (C.city || 0) && z > city.minZ - (C.city || 0) && z < city.maxZ + (C.city || 0))

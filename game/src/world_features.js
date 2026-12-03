@@ -78,7 +78,7 @@ export function crossingPropsInChunk(world,x0,z0,size,cfg={},wetAt=null) {
     // lantern posts (2026-12-02: "line the bridges with lantern posts"): a pair flanking the road at each bank end, just
     // past where a folded leaf lies (pivot shore + w/4, the leaf w/2 either side of it), so they never stand in its way
     for (const k of [-1, 1]) for (const side of [-1, 1]) {
-      const d = k * ((s.shore?.[k < 0 ? 0 : 1] ?? s.len / 2) + s.w / 4 + s.w / 2 + 2), e = side * (s.w / 2 + 1.5);
+      const d = k * ((s.shore?.[k < 0 ? 0 : 1] ?? s.len / 2) + s.w / 4 + s.w / 2 + 9), e = side * (s.w / 2 + 1.5);   // 2026-12-03 ("one is off the outside of the wall"): 9 past the folded leaf's outer wall, was 2
       out.push({ kind: 'lantern_post', art: 'lantern_post', x: s.x + s.nx * d + s.tx * e, z: s.z + s.nz * d + s.tz * e, feature: s.f.id });
     }
   }
