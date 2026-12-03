@@ -150,12 +150,30 @@ export function createGeneralBrain(game, { clan }) {
   function army(out, order, w) {
     const t = town(w.town); if (!t) return;
     const G = gen().rules(), D = strat().defend || {}, m = memory(w, 'defender');
-    const mine = troops(w).filter(e => !e.garrison && !e.order?.garrisonKey && !e.downed);
+    let mine = troops(w).filter(e => !e.garrison && !e.order?.garrisonKey && !e.downed);
     if (!mine.length) return;
     const reach = ringRadius(t, F().data) + (G.defendReach ?? 80);
-    const foes = Object.values(state.entities).filter(e => e.owner === w.attacker && e.place === 'world' && !e.dead && !e.downed && !e.rout && !e.hidden && !e.worker && !e.garrison && e.type !== 'civilian' && e.type !== 'horse' && Math.hypot(e.x - t.x, e.z - t.z) <= reach)
+    let foes = Object.values(state.entities).filter(e => e.owner === w.attacker && e.place === 'world' && !e.dead && !e.downed && !e.rout && !e.hidden && !e.worker && !e.garrison && e.type !== 'civilian' && e.type !== 'horse' && Math.hypot(e.x - t.x, e.z - t.z) <= reach
+      && !e.ship && !e.inShip && !e.boardShip)   // 2026-12-03 ("enemy troops shouldnt suicide themselves on shore"): ships and those aboard are out of the land army's reach, so it does not march to the shore under their guns
       .sort((a, b) => Math.hypot(a.x - t.x, a.z - t.z) - Math.hypot(b.x - t.x, b.z - t.z) || (a.id < b.id ? -1 : 1));
     const far = (e, x, z, r) => Math.hypot((e.order?.x ?? 1e9) - x, (e.order?.z ?? 1e9) - z) > r;
+    // 2026-12-03 ("they should backoff when being shelled ... if i unload troops some of them should come after my troops
+    // if they are near and see them"): a troop inside an enemy warship's Gatling reach pulls back out of it, unless landed
+    // enemies stand within its spotting range, and the army does not march at enemies who stand under a warship's guns
+    // (those who spot them fight them by the usual rule, war.spot).
+    const GG = W().ships?.guns?.deckGatling, gunReach = (GG?.range ?? 24) + (GG?.spotRadius ?? 5) + 4, spot = W().spot?.range ?? 20;
+    const gunships = Object.values(state.entities).filter(v => v.ship && v.owner === w.attacker && v.place === 'world' && !v.dead && !v.rout && (W().ships?.kinds?.[v.warUnit]?.guns || []).includes('deckGatling'));
+    if (gunships.length) {
+      const under = e => gunships.find(v => Math.hypot(v.x - e.x, v.z - e.z) < gunReach), back = new Set();
+      for (const e of mine) {
+        const v = under(e); if (!v || foes.some(f => Math.hypot(f.x - e.x, f.z - e.z) <= spot)) continue;
+        back.add(e.id);
+        const d = Math.hypot(e.x - v.x, e.z - v.z) || 1, x = Math.round(v.x + (e.x - v.x) / d * (gunReach + 10)), z = Math.round(v.z + (e.z - v.z) / d * (gunReach + 10));
+        if (far(e, x, z, 12)) out.push(order({ kind: 'station', units: [e.id], x, z }));
+      }
+      mine = mine.filter(e => !back.has(e.id)); foes = foes.filter(f => !under(f));
+      if (!mine.length) return;
+    }
     // an attacker with no troops left: a lone hero near the town does not hold the army back from his empty camp
     const theirs = Object.values(state.entities).filter(e => e.warTroop === w.id && e.owner === w.attacker && !e.dead && e.type !== 'horse').length;
     const empty = theirs === 0 && mine.length >= (G.sortieLeast ?? 4) && foes.every(e => e.type === 'hero');
@@ -748,7 +766,7 @@ export function createGeneralBrain(game, { clan }) {
     const comeOut = () => { if (cmd) for (const key of new Set(held.map(e => e.garrison.key))) out.push(cmd({ action: 'garrison', mode: 'leave', structure: key })); };
     if (!count) { if (m.mode === 'push') m.beaten = (m.beaten || 0) + 1; m.mode = 'hold'; delete m.wave; delete m.leg; return; }
     const far = (e, x, z, r) => Math.hypot((e.order?.x ?? 1e9) - x, (e.order?.z ?? 1e9) - z) > r;
-    const foe = e => e.owner === w.defender && e.place === 'world' && !e.dead && !e.downed && !e.rout && !e.hidden && !e.garrison && !e.worker && e.type !== 'civilian' && e.type !== 'hero' && e.type !== 'horse';
+    const foe = e => e.owner === w.defender && e.place === 'world' && !e.dead && !e.downed && !e.rout && !e.hidden && !e.garrison && !e.worker && e.type !== 'civilian' && e.type !== 'hero' && e.type !== 'horse' && !e.ship && !e.inShip;   // 2026-12-03: not ships or those aboard (out of a land army's reach)
     const meet = (list, x, z, r) => {
       const f0 = Object.values(state.entities).filter(e => foe(e) && Math.hypot(e.x - x, e.z - z) <= r).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z) || (a.id < b.id ? -1 : 1))[0];
       if (!f0) return false;

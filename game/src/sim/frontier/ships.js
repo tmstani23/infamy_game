@@ -301,7 +301,7 @@ export function createShips({ state, data, types, world, war, navOf, followOffse
     const ease = last ? Math.min(1, 0.25 + d / (radiusOf(s) * 2)) : 1, step = Math.min(d, speedOf(s) * dt * r.slow * ease);
     let nx = s.x + r.hx * step, nz = s.z + r.hz * step;
     const held = bridgeHold(s, nx, nz);   // P7: a swing bridge not fully open: lie outside its sweep and wait
-    if (held) { if (s.bridgeWait !== held.id) { s.bridgeWait = held.id; say(s.owner, held.turning ? 'Ship waiting for the bridge to open' : 'Ship waiting at a shut bridge: send someone to the winch hut'); } s.anim = 'idle'; return; }
+    if (held) { if (s.bridgeWait !== held.id || (!held.turning && state.tick % 200 === 0)) { s.bridgeWait = held.id; say(s.owner, held.turning ? 'Ship waiting for the bridge to open' : 'Ship waiting at a shut bridge: send someone to the winch hut'); } s.anim = 'idle'; return; }   // 2026-12-03: said again every 10 s while it waits
     delete s.bridgeWait;
     // the swing of the turn would touch land: straight at the way point instead (narrow rivers)
     if (!sailable(g, nx, nz, water)) { nx = s.x + dx / d * step; nz = s.z + dz / d * step; }

@@ -321,5 +321,6 @@ Crows: birds burst out of a tree near troops or shinobi on the move, hidden ones
 ## World variety P3/P4 tests and dev save (2026-11-28)
 - Tests: tools/test_hidden_places.mjs, test_guarded_places.mjs, test_boss_abilities.mjs, test_relics.mjs.
 - test_swing_bridges.mjs (2026-12-02): leaves meet mid river, no pivot on a hut, winch states, ship waits outside the sweep and sails through once open.
+- test_river_blocked.mjs (2026-12-03): chunk blocker probes must build cfg like main.js (world_chunks, paint, biomeProps). Check ES module files by importing them in Node, not with node --check.
 - No new saves (2026-12-01): there are already too many; don't create or rebuild saves; reuse the existing ones.
 - Dev save boss_test: hero with 4 swordsmen and 2 archers by the frozen shrine (2026-11-28, was a full crew of 20; spec crewMix in tools/make_dev_save.mjs bossTest).

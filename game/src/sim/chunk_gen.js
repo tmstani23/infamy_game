@@ -217,7 +217,9 @@ export function buildChunk(world, cfg, cx, cz, seed = 1, { city = null, walk = n
 function scalePaintedProps(props, blockers, ps) {
   if (!ps?.factor || ps.factor === 1) return;
   const keep = new Set(ps.keep || []), f = ps.factor;
-  const hit = k => k !== 'biome_oddity' && k !== 'terrain' && k !== 'city' && !keep.has(k);
+  // 2026-12-03 ("i can just run across the river"): 'river' is ground like 'terrain' (its own kind since 2026-11-28 for the
+  // Ferryman's charm); shrinking its boxes as if they were props opened gaps to walk through between the river cells
+  const hit = k => k !== 'biome_oddity' && k !== 'terrain' && k !== 'river' && k !== 'city' && !keep.has(k);
   for (const p of props) if (hit(p.kind)) p.s = +(p.s * f).toFixed(3);
   for (const b of blockers) if (hit(b.kind)) {
     const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2, hx = (b.maxX - b.minX) / 2 * f, hz = (b.maxZ - b.minZ) / 2 * f;

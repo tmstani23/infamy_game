@@ -1092,6 +1092,7 @@ Goal cards (sim/campaign_goals.js), first town only, after Give him his orders; 
 - Military quarter no room (military_plot.js): the message names the cause: "No room for a military quarter: <cause>. Paint a Military zone to pick a spot". Causes: blocked cells counted by kind (buildings, reserved, work camps, cliffs, rail, lanes), "the free ground is in small pieces, no WxH block fits", or "no road can reach a free block". It tries again every war.general.plot.retryReviews governor reviews (default 12) at the same tier; the message clears when the player paints his own Military zone.
 - Town hall art: town_hall_2 shear 0.12, town_hall_3 shear 0.24 (turned to sit on the grid). geometry.js artItem now passes shear on to placePiece (before, no art.json shear had any effect); the 17 other stored values are renamed shearOff (not applied) until decided.
 - Stock hover: grouped by kind ("31 farm plots, 1.0/s, all working"), rounded, short header, at most 8 lines.
+- Ships (2026-12-03): the land army never marches at ships or troops aboard, nor at enemies under a warship's guns. A defender inside a warship's deck Gatling reach (24 + 5 + 4) pulls back 10 beyond it, unless landed enemies stand within war.spot.range.
 
 ## Campfires (world variety P1, 2026-11-26)
 Code: sim/campfire.js (numbers in data/units.json campfire), render/campfire_fx.js, test tools/test_campfire.mjs.
@@ -1167,6 +1168,7 @@ Code: sim/campfire.js (numbers in data/units.json campfire), render/campfire_fx.
 - Deck and walls (2026-12-03): the deck is 31 wide (a 21 road with a 5 walkway each side). Each leaf has 4 walls that block walking: an outer pale riveted iron wall with chain and an inner dark lattice grating on each side, with pale or dark end posts at each wall end; lanterns stand on the grating line. The winch hut stands 27 aside, clear of the deck shut or open.
 - Lantern posts stand at both bank ends of each bridge, and lanterns run along both edges of each leaf (they turn with the deck).
 - Sounds: winch cranking while worked, timber groan when the deck starts to turn, a lock knock when it comes to rest.
+- War and wildlife (2026-12-03): animals within 90 flee a turning swing bridge (wildlife.json rules.noise.bridgeTurn). In war a shut bridge opens only by the winch; a waiting ship repeats its notice every 10 s, and while none of the owner's units is at the hut a paper tag over it reads "Ships waiting, Send a man to this winch hut".
 - Rail: new rail keeps 100 units from bridges and ford gravel bars (railways.json crossingClear, crossingCost).
 - Bridge V1-F3 moved to 9000,3185 (corridor C-V1F3). Resource spot ids are now stable across reseeds (tools/seed_resource_spots.mjs).
 - Ronin duel (wandering folk, 2026-12-02): the two stand closer (gap 3) and trade blows in turn, parries and cuts, now and then a dash or heavy cut special. They fight on the shore while a bridge is open. Placement tries a bridge or ford first, then a road, then open ground. Folk pace: first scene 20 to 50 s, then every 110 to 200 s, rest 510 s.

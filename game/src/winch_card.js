@@ -25,7 +25,15 @@ const CSS = `
 #winchcard button:disabled{opacity:.45;cursor:default}
 #winchcard .gen{grid-column:1/3}
 #winchcard .note{margin-top:10px;font-size:12px;color:var(--ln-faint,#9c8564)}
-#winchcard .x{position:absolute;top:8px;right:10px;padding:2px 8px;font-size:12px}`;
+#winchcard .x{position:absolute;top:8px;right:10px;padding:2px 8px;font-size:12px}
+.winchcue{position:fixed;z-index:20;transform:translate(-18px,-100%) rotate(-4deg);transform-origin:18px 100%;pointer-events:none;padding:9px 16px 10px 34px;white-space:nowrap;text-align:left;
+ font:italic 800 16px/1.15 var(--ln-font,serif);letter-spacing:.3px;color:#1c0c06;filter:drop-shadow(0 5px 6px rgba(0,0,0,.85));
+ background:radial-gradient(90% 120% at 22% 55%,#c9a468 0%,#a37c45 50%,#5e4424 100%);
+ clip-path:polygon(0 50%,16px 0,97% 2px,100% 14%,98% 50%,100% 88%,96% 100%,16px 98%);animation:winchcue 1.1s ease-in-out infinite alternate}
+.winchcue small{display:block;margin-top:3px;font:italic 700 13px var(--ln-font,serif);letter-spacing:0;color:#2e160a}
+.winchcue i{position:absolute;right:9px;top:7px;width:17px;height:17px;border-radius:50%;background:radial-gradient(circle,#b8301c 0 3px,transparent 3px 5px,#a52a18 5px 7.5px,transparent 7.5px);opacity:.85}
+.winchcue b{position:absolute;left:13px;top:50%;width:7px;height:7px;margin-top:-4px;border-radius:50%;background:#0c0603;box-shadow:0 0 0 2px #6a4c26}
+@keyframes winchcue{from{opacity:.8}to{opacity:1}}`;
 
 export function createWinchCard({ game, view, heroId, send, world = null }) {
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
@@ -93,5 +101,22 @@ ${ctl && !mine ? '<div class="note">A unit of yours must stand at the hut to wor
     const v = hutAt(e.clientX, e.clientY); if (v) open(v.id);
   }, { capture: true });
   setInterval(render, 250);
+  // 2026-12-03 ("ships shine red but bridge doesnt open"): in a war a shut bridge only opens by the winch, so while a
+  // ship of yours waits at one with nobody of yours at its hut, a paper slip hangs over that hut saying what to do
+  const cues = new Map();   // bridge id -> slip
+  function cueFrame() {
+    requestAnimationFrame(cueFrame);
+    const h = hero(), clan = h?.owner, want = new Set();
+    if (h && h.place === 'world' && swing()) for (const e of Object.values(game.state.entities)) if (e.ship && !e.dead && e.owner === clan && e.bridgeWait) want.add(e.bridgeWait);
+    for (const bid of want) {
+      const v = swing().view(bid); if (!v || v.open || !(v.inWar || v.test) || atHut(v).mine) { want.delete(bid); continue; }
+      let el = cues.get(bid);
+      if (!el) { el = document.createElement('div'); el.className = 'winchcue'; el.innerHTML = '<b></b>Ships waiting<small>Send a man to this winch hut</small><i></i>'; document.body.appendChild(el); cues.set(bid, el); }   // a luggage tag: eyelet, words, red seal
+      const p = view.unitToScreen(v.hut.x, v.hut.z, 7);
+      el.style.left = `${Math.round(p.x)}px`; el.style.top = `${Math.round(p.y)}px`;
+    }
+    for (const [bid, el] of cues) if (!want.has(bid)) { el.remove(); cues.delete(bid); }
+  }
+  requestAnimationFrame(cueFrame);
   return { open, close, isOpen: () => !!id };
 }

@@ -438,8 +438,16 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
     const N = R.noise || {}, out = [];
     for (const c of state.casts || []) if (N[c.kind] && (c.place ?? 'world') === 'world') out.push([c.x, c.z, N[c.kind]]);
     for (const h of state.hits || []) { const a = state.entities[h.a]; if (a?.place === 'world' && !a.wildlife) out.push([a.x, a.z, (statsOf(a).attackRange || 1) > 3 ? N.shot ?? 30 : N.melee ?? 10]); }
+    // a swing bridge opening or closing (2026-12-03): the winch and the turning deck are a noise at the bridge
+    const br = state.frontier?.bridges;
+    if (br && N.bridgeTurn) for (const f of world?.fords || []) {
+      const r = br[f.id]; if (!r) continue;
+      const t = r.turn || 0, was = bridgeTurn.get(f.id); bridgeTurn.set(f.id, t);
+      if (was != null && was !== t) out.push([f.x, f.z, N.bridgeTurn]);
+    }
     return out;
   }
+  const bridgeTurn = new Map();   // each bridge's turn last tick
 
   // A wolf or bear on the hunt, one tick. stalk: close in on the prey; hunt: pick the weakest crew near and bite
   // (wolves fall back after each bite, 'back'); the den check (huntCheck) ends it.
