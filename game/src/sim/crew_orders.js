@@ -260,6 +260,7 @@ export function createCrewOrders({ generalOrder = () => false, gateNav = () => n
   }
 
   const stalls = new Map();   // unit id -> ticks in a row it moved (almost) nowhere
+  const noWay = new WeakMap(), NOWAY_CELL = 8;   // per walk grid: 'from near here to near there' -> the tick until which no search is run (see moveTo)
   // Walk one tick toward (gx, gz) along a street path; false when there is no way
   function moveTo(e, unit, gx, gz, walk) {
     if (stunned(e, state.tick)) { e.anim = 'idle'; return true; }
@@ -285,9 +286,15 @@ export function createCrewOrders({ generalOrder = () => false, gateNav = () => n
     // kind: it walks the whole reachable grid). The same goal is tried again once a second.
     if (p?.failed && Math.hypot(p.gx - gx, p.gz - gz) <= 1.2 && state.tick < p.at + 20) return false;
     if (!p || (!hold && Math.hypot(p.gx - gx, p.gz - gz) > 1.2) || !p.pts.length || (p.replanAt && p.pts.length <= p.replanAt)) {
+      // lag fix (2026-12-03, "3 second lag": an army sent at enemies across a river with its swing bridge open; every
+      // troop ran its own failed search once a second): a search that found no way is remembered for everyone on that
+      // walk grid standing near there and going near that goal, for 5 seconds; they are told "no way" without a search
+      const memo = grid && typeof grid === 'object' ? (noWay.get(grid) || (noWay.set(grid, new Map()), noWay.get(grid))) : null;
+      const key = memo ? `${Math.round(e.x / NOWAY_CELL)},${Math.round(e.z / NOWAY_CELL)}>${Math.round(gx / NOWAY_CELL)},${Math.round(gz / NOWAY_CELL)}` : null;
+      if (memo && (memo.get(key) ?? -1) > state.tick) { paths[e.id] = { pts: [], gx, gz, at: state.tick, failed: true }; return false; }
       const pts = groupLeg(e, grid, gx, gz) || grid.findPath(e.x, e.z, gx, gz) || [];
       p = paths[e.id] = pts.replanAt ? { pts, gx, gz, replanAt: pts.replanAt, at: state.tick } : { pts, gx, gz, at: state.tick };
-      if (!p.pts.length) { p.failed = true; return false; }
+      if (!p.pts.length) { p.failed = true; if (memo) { if (memo.size > 400) memo.clear(); memo.set(key, state.tick + 100); } return false; }
     }
     // the last leg goes straight at the live goal (keeps up with a moving hero or enemy)
     let [wx, wz] = p.pts.length === 1 ? [gx, gz] : p.pts[0];

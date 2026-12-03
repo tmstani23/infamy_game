@@ -24,7 +24,7 @@ import { shorelineTopology, rawTerrain } from '../shoreline.js';
 import { cellToWorld } from './town_grid.js';
 import { dirIndex } from '../geometry.js';
 import { createBoarding } from './boarding.js';
-import { bridgeGeometry, bridgeSweeps } from './swing_bridges.js';
+import { bridgeGeometry, bridgeSweeps, inLeaf } from './swing_bridges.js';
 import { gunWanted, gunAuto, gunDone } from '../special_cast.js';
 
 export function createShips({ state, data, types, world, war, navOf, followOffset, forget, dismount, say, down, structures = () => null, hit = null }) {
@@ -47,7 +47,32 @@ export function createShips({ state, data, types, world, war, navOf, followOffse
   // red outline, render/ship_fx.js) until the deck is fully open. A ship already inside may only move away. Ways are
   // found through swing bridges as if open (water_nav via), so an order past a shut bridge sails up to it and waits.
   let swingGeo = null;
-  const swingBridges = () => swingGeo ||= world?.terrain ? bridgeGeometry(world, data?.war?.swingBridge || {}) : [];
+  const swingBridges = () => swingGeo ||= leafWater(world?.terrain ? bridgeGeometry(world, data?.war?.swingBridge || {}) : []);
+  // 2026-12-03 ("the ship cant sail into the bridge area once its open"): the water an open leaf lies on (folded along
+  // its bank) is no water for big ships: its grid cells are taken out for good (a shut bridge is closed anyway, and a
+  // waiting ship lies outside the sweep, which holds the folded leaf), unless that would close the river there; and a
+  // hull never moves into a leaf (leafAt, in sail)
+  const LEAF_GAP = 3;
+  function leafWater(list) {
+    if (!world?.terrain) return list;
+    const g = grid();
+    for (const b of list) for (const l of b.leaves || []) {
+      const cells = [], R = Math.hypot(l.len, b.w) + g.cell;
+      for (let x = l.x - R; x <= l.x + R; x += g.cell) for (let z = l.z - R; z <= l.z + R; z += g.cell) {
+        const i = Math.floor(x / g.cell), j = Math.floor(z / g.cell); if (i < 0 || j < 0 || i >= g.W || j >= g.H) continue;
+        const k = j * g.W + i; if (g.cross?.[k] || !g.bigVia[k] || cells.includes(k)) continue;
+        if (inLeaf({ ...b, leaves: [l] }, (i + 0.5) * g.cell, (j + 0.5) * g.cell, LEAF_GAP)) cells.push(k);
+      }
+      if (!cells.length) continue;
+      const out = b.half + g.cell * 4, a = nearestSailable(g, b.x + b.tx * out, b.z + b.tz * out, 'big', 120), c = nearestSailable(g, b.x - b.tx * out, b.z - b.tz * out, 'big', 120);
+      const way = () => !a || !c || !!shipPath(g, [a.x, a.z], [c.x, c.z], { via: true, water: 'big' });
+      const had = way(), keep = cells.map(k => [k, g.big[k], g.bigVia[k]]);
+      for (const k of cells) g.big[k] = g.bigVia[k] = 0;
+      if (had && !way()) for (const [k, v, w2] of keep) { g.big[k] = v; g.bigVia[k] = w2; }   // it would close the river: left as it was
+    }
+    return list;
+  }
+  const leafAt = (x, z) => swingBridges().some(b => inLeaf(b, x, z, LEAF_GAP));
   function bridgeHold(s, nx, nz) {
     if (waterOf(s) !== 'big') return null;
     for (const b of swingBridges()) {
@@ -212,7 +237,7 @@ export function createShips({ state, data, types, world, war, navOf, followOffse
       if (free <= 0) break;
       if (u.type === 'hero' && Math.hypot(u.x - land.x, u.z - land.z) > (S().unload?.ringRadius ?? 20)) { say(hero.owner, 'Walk to the shore by the ship to board it'); continue; }
       u.boardShip = s.id; free--; sent++;
-      if (u.type === 'hero') (s.loadQueue ||= []).push(u.id);   // the hero by the shore steps aboard from where he stands
+      if (u.type === 'hero') { if (u.mounted || u.ride?.kind === 'horse') dismount?.(u); (s.loadQueue ||= []).push(u.id); }   // the hero by the shore steps aboard from where he stands; he gets off his horse at once, as the crew do (2026-12-03)
       if (u.type !== 'hero') { if (u.mounted) dismount?.(u); u.order = { kind: 'move', x: land.x, z: land.z }; forget?.(u.id); }
     }
     if (free <= 0 && able.length > sent) say(hero.owner, `Room for ${sent} more aboard`);
@@ -317,7 +342,8 @@ export function createShips({ state, data, types, world, war, navOf, followOffse
     // the stem, the way it moves); else it slides along the shore, and a way point it cannot reach is passed over after a
     // second (the last one, or a landing's run in: it stops there)
     const mx = nx - s.x, mz = nz - s.z, ml = Math.hypot(mx, mz) || 1, bow = radiusOf(s) * BOW;
-    const afloat = (x, z) => clear(x, z) && wetNear(x + mx / ml * bow, z + mz / ml * bow);
+    const leafFree = water !== 'big' || leafAt(s.x, s.z) ? () => true : (x, z) => !leafAt(x, z) && !leafAt(x + mx / ml * bow, z + mz / ml * bow);   // P7: never into an open leaf (one lying in it may sail out)
+    const afloat = (x, z) => clear(x, z) && wetNear(x + mx / ml * bow, z + mz / ml * bow) && leafFree(x, z);
     if (o.creep && !afloat(nx, nz)) { arrive(s); return; }   // the run in stops at the shore, wherever it began
     // still coming about (the step points away from its way point) with the shore in the way: it turns where it lies
     if (!o.creep && !afloat(nx, nz) && (mx * dx + mz * dz) / (ml * (d || 1)) < 0.5 && clear(s.x, s.z)) { s.anim = 'idle'; return; }
@@ -470,12 +496,15 @@ export function createShips({ state, data, types, world, war, navOf, followOffse
   const alive = t => t && !t.dead && !t.downed && !t.jailed && !t.garrison && !t.aboard && t.place === 'world';
   const dist2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
   const isSiege = t => !!types?.[t?.type]?.siege;
+  // 2026-12-03 ("all other ships should instantly stop shelling/attacking it"): an enemy ship one of owner's ships is
+  // going to board or is boarding takes no fire from that owner's guns (ships here; towers in structures.js)
+  const spared = (owner, t) => !!t?.ship && Object.values(state.entities).some(o => o.ship && o.owner === owner && !o.dead && o.board?.t === t.id && o.board.role !== 'd');
   // where the balls of a volley land round the aim point: [across, along] the line of fire (the first and last stray: splashes)
   const SPREAD = [[-0.8, -10], [2.4, -0.8], [-1.6, 0.3], [0.6, -0.2], [-2.6, 0.6], [1.5, 1], [-0.4, 1.5], [1.2, 7.4]];
   // what a gun of s may hit within range: { t: entity } or { st: structure }, nearest of the first kind on the list
   function aim(s, g, foe) {
     const R = g.range ?? 30, list = g.targets || [], ents = Object.values(state.entities);
-    const best = test => { let b = null, bd = Infinity; for (const t of ents) { if (t.owner !== foe || !alive(t) || !test(t)) continue; const d = Math.sqrt(dist2(s, t)) - (types?.[t.type]?.radius ?? 0.5); if (d <= R && (d < bd || (d === bd && t.id < b.id))) { b = t; bd = d; } } return b; };
+    const best = test => { let b = null, bd = Infinity; for (const t of ents) { if (t.owner !== foe || !alive(t) || !test(t) || spared(s.owner, t)) continue; const d = Math.sqrt(dist2(s, t)) - (types?.[t.type]?.radius ?? 0.5); if (d <= R && (d < bd || (d === bd && t.id < b.id))) { b = t; bd = d; } } return b; };
     if (list.includes('ship')) { const t = best(isShip); if (t) return { t }; }
     if (list.includes('siege')) { const t = best(t => !t.ship && isSiege(t)); if (t) return { t }; }
     if (list.includes('building')) { const st = structures?.()?.near?.(s.owner, s.x, s.z, R); if (st) return { st }; }
@@ -487,7 +516,7 @@ export function createShips({ state, data, types, world, war, navOf, followOffse
     const R = g.range ?? 30, ents = Object.values(state.entities), list = g.targets || [];
     let b = null, bd = 6;
     for (const t of ents) {
-      if (t.owner !== foe || !alive(t) || t.type === 'horse' || t.type === 'civilian') continue;
+      if (t.owner !== foe || !alive(t) || t.type === 'horse' || t.type === 'civilian' || spared(s.owner, t)) continue;
       const d = Math.hypot(t.x - req.x, t.z - req.z) - (types?.[t.type]?.radius ?? 0.5);
       if (d < bd && Math.sqrt(dist2(s, t)) - (types?.[t.type]?.radius ?? 0.5) <= R) { b = t; bd = d; }
     }
@@ -502,6 +531,7 @@ export function createShips({ state, data, types, world, war, navOf, followOffse
   function cannons(s, now) {
     const foe = foeOf(s);
     if (!foe) { delete s.fighting; return; }
+    if (s.sorder?.kind === 'engage' && s.sorder.t != null && spared(s.owner, state.entities[s.sorder.t])) s.sorder = { kind: 'stay' };   // its target is being boarded
     // s.fighting: a gun on auto has a target in reach, loaded or not (the ship's card says Attacking, its gun slots flash; 2026-11-24)
     if (!((now + (s.id?.length ?? 0)) % 10)) { const on = !s.holdFire && (kindOf(s).guns || []).some(key => { const g = GUN()[key], slot = GUN_SLOT[key]; return g && !g.from && (!slot || gunAuto(s, slot)) && !!aim(s, g, foe); });
       if (on || s.gat || s.sorder?.kind === 'engage') s.fighting = true; else delete s.fighting; }
@@ -537,13 +567,13 @@ export function createShips({ state, data, types, world, war, navOf, followOffse
       const src = state.entities[o.a], by = { id: `ship:${o.a}`, type: types?.[src?.type] ? src.type : 'warship', owner: o.by, x: src?.x ?? 0, z: src?.z ?? 0, place: 'world', dir: src?.dir ?? 0, model: src?.model || 'ship_war', shipGun: true };
       if (o.area) {   // an area shot: the enemy nearest the spot (within 6) takes it, else an enemy building on it
         const foe = src ? foeOf(src) : null; let b = null, bd = 6;
-        if (foe) for (const t of Object.values(state.entities)) { if (t.owner !== foe || !alive(t) || t.type === 'horse' || t.type === 'civilian') continue;
+        if (foe) for (const t of Object.values(state.entities)) { if (t.owner !== foe || !alive(t) || t.type === 'horse' || t.type === 'civilian' || spared(o.by, t)) continue;
           const d = Math.hypot(t.x - o.x, t.z - o.z) - (types?.[t.type]?.radius ?? 0.5); if (d < bd) { b = t; bd = d; } }
         if (b) o.t = b.id; else { const st = structures?.()?.at?.(o.by, o.x, o.z, 3); if (st) o.key = st.key; else continue; }
       }
       if (o.key) { const st = structures?.()?.find?.(o.key); if (st && structures().damage(o.by, st, o.damage, 'siege')) (state.structureHits ||= []).push({ a: by.id, key: st.key, x: st.x, z: st.z, kind: 'siege', ship: true }); continue; }
       const t = state.entities[o.t]; if (!t || t.dead || t.downed || t.place !== 'world') continue;
-      if (t.ship) shelter(t, o.damage, by);
+      if (t.ship) { if (!spared(o.by, t)) shelter(t, o.damage, by); }
       else if (!t.aboard && !t.garrison) hit?.(by, t, Math.round(o.damage * o.unitShare), false, 'cannon');
     }
   }

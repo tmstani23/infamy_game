@@ -430,7 +430,7 @@ export function createCrewInput({ game, view, heroId, send, box }) {
       const [x0, x1] = [Math.min(x, e.clientX), Math.max(x, e.clientX)], [y0, y1] = [Math.min(y, e.clientY), Math.max(y, e.clientY)];
       const h0 = hero(), heroIn = h0 && h0.place === commandPlace() && !h0.dead && !h0.jailed && !h0.aboard ? [h0] : [];   // the hero is in every drag box he stands in, mounted or not (2026-11-20)
       // a ship is in the box when any of its hull is (2026-11-23: only a box over its middle picked it)
-      const hull = u => { const h = u.heading ?? 0, L = 4.4; return [-1, -0.5, 0, 0.5, 1].map(k => view.unitToScreen(u.x + Math.sin(h) * L * k, u.z + Math.cos(h) * L * k, 1)); };
+      const hull = u => { const h = u.heading ?? 0, L = 7; return [1, 4.5, 8].flatMap(up => [-1, -0.5, 0, 0.5, 1].map(k => view.unitToScreen(u.x + Math.sin(h) * L * k, u.z + Math.cos(h) * L * k, up))); };   // 2026-12-03 ("sometimes i have to do it 2-3 times"): the whole drawn ship counts, hull ends and masts, not only 4.4 either side of its middle at the waterline
       const boxed = [...heroIn, ...myCrew(), ...myVehicles()].filter(u => (u.ship ? hull(u) : [view.unitToScreen(u.x, u.z)]).some(s => s.x >= x0 && s.x <= x1 && s.y >= y0 && s.y <= y1));
       picked = boxed.filter(u => !u.dead).map(u => u.id);
       building = null;

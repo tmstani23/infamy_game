@@ -94,7 +94,7 @@ delete enemy.holdFire; mine.holdFire = true;
 { const special = c => g.step([{ id: hero.id, type: 'special', units: [mine.id], ...c }]), at = { x: enemy.x, z: enemy.z };
   Object.assign(enemy, { x: mine.x + 8, z: mine.z + 2 }); enemy.holdFire = true; const gunAt0 = mine.gunAt; mine.gunAt = { broadside: S.tick + 1e6 }; const h = enemy.hp;   // the Gatling alone
   special({ ability: 'deckgun', x: enemy.x, z: enemy.z }); run(140);
-  const lost = h - enemy.hp; assert.ok(lost > 0 && lost <= 140 * H.gatling + 1, `a little hull damage (${lost})`);
+  const lost = h - enemy.hp; assert.ok(lost > 0 && lost <= 140 * H.gatling * (GU.deckGatling.damageMul ?? 1) + 1, `a little hull damage (${lost})`);
   Object.assign(enemy, at); mine.gunAt = gunAt0; }
 // a right-click on an enemy (2026-11-24): in range the ship lies where it is, turns in place side on and fires;
 // out of range it sails only until it is in range

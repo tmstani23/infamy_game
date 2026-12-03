@@ -723,7 +723,7 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
     updateBlueprintWalls(state, presentationId, sprites.get(presentationId)||hero, dt);
     mark('lights');
     // buildings, props and banners stand still, so only the units are re-checked each frame (render/draw_order.js)
-    sortLists[0] = [...things, ...banners.things, ...(worldGround?.things() || []), ...campfireFx.things(), ...folkFx.things(), ...findsFx.things(), ...(swingBridges?.things() || [])]; sortLists[1] = [...[...sprites.values()].filter(Boolean).map(s => s.thing), ...(railTrack?.things() || []), ...(cityStation?.things() || []), ...(ferryShips?.things() || []), ...(mooredBoats?.things() || []), ...(crowFx?.things() || [])];
+    sortLists[0] = [...things, ...banners.things, ...(worldGround?.things() || []), ...campfireFx.things(), ...folkFx.things(), ...findsFx.things()]; sortLists[1] = [...(swingBridges?.things() || []),   /* P7 2026-12-03: bridge parts turn, so they are movers (a static with a new screen box rebuilt the whole sort base every frame of a turn) */ ...[...sprites.values()].filter(Boolean).map(s => s.thing), ...(railTrack?.things() || []), ...(cityStation?.things() || []), ...(ferryShips?.things() || []), ...(mooredBoats?.things() || []), ...(crowFx?.things() || [])];
     sortNow(camera);
     for (const d of drivers.values()) if (d?.cart) d.thing.mesh.renderOrder = d.cart.renderOrder + (d.behind ? -1 : 1);   // the coachman just before or after his rickshaw
     // P7: boats under a rail trestle or a road bridge deck draw below it (both draw just under the sorted sprites)

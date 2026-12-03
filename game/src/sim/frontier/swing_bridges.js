@@ -67,6 +67,11 @@ export function bridgeGeometry(worldData, SB = {}, rules = worldData?.rules || {
 
 // the water a deck sweeps as it turns, as circles round each leaf's pivot (ships stay out of them until the deck is fully
 // open: ships.js); a leaf's far corner is its length and half the width from the pivot
+// 2026-12-03 ("the ship cant sail into the bridge area once its open"): where a fully open leaf lies, folded along its
+// bank: from its pivot the leaf's length along the flow (the way it folds), the deck's half width to each side.
+// inLeaf: is (x, z) within m of an open leaf of b (the leaf it is in, or null)
+export const inLeaf = (b, x, z, m = 0) => (b.leaves || []).find(l => { const dx = x - l.x, dz = z - l.z, a = (dx * b.tx + dz * b.tz) * l.fold, n = Math.abs(dx * b.nx + dz * b.nz);
+  return a >= -b.w - m && a <= l.len + m && n <= b.w + m; }) || null;
 export const bridgeSweeps = b => b.leaves ? b.leaves.map(l => ({ x: l.x, z: l.z, r: Math.hypot(l.len, b.w) })) : [{ x: b.x, z: b.z, r: b.half }];
 
 export function createSwingBridges({ state, data, worldData, war = () => null }) {

@@ -32,6 +32,8 @@ import { stockadeHp } from './garrison.js';
 import { campTier } from './art_blocks.js';
 
 export function createStructures({ state, data, world, war, garrison = null, workers = null, bridges = null }) {
+  // 2026-12-03: a ship an enemy of its owner is going to board or is boarding takes no fire from towers (as from ships, ships.js spared)
+  const boarded = e => !!e.ship && Object.values(state.entities).some(o => o.ship && !o.dead && o.owner !== e.owner && o.board?.t === e.id && o.board.role !== 'd');
   const R = () => data.war?.structures || null;
   let rt = null;   // { moveTo, fight, paths, damageOf, intervalOf } from the game
   const f = () => state.frontier;
@@ -646,7 +648,7 @@ export function createStructures({ state, data, world, war, garrison = null, wor
         for (const e of Object.values(state.entities)) {
           if (e.owner !== foe || e.place !== 'world' || e.dead || e.downed || e.jailed || e.garrison || e.aboard || e.type === 'civilian' || e.type === 'horse' || e.guide) continue;
           const d = (e.x - st.x) ** 2 + (e.z - st.z) ** 2, r = range * (rt?.rangeScale?.(from, e) ?? 1);
-          if (d < r * r) inRange.push({ e, d });
+          if (d < r * r && !boarded(e)) inRange.push({ e, d });
         }
         if (!inRange.length) continue;
         const onLand = inRange.filter(x => !x.e.ship), pool = (onLand.length ? onLand : inRange).sort((a, b) => a.d - b.d || (a.e.id < b.e.id ? -1 : 1));   // ships S4: a ship only with nobody else in range
@@ -691,7 +693,7 @@ export function createStructures({ state, data, world, war, garrison = null, wor
         for (const e of Object.values(state.entities)) {
           if (e.owner !== foe || e.place !== 'world' || e.dead || e.downed || e.jailed || e.garrison || e.aboard || e.type === 'civilian' || e.type === 'horse' || e.guide) continue;
           const d = (e.x - st.x) ** 2 + (e.z - st.z) ** 2, r = range * (rt?.rangeScale?.(from, e) ?? 1);
-          if (d >= r * r) continue;
+          if (d >= r * r || boarded(e)) continue;
           const p = first.indexOf(kindOf(e)), pr = p < 0 ? first.length : p;   // ships and siege guns first
           if (pr < bp || (pr === bp && (d < bd || (d === bd && best && e.id < best.id)))) { bp = pr; bd = d; best = e; }
         }
