@@ -90,8 +90,16 @@ S.night = false;
   run(1);
   const sow = herd[0], young = herd[1];
   W2.provoke(Object.assign(young, { hitBy: { id: hero.id, tick: S.tick } }), hero.owner);
-  assert.equal(young.wm.mode, 'flee', 'the young one runs');
+  assert.equal(young.wm.mode, 'charge', 'the young one fights back');
   assert.equal(sow.wm.mode, 'charge', 'its mother charges');
+  // and the charge lands: the hero (standing still, not fighting back) takes their bites
+  { const hp0 = hero.hp, bit = new Set();
+    Object.assign(hero, { x: sow.x + 3, z: sow.z, anim: 'idle' }); delete hero.order;
+    for (let i = 0; i < 20 * 4; i++) { g.step([]); for (const h of S.hits || []) if (h.t === hero.id) bit.add(h.a); }
+    console.log(`  boar charge: hero ${Math.round(hp0)} -> ${Math.round(hero.hp)}, biters ${[...bit].map(id => S.entities[id]?.type).join(',')}`);
+    assert.ok(hero.hp < hp0, 'the boar bites land');
+    assert.ok(bit.has(sow.id), 'the sow bites'); }
+  delete young.angry; delete sow.angry;
   // single file in the woods behind her
   sow.wm.mode = 'idle'; delete sow.angry;
   for (const e of herd.slice(1)) Object.assign(e.wm, { mode: 'idle', until: S.tick + 999 });
@@ -114,5 +122,29 @@ S.night = false;
   bear.hp = bear.maxHp * 0.1;
   for (let i = 0; i < 20 * 4; i++) g.step([]);
   assert.ok(bear.dead || bear.wm.mode === 'hunt', 'badly hurt it still fights: ' + bear.wm.mode);
+}
+// fighting back (2026-12-02): a stallion turns on whoever hit him while his mares bolt; a doe only runs; a stag or boar run down turns on them
+{
+  clear();
+  const hit = e => W2.provoke(Object.assign(e, { hitBy: { id: hero.id, tick: S.tick } }), hero.owner);
+  const herd = ents(W2.place('horse', hero.x + 20, hero.z)), lead = herd.find(e => e.wm.lead);
+  run(1);
+  hit(lead);
+  assert.equal(lead.wm.mode, 'charge', 'the stallion fights back');
+  assert.ok(herd.filter(e => e !== lead).every(e => e.wm.mode === 'flee'), 'his mares bolt');
+  const mare = herd.find(e => e !== lead);
+  hit(mare);
+  assert.equal(mare.wm.mode, 'flee', 'a mare not cornered runs');
+  clear();
+  const deer = ents(W2.place('deer', hero.x + 20, hero.z));
+  const doe = deer.find(e => e.type === 'doe');
+  if (doe) { hit(doe); assert.equal(doe.wm.mode, 'flee', 'a doe only runs'); }
+  const stag = deer.find(e => e.type === 'stag');
+  if (stag) {
+    Object.assign(hero, { x: stag.x + 3, z: stag.z, anim: 'idle' });
+    stag.wm.spent = S.tick + 100; delete stag.angry; stag.wm.mode = 'idle';
+    W2.flee(stag, hero.x, hero.z);
+    assert.equal(stag.wm.mode, 'charge', 'a run-down stag turns on him');
+  }
 }
 console.log('wild herds ok');

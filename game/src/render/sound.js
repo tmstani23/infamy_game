@@ -432,7 +432,7 @@ export function createSound({ base = '../assets/sounds/',storage } = {}) {
         if (c.kind === 'folkShove') variant('club_thud_1', 0.22 * v, 1.2);
         if (c.kind === 'folkPop') play(pickCustom('dynamite_1'), (c.big ? 0.3 : 0.18) * v, c.big ? 1.9 : 2.4);   // the hermit's brew: a small sharp pop (stand-in)
         if (c.kind === 'folkRobbed') play(pickCustom('loot_coins_1'), 0.35 * v, 0.9);
-        if (c.kind === 'wildCharge') variant('boar_charge_1', 0.6 * v);
+        if (c.kind === 'wildCharge') { if (c.species === 'horse') variant('horse_whinny_2', 0.5 * v, 1.05); else if (c.species === 'deer') variant('deer_alarm_2', 0.4 * v, 0.72); else variant('boar_charge_1', 0.6 * v); }   // a stallion screams, a stag bellows low, a boar charges (2026-12-02)
         if (c.kind === 'guardAmbush' && !c.species) variant('ability_war_shout_1', 0.45 * v, 1.1);   // the hoard's bandits come out of the trees (stand-in shout)   // a hit boar charges
         if (c.kind === 'wildHunt') { if (c.species === 'bear') farPanned('bear_roar_1', c, me, 0.75, (me?.hear ?? HEAR) * 3); else variant('wolf_attack_1', 0.55 * v); }   // W4: a bear roars as it comes for you (heard a little farther), wolves snarl as they close in
         if (c.kind === 'horseWhistle') play(pickCustom('horse_whistle_1'), 0.7 * v);

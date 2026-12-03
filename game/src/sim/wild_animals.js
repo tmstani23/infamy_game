@@ -282,16 +282,18 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
     const m = e.wm;
     if (!m || (m.mode === 'flee' && state.tick < m.until - secs(1))) return;
     if (e.guarded) return;   // a place's own beasts never run: the white boar at the fallen mine, the pale wolf's pack (2026-12-01)
-    if (m.spent > state.tick) return;   // run down: it stands, spent, for a few seconds
+    if (m.spent > state.tick) { turnOn(e); return; }   // run down: it stands, spent, for a few seconds (a stag or boar turns on them)
     const T = R.tire || {};
     if (!predator(e) && (m.flights || 0) + 1 >= (T.spentAt ?? 4) && state.tick - (m.lastFlee ?? -1e9) < secs(T.window ?? 30) && state.tick - (m.spentFrom ?? -1e9) > secs(T.spentGap ?? 10)) {
       Object.assign(m, { mode: 'idle', until: state.tick + secs(T.spentSeconds ?? 5), spent: state.tick + secs(T.spentSeconds ?? 5), spentFrom: state.tick, flights: Math.max(0, (T.spentAt ?? 4) - 2) });
       stopPath(e);
       if (m.herd != null) { delete m.herd; delete m.lead; delete m.runAt; }   // run down: she drops out of the herd and stands on her own (2026-12-02)
+      turnOn(e);
       return;
     }
     const base = Math.atan2(e.z - fz, e.x - fx) + (rng() - 0.5) * 0.8, d = range(R.fleeDistance || [26, 40]);
     const p = (to && areas.nav.nearestFree(to[0], to[1])) || areas.nav.nearestFree(e.x + Math.cos(base) * d, e.z + Math.sin(base) * d) || [e.x + Math.cos(base) * d, e.z + Math.sin(base) * d];
+    if (Math.hypot(p[0] - e.x, p[1] - e.z) < (R.cornerRun ?? 8)) { m.cornered = state.tick + secs(5); if (turnOn(e)) return; }   // nowhere to run (water, a wall): cornered
     Object.assign(m, { mode: 'flee', x: p[0], z: p[1], until: state.tick + secs(range(R.flee || [5, 9])), from: [fx, fz] });
     if (!predator(e) && herd) {   // a deer or boar run off again and again tires, and a hurt one runs slower (2026-11-24: a doe could never be caught); only the one chased (2026-12-02: so a herd's mates outrun a tiring one)
       m.flights = m.lastFlee != null && state.tick - m.lastFlee < secs(T.window ?? 30) ? (m.flights || 0) + 1 : 0;
@@ -342,18 +344,37 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
       if (sp.toDeath) for (const e of pack.length ? pack : [t]) Object.assign(e.wm, { toDeath: true, allOut: true });   // a bear you hit fights you to the death (2026-12-02)
       return;
     }
-    if (sp?.charge && clan && typeOf(t).young) {   // a young boar squeals and runs; its mother comes for whoever hit it (2026-12-02)
+    if (sp?.charge && clan && typeOf(t).young) {   // a young boar turns on whoever hit it (2026-12-03, was: runs) and its mother comes too
       const mum = leadOf(t);
       if (mum && !typeOf(mum).young && dist(mum, t) <= 25) charge(mum, clan);
-      flee(t, by?.x ?? t.x - 1, by?.z ?? t.z);
+      charge(t, clan);
       return;
     }
-    if (sp?.charge && clan) {
+    // fighting back (2026-12-02): a boar always; a stag sometimes (type fightBack), a stallion always; any of them
+    // with cornered once run down or with nowhere to run (a mare too). A doe only ever runs. The rest of the herd bolts.
+    const T = typeOf(t);
+    if (clan && (sp?.charge || rng() < (T.fightBack ?? 0) || (T.cornered && cornered(t)))) {
       charge(t, clan);
-      for (const o of herdOf(t)) if (o !== t && typeOf(o).young) flee(o, by?.x ?? t.x - 1, by?.z ?? t.z, false);   // her young scatter
+      for (const o of herdOf(t)) if (o !== t && o.wm?.mode !== 'charge' && (!sp?.charge || typeOf(o).young)) flee(o, by?.x ?? t.x - 1, by?.z ?? t.z, false);   // her young scatter, the mares bolt
       return;
     }
     flee(t, by?.x ?? t.x - 1, by?.z ?? t.z);
+  }
+  const cornered = e => (e.wm?.spent ?? -1) > state.tick || (e.wm?.cornered ?? -1) > state.tick;
+  // Cornered, not hit (a stag or boar run down, or with nowhere to run): it goes for the nearest of them within reach.
+  // Never a horse (a run-down mare stands to be caught) nor a doe. True when it turned on them.
+  function turnOn(e) {
+    if (!typeOf(e).cornered || speciesOf(e)?.catchable || e.wm?.mode === 'charge') return false;
+    let foe = null, fd = R.cornerReach ?? 6;
+    for (const p of Object.values(state.entities)) {
+      if (!person(p) || !state.clans?.[p.owner] || p.hidden || p.relicUnseen) continue;
+      const d = dist(p, e);
+      if (d <= fd) { fd = d; foe = p; }
+    }
+    if (!foe) return false;
+    delete e.wm.spent;
+    charge(e, foe.owner);
+    return true;
   }
   // a boar goes for that clan: a guarded place's boar keeps at it until nobody is left near, an old tusker longer than a sow
   function charge(t, clan) {
@@ -656,6 +677,7 @@ export function createWildAnimals({ state, data, world = null, areas, terrainAt,
       if (p && m.mode !== 'stalk') Object.assign(m, { mode: 'back', x: p[0], z: p[1], until: state.tick + secs(1.5) });
       return;
     }
+    if (m.mode === 'flee') m.cornered = state.tick + secs(5);   // stuck while running: cornered
     if (m.mode === 'walk' || m.mode === 'flee' || m.mode === 'gallop' || m.mode === 'trail') Object.assign(m, { mode: 'idle', until: state.tick + secs(range(R.alert || [3, 6])) });
   }
 
