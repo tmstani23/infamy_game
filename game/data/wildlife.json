@@ -66,11 +66,11 @@
         "fear": { "_note": "Wild horses (W6): the hero walking (Shift) can creep right up to her head (catch.reach); running, riding or crew near make the herd bolt", "walk": 1.5, "run": 14, "mounted": 14, "hidden": 1, "crew": 18 } }
     },
     "types": {
-      "stag": { "sprite": "stag", "name": "Stag", "hp": 90, "damage": 0, "attackRange": 1.4, "attackSpeed": 1.2, "walk": 1.5, "run": 8, "radius": 0.45 },
-      "doe": { "sprite": "doe", "name": "Doe", "hp": 70, "damage": 0, "attackRange": 1.3, "attackSpeed": 1.2, "walk": 1.5, "run": 8.2, "radius": 0.4 },
-      "boar": { "sprite": "boar", "name": "Old tusker", "chargeSeconds": 10, "hp": 280, "damage": 16, "attackRange": 1.3, "attackSpeed": 1.1, "critChance": 0.1, "critMultiplier": 1.6, "walk": 1.2, "run": 6.5, "radius": 0.45 },
-      "boar_sow": { "sprite": "boar", "name": "Wild sow", "hp": 240, "damage": 14, "attackRange": 1.3, "attackSpeed": 1.1, "critChance": 0.1, "critMultiplier": 1.6, "walk": 1.2, "run": 6.5, "radius": 0.45 },
-      "boar_young": { "sprite": "boar_young", "name": "Young boar", "young": true, "hp": 90, "damage": 6, "attackRange": 1.1, "attackSpeed": 1.0, "walk": 1.3, "run": 6.8, "radius": 0.3 },
+      "stag": { "sprite": "stag", "name": "Stag", "hp": 180, "damage": 0, "attackRange": 1.4, "attackSpeed": 1.2, "walk": 1.5, "run": 8, "radius": 0.45 },
+      "doe": { "sprite": "doe", "name": "Doe", "hp": 140, "damage": 0, "attackRange": 1.3, "attackSpeed": 1.2, "walk": 1.5, "run": 8.2, "radius": 0.4 },
+      "boar": { "sprite": "boar", "name": "Old tusker", "chargeSeconds": 10, "hp": 650, "damage": 16, "attackRange": 1.3, "attackSpeed": 1.1, "critChance": 0.1, "critMultiplier": 1.6, "walk": 1.2, "run": 6.5, "radius": 0.45 },
+      "boar_sow": { "sprite": "boar", "name": "Wild sow", "hp": 520, "damage": 14, "attackRange": 1.3, "attackSpeed": 1.1, "critChance": 0.1, "critMultiplier": 1.6, "walk": 1.2, "run": 6.5, "radius": 0.45 },
+      "boar_young": { "sprite": "boar_young", "name": "Young boar", "young": true, "hp": 180, "damage": 6, "attackRange": 1.1, "attackSpeed": 1.0, "walk": 1.3, "run": 6.8, "radius": 0.3 },
       "wolf": { "sprite": "wolf", "name": "Wolf", "hp": 150, "damage": 14, "attackRange": 1.3, "attackSpeed": 0.8, "critChance": 0.1, "critMultiplier": 1.6, "walk": 1.6, "run": 7.5, "radius": 0.4 },
       "bear": { "sprite": "bear", "name": "Bear", "hp": 900, "damage": 24, "attackRange": 1.9, "attackSpeed": 1.6, "critChance": 0.1, "critMultiplier": 1.5, "walk": 1.3, "run": 6, "radius": 0.8 },
       "wild_mare": { "sprite": "mare", "tamed": "mare_saddled", "name": "Wild horse", "hp": 300, "damage": 0, "attackRange": 1.5, "attackSpeed": 1.2, "walk": 1.6, "run": 9, "radius": 0.6 },
