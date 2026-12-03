@@ -606,7 +606,7 @@ export function createAbilityFx({ scene, overlay, posOf, spriteOf, unitToScreen,
         const p = posOf(e.id);
         if (!p) continue;
         let layer = 0;   // stacked buffs: each one a little wider and higher than the last
-        for (const name of [...Object.keys(e.buffs || {}), ...(rallied ? ['rally'] : []), ...(geisha ? ['geisha', ...((e.lure?.castUntil || 0) > state.tick ? ['diversion'] : [])] : []), ...(e.downed ? ['downed'] : [])]) {
+        for (const name of [...Object.keys(e.buffs || {}), ...(rallied ? ['rally'] : []), ...(geisha ? ['geisha', ...((e.lure?.castUntil || 0) > state.tick ? ['diversion'] : [])] : []), ...(e.downed && !(e.place === 'world' && e.owner === state.entities[heroId]?.owner && !e.released) ? ['downed'] : [])]) {
           const mark = STATUS_MARK[name];
           if (mark && !e.downed && spriteOf(e.id)?.thing.mesh.visible) heroFx.status(e.id, mark, p.x, p.z);   // painted mark under him + shape over the head
           const a = AURAS[name];
@@ -670,6 +670,28 @@ export function createAbilityFx({ scene, overlay, posOf, spriteOf, unitToScreen,
         o.quaternion.copy(sp.thing.mesh.quaternion);
         o.scale.copy(sp.thing.mesh.scale);
         o.renderOrder = sp.thing.mesh.renderOrder - 0.2;
+      }
+      // own knocked out friends on the frontier who can still be revived (sim/knockouts.js, the user 2026-12-03): the same red
+      // ground ring a downed unit gets in the city, kept on and pulsing softly, quicker in the last 10 s; it gives way to
+      // the green heal while someone kneels over them
+      const kneeling = new Set(Object.values(state.entities).filter(u => Number.isFinite(u.revive?.start)).map(u => u.revive.target));
+      for (const e of Object.values(state.entities)) {
+        if (e.owner !== me || e.place !== 'world' || e.released || kneeling.has(e.id)) continue;
+        if (!(e.type === 'hero' ? e.dead : e.downed && !e.dead) || (e.ko && e.ko.until <= state.tick)) continue;
+        if (e.warTroop || e.guard || e.worker || e.type === 'settler' || e.wild || e.cop) continue;
+        const p = posOf(e.id), sp = spriteOf(e.id);
+        if (!p || !sp?.thing.mesh.visible) continue;
+        const key = `${e.id}:revivable`, a = AURAS.downed;
+        seen.add(key);
+        let m = auras.get(key);
+        if (!m) { m = flat(a.geo, a.color, 0); scene.add(m); auras.set(key, m); m.userData.ph = 0; }
+        const left = e.ko ? (e.ko.until - state.tick) / 20 : 45;
+        m.userData.ph = (m.userData.ph + dt * (left < 10 ? 1.4 : 0.6)) % 1;
+        const beat = Math.sin(m.userData.ph * Math.PI) ** 2;
+        m.material.opacity = 0.12 + 0.2 * beat;
+        m.position.set(p.x, (0.035)+groundY(p.x, p.z), p.z);
+        const ring = a.size * (0.95 + 0.1 * beat);
+        m.scale.set(ring, ring, 1);
       }
       for (const [key, m] of auras) if (!seen.has(key)) { scene.remove(m); m.material.dispose(); auras.delete(key); }
       for (const [key, o] of outlines) if (!seen.has(key) || (state.entities[key.split(':')[0]]?.downed && !key.endsWith(':downed'))) { scene.remove(o); o.material.dispose(); outlines.delete(key); }
