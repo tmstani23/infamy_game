@@ -124,9 +124,9 @@ export function createCrewInput({ game, view, heroId, send, box }) {
   };
   // the selected units orders go to (a selected townsperson takes none)
   const mine = () => selected.filter(id => { const e = game.state.entities[id]; return e && ((e.owner === hero()?.owner && !e.guide) || (e.omnibusOwner === hero()?.owner && game.omnibus?.riders(e).length)); });
-  // the hero goes with an attack order when he is selected himself or any of his own group's crew is, whatever else is
-  // selected with them (war troops, cavalry); a selection of war troops alone leaves him be (2026-11-15)
-  const heroJoins = () => { const h = hero(); if (!h || h.place !== commandPlace()) return false; return mine().some(id => { const u = game.state.entities[id]; return id === heroId || (u && !u.warTroop && u.owner === h.owner && ['hero', 'rally'].includes(commandGroup(u))); }); };
+  // the hero goes with an attack order only when he is selected himself, whatever else is selected with him; a selection
+  // of crew or war troops without him leaves him be (2026-12-02; was: any of his own crew pulled him in, 2026-11-15)
+  const heroJoins = () => { const h = hero(); if (!h || h.place !== commandPlace()) return false; return mine().includes(heroId); };
   const bodyJobUnits=()=>mine().length?mine():myCrew().filter(e=>!e.dead&&!e.downed&&!e.jailed&&!e.deployment?.transfer&&['hero','rally'].includes(commandGroup(e))).map(e=>e.id);
   // C and Shift+C take the hero too, first in the selection, in the city and on the island (2026-11-20; was island only)
   const heroOut = () => { const h = hero(); return h && !h.dead && !h.downed && !h.jailed && h.place === commandPlace() && !h.aboard ? [heroId] : []; };

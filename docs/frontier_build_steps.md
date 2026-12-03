@@ -2584,7 +2584,7 @@ Mockups before each new panel (camp panel, war chest, queues, action bar ability
      - Eraser: command `campErase { war, building }`, check `campEraseCheck(war, point | id)`. Full refund of the building's cost to the war chest (site or built); a ruin gives nothing. Not the camp hall, not while training, not the last stable with mounts stored.
      - Horses: on horseback Q is the ability; H gets the hero on or off; Shift+H or a Mount card right-click gets crew off; Q still empties an omnibus or rickshaw.
      - Hero attack mode (frontier only, players only, `e.attackMode`): see the Controls row. X attack-move takes the hero when he or his crew is selected.
-     - Hero joins attack orders: a right-click on an enemy unit or building, and X, send the hero too when he is selected, when any of his own crew is selected (war troops may be selected with them), or when nothing is selected. The building under the cursor is found within 3 of the click.
+     - Hero joins attack orders: a right-click on an enemy unit or building, and X, send the hero too when he is selected or nothing is selected (2026-12-02; crew alone no longer pull him in). The building under the cursor is found within 3 of the click.
      - Crew panel: on the island one Frontier crew group, hero first; health bars and numbers on all cards. War troops and war cavalry are never in it; the Frontier crew header click and right-click leave them out.
      - Sounds are heard as far as the camera view reaches (view.js audioFocus hear = camera width x 0.9, between 24 and 140).
      - Tests: tools/test_gates.mjs, tools/test_hero_attack_mode.mjs, tools/test_crew_frame_selection.mjs. bench_war fingerprint unchanged (dd6135a9). war_test_yakuza rebuilt.
