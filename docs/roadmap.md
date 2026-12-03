@@ -22,6 +22,8 @@ Each layer is playable on its own before the next one starts.
 
 ## Next steps
 
+- Planned, not built (2026-12-03): wars on waterways. Swing bridges count as crossings only while walkable; both generals check for a real land way before any order; with no way they hold the winch hut, take it by ship, or land the army by transport; a troop with no land way to its target drops the chase. Built one step at a time on the owner's go. Full plan in the project notes (war_build/world_variety/p7_war_waterways_plan.md).
+
 1. Art: done for the whole cast (2026-10-17). Status in `cast_tracker.md`.
 2. Sprite render test: done (`look_tests/sprite_render_test.html`, `tools/export_sprites.mjs`).
 3. Hero movement and camera in the district: done (2026-10-15).
