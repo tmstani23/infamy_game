@@ -308,6 +308,36 @@ for (const k of starts) {
   }
 }
 
+// Keep every road line walkable through the mountains (2026-12-03, "not all passes have a way through").
+// The router may step diagonally between two mountain cells that only touch at a corner, and the string pull may
+// clip a mountain cell's corner; walkers (whole-cell blockers) cannot squeeze through there, and the cliff art draws
+// those cells as a ridge across the road. So every mountain cell a road line enters becomes the road's own ground,
+// and where the line hops diagonally between two cells whose two side cells are both mountain, the side cell with
+// fewer mountain neighbours (the thinner end of the ridge) opens too. Only mountain is opened, never water or river.
+{
+  const rows = w.terrain.rows, cellAt = (x, z) => [Math.floor(z / CELL), Math.floor(x / CELL)];
+  const get = (i, j) => (i < 0 || j < 0 || i >= NZ || j >= NX) ? 'w' : rows[i][j];
+  const open = new Map();   // "i,j" -> ground code
+  const mNear = (i, j) => { let n = 0; for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) if (get(a, b) === 'm') n++; return n; };
+  for (const c of w.corridors) {
+    let ground = null, prev = null;
+    const pend = [];
+    for (let q = 0; q + 1 < c.points.length; q++) {
+      const [ax, az] = c.points[q], [bx, bz] = c.points[q + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 0.5));
+      for (let t = 0; t <= n; t++) {
+        const [i, j] = cellAt(ax + (bx - ax) * t / n, az + (bz - az) * t / n), code = get(i, j);
+        if (code === 'm') pend.push([i, j]); else if (!'wr'.includes(code)) ground = code;
+        if (prev && prev[0] !== i && prev[1] !== j && get(prev[0], j) === 'm' && get(i, prev[1]) === 'm')
+          pend.push(mNear(prev[0], j) <= mNear(i, prev[1]) ? [prev[0], j] : [i, prev[1]]);
+        prev = [i, j];
+      }
+    }
+    for (const [i, j] of pend) if (!open.has(i + ',' + j)) open.set(i + ',' + j, ground || 'h');
+  }
+  for (const [k, code] of [...open].sort()) { const [i, j] = k.split(',').map(Number); rows[i] = rows[i].slice(0, j) + code + rows[i].slice(j + 1); }
+  if (open.size) log.push(`opened ${open.size} mountain cells on road lines: ${[...open.keys()].sort().map(k => k.split(',').map(v => v * CELL).reverse().join('/')).join(' ')}`);
+}
+
 // node richness 1..3: farther from the capital and rougher ground nearby = richer (no depletion)
 const rough = (x, z) => { for (let dz = -150; dz <= 150; dz += 50) for (let dx = -150; dx <= 150; dx += 50) if ('hm'.includes(code(x + dx, z + dz))) return true; return false; };
 for (const n of w.nodes) {

@@ -968,6 +968,7 @@ As built (2026-11-02): terrain code `d` = dry; regions have `box` + `full` + `bi
 
 ### W1.3. Generate the island  [STRONG]
 Needs: W1.2
+Mountain passes (2026-12-03): seed_world opens mountain corner pinches on road lines so every pass road is walkable; check: `node game/tools/test_passes_open.mjs`.
 Files: new `tools/seed_world.mjs`, writes `game/data/world.json` and a preview PNG to
 `/mnt/project-files/world_previews/`.
 Why (2026-11-01): doesn't paint the island by hand. Claude generates it from the existing
