@@ -49,7 +49,8 @@ export function createKnockouts({ state, rules = {}, tickRate = 20, moveTo, near
     }
     if (Math.hypot(t.x - e.x, t.z - e.z) > R.reach) {
       r.start = null;
-      if (!moveTo(e, unit, t.x, t.z, true)) { delete e.revive; if (player(e)) say(state.clans[e.owner], 'No way through to revive them'); return false; }
+      // run there like any move order, never walk (2026-12-03)
+      if (!moveTo(e, unit, t.x, t.z, false)) { delete e.revive; if (player(e)) say(state.clans[e.owner], 'No way through to revive them'); return false; }
       return true;
     }
     delete e.swing;
