@@ -1,27 +1,45 @@
-// Fires on torched war structures (war checkpoint 6): the small-flame look of the HQ fire (render/hq_fire.js)
-// as a ground patch at each burning structure. Reads state.frontier.structures (the snapshot lists the damaged
-// or burning structures of the player's wars); drawing only.
-import { createGroundFirePatch } from './hq_fire.js';
+// Fires on torched war structures (war checkpoint 6). 2026-12-03 (the user): the fire stands at the building's base and is
+// drawn from the painted flame pieces (render/building_fire.js), replacing the HQ-fire ground patch that sat at the
+// footprint middle and so floated halfway up the front wall on screen. Reads state.frontier.structures (the snapshot
+// lists the damaged or burning structures of the player's wars); drawing only.
+// createStructureFire({ scene, lights, things }) -> { update(state, place), setRuins(list), updateSmoke(dt, place) }
+//   things(): the drawn world-ground things (render/world_ground.js), to size the fire to the building as drawn
+import { createBuildingFire, specOfThing, specOfFootprint } from './building_fire.js';
 import { createParticles, SHAPE } from './vfx.js';
 import * as THREE from 'three';
 import { groundY } from '../castle_height.js';
+import { VIEW_DIR } from './iso.js';
 
-export function createStructureFire({ scene }) {
-  const burning = new Map();
-  // 2026-11-13: a warm light pool on the ground round each fire (added light, soft edge)
+export function createStructureFire({ scene, lights = null, things = () => [] }) {
+  const fire = createBuildingFire({ scene, lights });
+  const pools = new Map();
+  // a warm light pool on the ground round each fire (added light, soft edge, 2026-11-13)
   let glowMap = null;
   const glowTex = () => { if (glowMap) return glowMap; const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.45, 'rgba(255,255,255,0.35)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return glowMap = new THREE.CanvasTexture(cv); };
-  function drop(key) { const m = burning.get(key); if (!m) return; scene.remove(m); m.material.dispose(); if (m.userData.pool) { scene.remove(m.userData.pool); m.userData.pool.geometry.dispose(); m.userData.pool.material.dispose(); } burning.delete(key); }
+  function drop(key) { fire.drop(key); const p = pools.get(key); if (p) { scene.remove(p); p.geometry.dispose(); p.material.dispose(); pools.delete(key); } }
+  // the drawn building at a structure: the biggest thing whose footprint middle lies within its radius
+  function thingFor(s) {
+    let best = null, size = 0;
+    for (const t of things() || []) {
+      if (!t?.mesh || t.decal) continue;
+      const c = t.mesh.position, cy = c.y - (t.lift || 0), gx = c.x - VIEW_DIR.x * cy / VIEW_DIR.y, gz = c.z - VIEW_DIR.z * cy / VIEW_DIR.y;
+      const w = Math.abs(t.mesh.scale.x);
+      if ((gx - s.x) ** 2 + (gz - s.z) ** 2 < Math.max(2, (s.r || 4) * .6) ** 2 && w > size) { best = t; size = w; }
+    }
+    return best;
+  }
   function update(state, place) {
     const list = place === 'world' ? (state.frontier?.structures || []).filter(s => s.fire) : [];
     const want = new Set(list.map(s => s.key));
-    for (const key of [...burning.keys()]) if (!want.has(key)) drop(key);
+    for (const key of fire.keys()) if (!want.has(key)) drop(key);
     for (const s of list) {
-      if (burning.has(s.key)) continue;
-      const mesh = createGroundFirePatch(s.x, s.z, Math.max(2.5, Math.min(7, s.r || 4)), (s.x * 7 + s.z * 13) % 97, 1);   // soft: muted and see-through (2026-11-13)
-      const r = Math.max(2.5, Math.min(7, s.r || 4)), pool = new THREE.Mesh(new THREE.CircleGeometry(r * 1.7, 32), new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xdb7a3d, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false }));
-      pool.rotation.x = -Math.PI / 2; pool.position.set(s.x, (0.1)+groundY(s.x, s.z), s.z); pool.renderOrder = 99804; scene.add(pool); mesh.userData.pool = pool;
-      scene.add(mesh); burning.set(s.key, mesh);
+      if (fire.has(s.key)) continue;
+      const r = Math.max(1.5, Math.min(9, s.r || 4)), t = thingFor(s);
+      const spec = t ? specOfThing(t) : specOfFootprint(s.x, s.z, r * .8);
+      spec.a = Math.min(spec.a, r);
+      fire.add(s.key, spec);
+      const pool = new THREE.Mesh(new THREE.CircleGeometry(spec.a * 2.4, 32), new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xdb7a3d, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false }));
+      pool.rotation.x = -Math.PI / 2; pool.position.set(spec.x + spec.a * .5, 0.1 + groundY(spec.x, spec.z), spec.z + spec.a * .5); pool.renderOrder = 99804; scene.add(pool); pools.set(s.key, pool);
     }
   }
   // 7c (2026-11-12): the smoke over a ruin moves. Slow grey puffs rise and drift from every ruined building in the
@@ -41,6 +59,7 @@ export function createStructureFire({ scene }) {
       }
     } else owed = 0;
     smoke.update(dt);
+    fire.update(dt, place === 'world');
   }
   return { update, setRuins, updateSmoke };
 }

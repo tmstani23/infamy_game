@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createBuildingFire, specOfThing } from './building_fire.js';
 import { CAM_QUAT, CAM_UP, VIEW_DIR } from './iso.js';
 import { shared, FOG_QUAD } from './shading.js';
 import { groundY } from '../castle_height.js';
@@ -162,34 +163,18 @@ export function createGroundFirePatch(x,z,radius,seed=1,soft=0) {
   mesh.frustumCulled=false;mesh.renderOrder=99805;
   return mesh;
 }
+// 2026-12-03 (the user): the raid fire is the painted base fire (render/building_fire.js), like every burning building;
+// the shader fire above stays for createGroundFirePatch (shakedown ground fires).
 export function createHQFire({ scene, things, lights }) {
-  const burning = new Map(), quad = new THREE.PlaneGeometry(1, 1);
+  const fire = createBuildingFire({ scene, lights });
   function update(state) {
-    for (const [id, fire] of burning) if (!(state.hqRaids?.[id]?.suppressedUntil > state.tick)) {
-      scene.remove(fire.mesh);
-      fire.thing.extras.splice(fire.thing.extras.indexOf(fire.mesh), 1);
-      fire.mesh.material.dispose();
-      if (lights) lights.splice(lights.indexOf(fire.light), 1);
-      burning.delete(id);
-    }
+    for (const id of fire.keys()) if (!(state.hqRaids?.[id]?.suppressedUntil > state.tick)) fire.drop(id);
     for (const [id, r] of Object.entries(state.hqRaids || {})) {
-      if (r.suppressedUntil <= state.tick || burning.has(id)) continue;
+      if (r.suppressedUntil <= state.tick || fire.has(id)) continue;
       const thing = things.find(t => t.building === Number(id.slice(1)));
-      if (!thing) continue;
-      const w = Math.abs(thing.mesh.scale.x), h = Math.abs(thing.mesh.scale.y);
-      const mesh = new THREE.Mesh(quad, fireMaterial(w / h, fireSources(w / h), Math.random() * 10));
-      mesh.quaternion.copy(CAM_QUAT);
-      mesh.scale.set(w * PAD_W, h * PAD_H, 1);
-      mesh.position.copy(thing.mesh.position).addScaledVector(CAM_UP, h * (PAD_H - 1) / 2);
-      mesh.frustumCulled = false;
-      thing.extras.push(mesh); scene.add(mesh);
-      // a flickering orange light on the building and the ground round it
-      const c = thing.mesh.position;
-      ground.set(c.x - VIEW_DIR.x * c.y / VIEW_DIR.y, 2, c.z - VIEW_DIR.z * c.y / VIEW_DIR.y);
-      const light = { pos: ground.clone(), radius: Math.max(8, w * 0.9), color: new THREE.Color(1, 0.38, 0.1), fire: true, seed: Math.random() * 10 };
-      if (lights) lights.push(light);
-      burning.set(id, { thing, mesh, light });
+      if (thing) fire.add(id, specOfThing(thing));
     }
+    fire.update(null, true);
   }
   return { update };
 }

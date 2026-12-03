@@ -116,7 +116,8 @@ Island ground, props and trails are painted by the layered procedure in [world_p
 | File | Job |
 |---|---|
 | `draw_order.js` | Draw order for the street: cached sort of static scenery, only moving things re-sorted each frame (`game/tools/test_draw_sort.mjs`). `main.js` keeps a lean previous-tick snapshot for smoothing. |
-| `hq_fire.js` | Animated flames on a raided HQ. |
+| `building_fire.js` | Painted building fire (2026-12-03): thin painted flames on the camera-facing footprint edges (tallest at the front corner), small roof licks, smoke, sparks, firelight. Used by torched war structures, the HQ raid fire and the hall burn. |
+| `hq_fire.js` | HQ raid fire (uses building_fire.js, 2026-12-03); its old shader fire remains only for createGroundFirePatch (shakedown ground fires). |
 | `view.js` | Foot ring colours per unit category. Owns the scene, camera (follows the hero; arrow keys pan it, Home snaps back; screen-only, not game state), zoom, day/night; draws the state each frame. |
 | `scenery.js` | Ground blend and the painted building/prop cut-outs on invisible footprint boxes; draw order sorting. |
 | `characters.js` | 8-direction sprite sheets for units, weapon glow quad; `dispose()` frees units that leave the map. `INDOOR_SIZE` sets the indoor draw scale (now 1). |

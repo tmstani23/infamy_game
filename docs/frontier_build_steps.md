@@ -2384,7 +2384,7 @@ A war is a classic RTS match fought around one enemy town. The hero plants a war
 - **Siege:** field cannon and wooden cannon are already rigged and exported; fire-bomb throwers are new.
 - **Second specials:** kunoichi, Gatling gun and crew, dog handler plus a Tosa dog run and bite clip and a dust puff.
 - **Town halls:** tier 1 art, clan castles, Shinobi buildings.
-- Fire effects follow the existing HQ fire look (many small thin flames, `game/src/render/hq_fire.js`).
+- Fire effects use the painted building fire (`game/src/render/building_fire.js`, 2026-12-03).
 
 - Minimum concept prompts for the war art: `assets/image_prompts.md` (War concept prompts) (6 Tencent models, sashimono item, camp building sheet, palisade pieces, war banner); everything else reuses existing art.
 ### F6 war rules (2026-11-10)
@@ -2466,7 +2466,7 @@ Mockups before each new panel (camp panel, war chest, queues, action bar ability
    - Idle workers: an idle worker carrying a load, with no job and no order, walks it to the nearest drop-off.
    - Gates in a war: a town's gates stop the attacker; a camp's gates stop the defender; a broken gate is a gap. Outside a war gates are open to all.
    - Camp palisade (5 timber a piece, a piece every 3.2 along the line, line placement) and gate (40 timber, two pieces long).
-   - Health bars over damaged structures (src/structure_bars.js); fire patches (render/structure_fire.js). No damage numbers.
+   - Health bars over damaged structures (src/structure_bars.js); painted base fires (render/structure_fire.js via building_fire.js; 2026-12-03 replaced the centre ground patch that floated mid-wall). No damage numbers.
    - Ruin art: tools/add_ruins_art.py cuts ruin_wall, ruin_gate, ruin_palisade, ruin_palisade_gate, ruin_house, ruin_hall, ruin_watchtower, ruin_tent from ruined_buildings1_cut.png (made by tools/key_checker_sheet.py); `townArt._ruin` maps them; other ruins show burned_ruin.
    - Tests: tools/test_structures.mjs, tools/test_gates.mjs.
    - Open: ranged hits on structures show no projectile; fire-bomb throwers, cannons and Gatling as trained units (7); the long-distance island route graph does not know about gates; ruins and breaches after a war (8a); ruin wall and gate facing not checked by eye.
@@ -2511,11 +2511,11 @@ Mockups before each new panel (camp panel, war chest, queues, action bar ability
    - Tests: tools/test_war_morale.mjs, tools/test_war_end.mjs.
    - Look of a hall being taken (2026-11-15):
    - src/render/hall_channel_fx.js, drawn over the ruined hall while a channel runs; it grows with the channel.
-   - Burn, and the defender taking a war camp hall: the HQ fire shader (render/hq_fire.js). Base fires come first, then the whole ruin.
+   - Burn, and the defender taking a war camp hall: the painted building fire (render/building_fire.js, 2026-12-03): the front corner catches first, runs along the walls, roof last. Base fires come first, then the whole ruin.
    - Sack: mostly smoke with small base fires; after a sack they die down over 40 s.
    - Capture: the attacker's war banner in his clan colour tilts up from lying flat to upright on the ruin. It stays on a captured town's ruined hall until the hall is rebuilt.
    - A ring at the channelling hero's feet fills with the channel.
-   - Fires: the biggest flames are always round the base of a building, smaller ones on the roof (hq_fire.js fireSources; this also applies to the HQ raid fire).
+   - Fires: the biggest flames are always round the base of a building, smaller ones on the roof (building_fire.js height envelope; this also applies to the HQ raid fire).
    - Snapshot (sim_snapshot.js): wars carry lastTown for the attacker's view and the last few ended wars (history); a foreign captured town carries captured.
    - War camp stable (2026-11-14): tabs Train and Yours; Take out, Recall (camp stable counts when nearest; stored.town 'war:<war id>'), Recall all; makes none and adds no room. At war end, camp-stored and empty attacker mounts within rules.garage.warArea (900) go to the nearest town stable (or the capital stable). War cavalry horses never count toward stable room and are not listed as your horses. Test tools/test_war_camp_stable.mjs.
    - Builders: a build order puts at most war.builderCap (4) workers on one site or hall upgrade, the nearest of those sent; repair and douse have no cap; bot camps still send war.builders.

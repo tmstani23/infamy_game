@@ -173,7 +173,7 @@ The building panel exposes Raid, status, protection and rewards. Existing raid a
 
 - Victory exit: 2.5 s after a won raid (HQ or business) the raiders are put out of the building.
 - Every clan sees an alert "X successfully raided Y's HQ" / "...Y's business".
-- Raid fire (`render/hq_fire.js`, `shading.js`, `view.js`): Approved look for the burning HQ.
+- Raid fire (`render/hq_fire.js`, `shading.js`, `view.js`): Approved look for the burning HQ. 2026-12-03: replaced by the painted building fire (render/building_fire.js); same rules: thin flames, biggest at the base.
 - Shinobi bot: a badly hurt leader stays inside the HQ during a raid and heals to 80% (no doorway flicker).
 - Shinobi bot sends all its crew to defend a War Lantern at its HQ (`ninja_bot.js`).
 - Fire: flame-lick particles added (`hq_fire.js`).

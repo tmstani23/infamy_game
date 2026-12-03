@@ -16,7 +16,7 @@
 //   thingAt(key): the world-ground thing drawing a town prop (render/world_ground.js), artThing(prop): a new one
 import * as THREE from 'three';
 import { CAM_QUAT, CAM_UP, CAM_RIGHT, VIEW_DIR } from './iso.js';
-import { fireMaterial, fireSources, ROOF_SOURCES, PAD_W, PAD_H } from './hq_fire.js';
+import { createBuildingFire, specOfThing } from './building_fire.js';   // 2026-12-03: the painted base fire (was hq_fire.js shader fire)
 import { groundY } from '../castle_height.js';
 import { outlineMaterial } from './shading.js';
 import { drawCrest } from './banners.js';
@@ -60,7 +60,8 @@ function dyedBanner(src, color, faction) {
 }
 
 export function createHallChannelFx({ scene, lights = null, thingAt = () => null, artThing = () => null, seconds = () => 60 }) {
-  const active = new Map();   // key -> { thing, fire, full, banner, ring, light, look, edge, self }
+  const active = new Map();   // key -> { thing, fire, banner, ring, light, look, edge, self }
+  const flames = createBuildingFire({ scene, lights });
   let takeable = () => [];   // [{ war, side }]: halls the player's hero can take now (main.js, from war morale)
   const ground = new THREE.Vector3();
   // the ruined hall of a war side as drawn: its world-ground key (render/world_ground.js 'town:' + town_props key)
@@ -99,7 +100,8 @@ export function createHallChannelFx({ scene, lights = null, thingAt = () => null
   }
   function drop(key) {
     const a = active.get(key); if (!a) return;
-    for (const m of [a.fire, a.banner?.mesh]) if (m) { scene.remove(m); const i = a.thing.extras.indexOf(m); if (i >= 0) a.thing.extras.splice(i, 1); m.material.dispose(); }
+    if (a.fire) flames.drop(key);
+    for (const m of [a.banner?.mesh]) if (m) { scene.remove(m); const i = a.thing.extras.indexOf(m); if (i >= 0) a.thing.extras.splice(i, 1); m.material.dispose(); }
     if (a.ring) { scene.remove(a.ring); a.ring.geometry.dispose(); a.ring.material.dispose(); }
     if (a.light && lights) { const i = lights.indexOf(a.light); if (i >= 0) lights.splice(i, 1); }
     if (a.edge) { scene.remove(a.edge); const i = a.thing.extras.indexOf(a.edge); if (i >= 0) a.thing.extras.splice(i, 1); a.edge.material.dispose(); }
@@ -111,17 +113,8 @@ export function createHallChannelFx({ scene, lights = null, thingAt = () => null
     const a = { thing, look: want.look };
     const w = Math.abs(thing.mesh.scale.x), h = Math.abs(thing.mesh.scale.y);
     if (want.look !== 'capture' && want.look !== 'pulse') {
-      a.full = fireSources(w / h);
-      a.fire = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), fireMaterial(w / h, a.full, (key.length * 7.3) % 10));
-      a.fire.quaternion.copy(CAM_QUAT);
-      a.fire.scale.set(w * PAD_W, h * PAD_H, 1);
-      a.fire.position.copy(thing.mesh.position).addScaledVector(CAM_UP, h * (PAD_H - 1) / 2);
-      a.fire.frustumCulled = false;
-      thing.extras.push(a.fire); scene.add(a.fire);
-      const c = thing.mesh.position;
-      ground.set(c.x - VIEW_DIR.x * c.y / VIEW_DIR.y, 2, c.z - VIEW_DIR.z * c.y / VIEW_DIR.y);
-      a.light = { pos: ground.clone(), radius: 1, color: new THREE.Color(1, 0.38, 0.1), fire: true, seed: key.length };
-      if (lights) lights.push(a.light);
+      flames.add(key, specOfThing(thing));   // its own flickering firelight comes with it
+      a.fire = true;
     }
     active.set(key, a);
     return a;
@@ -152,16 +145,12 @@ export function createHallChannelFx({ scene, lights = null, thingAt = () => null
     B.mesh.position.copy(B.foot).addScaledVector(CAM_RIGHT, pivotX + rx).addScaledVector(CAM_UP, ry);
   }
   // the fire grows with the channel: base fires first and biggest; on Burn the upper fires follow, smaller
-  function fire(a, want) {
-    const u = a.fire.material.uniforms.uSrc.value, burn = want.look === 'burn', f = want.frac, fade = want.fade ?? 1;
-    a.full.forEach((p, i) => {
-      const roof = i < ROOF_SOURCES, k = roof ? i / ROOF_SOURCES : (i - ROOF_SOURCES) / Math.max(1, a.full.length - ROOF_SOURCES);
-      const on = burn ? (roof ? f > 0.35 && k < (f - 0.35) / 0.55 : k < 0.3 + f) : (roof ? f > 0.45 && i % 7 < 2 && k < f - 0.35 : k < 0.3 + 0.7 * f);
-      const grow = (burn ? 0.35 + 0.65 * f : 0.4 + 0.3 * f) * fade;
-      if (on && grow > 0.03) u[i].set(p[0], p[1], p[2] * grow, p[3]); else u[i].set(0.5, -5, 0.05, 0);
-    });
-    a.fire.material.uniforms.uGrow.value = (burn ? 0.35 + 0.65 * f : 0.9 + 0.3 * f) * fade;
-    if (a.light) a.light.radius = Math.max(1, Math.abs(a.thing.mesh.scale.x) * (burn ? 0.3 + 0.6 * f : 0.4) * fade);
+  // burn: the front corner catches first, the fire runs out along the walls and onto the roof as the channel fills
+  // (biggest flames at the base, 2026-11-15); sack: low base fires and smoke that die down after the sack
+  function fire(key, want) {
+    const burn = want.look === 'burn', f = want.frac, fade = want.fade ?? 1;
+    flames.setLevel(key, burn ? .3 + .7 * f : .3 + .4 * f);
+    flames.setPower(key, (burn ? .35 + .65 * f : .4 + .25 * f) * fade);
   }
   // the channel ring at the hero's feet: fills clockwise as the channel runs
   function ring(a, want, state) {
@@ -215,12 +204,13 @@ export function createHallChannelFx({ scene, lights = null, thingAt = () => null
     for (const [key, w] of want) {
       const thing = thingAt(key); if (!thing) continue;
       const a = active.get(key) || build(key, thing, w);
-      if (a.fire) fire(a, w);
+      if (a.fire) fire(key, w);
       if (w.look === 'capture') banner(a, w, state);
       if (w.look === 'pulse') glow(a, 0.5 - 0.5 * Math.cos(now() * Math.PI * 2 / PULSE_SECONDS));
       else if (w.look === 'capture') { if (w.flare > 0) glow(a, 0, w.flare); else if (a.edge?.visible) endGlow(a); }
       ring(a, w, state);
     }
+    flames.update(null, place === 'world');
   }
   return { update, setTakeable: fn => { takeable = fn || (() => []); } };
 }

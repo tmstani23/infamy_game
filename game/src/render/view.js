@@ -686,7 +686,7 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
   // hit effects: damage numbers, trails, sparks, flash and lean, a little shake on kills near the hero
   const banners = createBanners({ scene });
   const hqFire = createHQFire({ scene, things, lights });
-  const structureFire = createStructureFire({ scene });
+  const structureFire = createStructureFire({ scene, lights, things: () => worldGround?.things() || [] });   // 2026-12-03: painted fire at the base (render/building_fire.js)
   const hallFx = createHallChannelFx({ scene, lights, thingAt: k => worldGround?.thingAt(k) || null, artThing: p => worldGround?.artThing(p) || null, seconds: () => hallSeconds });   // war 8a: taking a hall
   const campfireFx = createCampfireFx({ scene, lights, artThing: p => worldGround?.artThing(p) || null, emberSeconds: () => units?.rules?.campfire?.emberSeconds ?? 20 });   // world variety P1
   const fireSmokeFx = createFireSmokeFx({ scene, emberSeconds: () => units?.rules?.campfire?.emberSeconds ?? 20 });
