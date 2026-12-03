@@ -16,6 +16,7 @@ const EFFECT_NAMES = { charming:'Charming', rally: 'Rally', lantern: 'Red Lanter
 const DEBUFFS = new Set(['intimidated', 'snared', 'stunned']);
 import { hudIcon } from './hud_icons.js';
 import { setText } from './set_text.js';
+import { effectInfo, watchEffectIcons } from './effect_card.js';
 
 // Which unit the target frame shows (plain state, so Node can check it): a lone left-clicked unit
 // that isn't the hero's, else the hero's attack target or swing, else the Tab target
@@ -111,6 +112,13 @@ export function createUnitFrames({ game, units, catalog, crewInput, heroId, view
     send({ id: heroId, type: 'deployment', action: hunt?.target === target.id ? 'cancelAmbush' : 'armAmbush', target: target.id });
   });
   target.effects = document.createElement('div'); target.effects.className = 'effects'; target.c.appendChild(target.effects);
+  // hover card on the target's effects (effect_card.js, 2026-12-03); kit = that unit's clan hero abilities, for numbers a buff does not carry
+  watchEffectIcons(target.effects, icon => {
+    const e = game.state.entities[target.id], b = e?.buffs?.[icon.dataset.fx];
+    if (!b || b.until <= game.state.tick) return null;
+    const boss = e.type === 'hero' ? e : Object.values(game.state.entities).find(u => u.owner === e.owner && u.type === 'hero'), kit = Object.values((boss && game.stats?.base(boss)?.abilities) || {});
+    return { info: effectInfo(icon.dataset.fx, b, kind => kit.find(a => a?.kind === kind)), icon: hudIcon(icon.dataset.fx) };
+  });
   const effectStarts = new Map();
   const hover = frame('hover', 'uhover');
   hover.c.hidden = true;
@@ -155,7 +163,7 @@ export function createUnitFrames({ game, units, catalog, crewInput, heroId, view
         const remaining = Math.max(0, Math.min(100, (b.until - now) / effectStarts.get(key).total * 100));
         const fullName = b.hamstring ? 'Hamstring' : EFFECT_NAMES[name] || name;
         const seconds = Math.ceil((b.until - now) / 20);
-        return `<span class="effect ${DEBUFFS.has(name) ? 'debuff' : ''}" style="--remaining:${remaining}%" tabindex="0" role="img" aria-label="${fullName}, ${seconds} seconds remaining" title="${fullName}">${hudIcon(name)}<small>${seconds}</small></span>`;
+        return `<span class="effect ${DEBUFFS.has(name) ? 'debuff' : ''}" style="--remaining:${remaining}%" tabindex="0" role="img" aria-label="${fullName}, ${seconds} seconds remaining" data-fx="${name}">${hudIcon(name)}<small>${seconds}s</small></span>`;
       }).join('');
       if (f.effects._html !== html) { f.effects._html = html; f.effects.innerHTML = html; }   // last string, not innerHTML (SVG re-serialises)
     }

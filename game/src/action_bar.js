@@ -12,6 +12,7 @@ import { itemArt } from './item_detail.js';
 import { hudIcon } from './hud_icons.js';
 import { sharedKeybinds, SLOT_ACTION } from './keybinds.js';
 import { setText } from './set_text.js';
+import { effectInfo, passiveInfo, watchEffectIcons } from './effect_card.js';
 const keybinds = sharedKeybinds();   // key text follows rebinding (2026-11-12)
 
 // Usable items share ONE action-bar slot (key B, 2026-11-01): the first one carried shows
@@ -54,6 +55,15 @@ export function createActionBar({ root, game, units, heroId, tickRate, crewInput
   const el = (tag, cls, parent, text) => { const n = document.createElement(tag); n.className = cls; if (text) n.textContent = text; parent.appendChild(n); return n; };
 
   const buffs = el('div', 'buffs', root);
+  // hover card on each effect icon (effect_card.js, 2026-12-03): live numbers from the buff or passive, no duration (the icon shows it)
+  watchEffectIcons(buffs, icon => {
+    const h = hero(), key = icon.dataset.fx;
+    if (!h) return null;
+    if (key.startsWith('p:')) { const p = (game.stats?.passives(h) || []).find(q => q.id === key.slice(2)); return p && { info: passiveInfo(p), icon: hudIcon(p.id, p.icon === 'shield' ? 'shield' : 'passive') }; }
+    const b = game.state.entities[icon.dataset.eid]?.buffs?.[key];
+    if (!b || b.until <= game.state.tick) return null;
+    return { info: effectInfo(key, b, kind => Object.values(kit).find(a => a?.kind === kind)), icon: hudIcon(key) };
+  });
   const row = el('div', 'row', root);
   const koNotice = el('div', 'ko-notice', root);
   // frontier knockouts (fix list group E, 2026-11-30, sim/knockouts.js): the countdown and a Release button
@@ -277,14 +287,14 @@ export function createActionBar({ root, game, units, heroId, tickRate, crewInput
       const left = (b.until - t) / tickRate, timer = buffTimers.get(name);
       if (!timer || b.until > timer.until) buffTimers.set(name, { until: b.until, total: left });
       const active = buffTimers.get(name);
-      if (!shown[name] || b.until > shown[name].until) shown[name] = active;
+      if (!shown[name] || b.until > shown[name].until) shown[name] = { ...active, eid: e.id };
     }
     for (const [name, timer] of buffTimers) if (timer.until <= t) buffTimers.delete(name);
-    const passiveHtml = (game.stats?.passives(h) || []).map(p => `<span class="clan-passive ${p.active ? 'active' : ''}" tabindex="0" role="img" aria-label="${p.name}" title="${p.name}: ${p.status}. ${p.description}">${hudIcon(p.id, p.icon === 'shield' ? 'shield' : 'passive')}</span>`).join('');
-    const html = passiveHtml + Object.entries(shown).map(([n, { until, total }]) => {
+    const passiveHtml = (game.stats?.passives(h) || []).map(p => `<span class="clan-passive ${p.active ? 'active' : ''}" tabindex="0" role="img" aria-label="${p.name}: ${p.status}" data-fx="p:${p.id}">${hudIcon(p.id, p.icon === 'shield' ? 'shield' : 'passive')}</span>`).join('');
+    const html = passiveHtml + Object.entries(shown).map(([n, { until, total, eid }]) => {
       const left = Math.max(0, (until - t) / tickRate), pct = Math.max(0, Math.min(1, left / total));
       const name = BUFFS[n] || n;
-      return `<span class="buff ${n}" style="--remaining:${pct * 100}%" tabindex="0" role="img" aria-label="${name}, ${Math.ceil(left)} seconds remaining" title="${name}"><i></i><b aria-hidden="true">${hudIcon(n)}</b><small>${Math.ceil(left)}</small></span>`;
+      return `<span class="buff ${n}" style="--remaining:${pct * 100}%" tabindex="0" role="img" aria-label="${name}, ${Math.ceil(left)} seconds remaining" data-fx="${n}" data-eid="${eid}"><i></i><b aria-hidden="true">${hudIcon(n)}</b><small>${Math.ceil(left)}s</small></span>`;
     }).join('');
     // compare with the last string written: the browser re-serialises the SVG icons, so an innerHTML compare never matched (rebuilt every frame)
     if (buffs._html !== html) { buffs._html = html; buffs.innerHTML = html; }

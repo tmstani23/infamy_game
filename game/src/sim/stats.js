@@ -56,18 +56,21 @@ export function createStats({ state, units, roamers, territory, atHome, formatio
     const clan = state.clans[e.owner], result = [], regen = regeneration(e);
     if (clan?.faction === 'kuroda') result.push({ id: 'battle_hardened', name: 'Battle Hardened', icon: 'shield',
       description: `Street recovery is ${KURODA_FIELD_RECOVERY}× the normal rate while resting out of combat. Territory recovery bonuses still apply. HQ rest is separate.`,
-      active: regen.clan > 1 && regen.eligible && e.hp < e.maxHp, status: regen.clan > 1 && regen.eligible ? e.hp < e.maxHp ? 'Recovering' : 'Ready' : 'Rest to activate' });
+      active: regen.clan > 1 && regen.eligible && e.hp < e.maxHp, status: regen.clan > 1 && regen.eligible ? e.hp < e.maxHp ? 'Recovering' : 'Ready' : 'Rest to activate',
+      card: { big: `${KURODA_FIELD_RECOVERY}x street recovery`, lines: [regen.clan > 1 && regen.eligible ? e.hp < e.maxHp ? 'Recovering now.' : 'Ready.' : 'Rest out of combat to start.'] } });
     if (regen.camp) {   // resting at your own campfire (2026-12-01): shown only while seated, with the real rate
       const per = Math.round(regen.camp * 1000) / 10, full = Math.ceil(1 / (regen.camp + (units?.rules?.regenPerSecond || 0)));
       result.push({ id: 'campfire', name: 'Resting by the fire', icon: 'campfire', active: regen.eligible && e.hp < e.maxHp,
         description: `Seated at your own camp: +${per}% of max health a second on top of normal recovery, about ${full} s from empty to full. Your crew seated with you and your horses near the fire heal the same. Any hit breaks camp.`,
-        status: e.hp < e.maxHp ? `Healing +${per}% health a second` : 'Full health' });
+        status: e.hp < e.maxHp ? `Healing +${per}% health a second` : 'Full health',
+        card: { big: `+${per}% health/s`, lines: [`Full in about ${full} s.`, 'Ends if you stand or are hit.'] } });
     }
     if (clan?.kind === 'ninja') {
       const rules = stealthRules();
       result.push({ id: 'shadowcraft', name: 'Shadowcraft', icon: 'eye', active: !!e.hidden,
         description: `Concealment depends on movement and light. Observers require line of sight and a ${rules.viewAngle || 90}° forward cone. Running increases detection range. Smoke and Vanish have their own concealment rules.`,
-        status: e.hidden ? 'Concealed' : 'Revealed' });
+        status: e.hidden ? 'Concealed' : 'Revealed',
+        card: { big: e.hidden ? 'Concealed' : 'Revealed', lines: ['Running and light make you easier to see.'] } });
     }
     return result;
   }
