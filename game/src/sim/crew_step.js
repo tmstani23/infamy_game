@@ -5,7 +5,7 @@ import { stunned } from './kuroda.js';
 import { DOOR_RADIUS } from './game.js';
 import { nearRivalHQ } from './sector_patrol.js';
 import { bossAway } from './util.js';
-export function createCrewStep({ knockouts = null, gatling = { step: () => false }, firebomb = { step: () => false }, assignments, blockOffset, botExecute, businesses, clans, contracts, crewGoal, crewJobs, crewOut, crewTarget, deployment, diversion, doors, endAttack, engage, executeStep, fight, intents, leader, lootStep, moveTo, navOf, paths, rally, rifleman, rooms, sectorCleanup, sectorRecovery, sees, shakedown, shinobiAssignments, state, structures = () => null, sweep, swingStep, taunt }) {
+export function createCrewStep({ knockouts = null, castWalk = { step: () => false }, gatling = { step: () => false }, firebomb = { step: () => false }, assignments, blockOffset, botExecute, businesses, clans, contracts, crewGoal, crewJobs, crewOut, crewTarget, deployment, diversion, doors, endAttack, engage, executeStep, fight, intents, leader, lootStep, moveTo, navOf, paths, rally, rifleman, rooms, sectorCleanup, sectorRecovery, sees, shakedown, shinobiAssignments, state, structures = () => null, sweep, swingStep, taunt }) {
   // Crew with no sector duty (the hero group left behind, the lieutenant's idle crew) also walk out of a rival HQ
   // camping zone once its warning shows, then take their old order back (2026-11-20: 123 infamy from standing there)
   function freeCampingEscape(e, unit) {
@@ -53,6 +53,7 @@ export function createCrewStep({ knockouts = null, gatling = { step: () => false
     if (deployment.travelStep(e, unit)) return;
     if(crewJobs.step(e,unit))return;
     if (e.taunted && taunt.step(e, unit)) return;
+    if (castWalk.step(e, unit)) return;   // 2026-12-03: an asked-for special out of range: run up first (sim/cast_walk.js)
     if (gatling.step(e, unit)) return;   // war checkpoint 7-4: a Gatling crew sets up, fires and packs up on its own (sim/gatling.js)
     if (shakedown.step(e, unit) || sweep.step(e, unit)) return;
     if (sectorRecovery.step(e, unit)) return;

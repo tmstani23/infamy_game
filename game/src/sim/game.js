@@ -50,6 +50,7 @@ import { createGatling } from './gatling.js';   // war checkpoint 7-4: the Kurod
 import { createFireBomb } from './firebomb.js';   // war 7c-2: the Shinobi fire-bomb thrower's channelled bomb
 import { createDogs } from './dogs.js';   // war checkpoint 7-3: the Yakuza dog handler
 import { createTaunt } from './taunt.js';
+import { createCastWalk } from './cast_walk.js';   // 2026-12-03: casters run into range of an asked-for special
 import { specialCommand } from './special_cast.js';
 import { createSectorRecovery } from './sector_recovery.js';
 import { createShinobiIntelligence } from './shinobi_intelligence.js';
@@ -403,6 +404,8 @@ export function createGame(options) {
   const firebomb = createFireBomb({ state, units, vision, hit: (...a) => hit(...a), hostile: (a, b) => hostile(a, b), allowed: (a, b) => attackAllowed(a, b), reveal: (e, v) => stealth.reveal(e, v), structures: () => frontier?.structures,
     clearCombat: e => { delete e.swing; delete e.execute; delete e.attackTarget; delete paths[e.id]; if (fight[e.id]) delete fight[e.id].target; } });
   const dogs = createDogs({ state, units, vision, spawn: (...a) => spawn(...a), hit: (...a) => hit(...a), hostile: (a, b) => hostile(a, b), allowed: (a, b) => attackAllowed(a, b), reveal: (e, v) => stealth.reveal(e, v) });
+  const castWalk = createCastWalk({ state, moveTo: (...a) => moveTo(...a), paths, foe: (a, t) => t.type !== 'civilian' && !t.cop && hostile(a, t) && sees(a, t),
+    structureAt: (a, x, z) => a.place === 'world' ? frontier?.structures?.at?.(a.owner, x, z, 3) ?? null : null, clearLine: (a, b) => navOf(a.place)?.clearLine(a.x, a.z, b.x, b.z) ?? true });
   const gatling = createGatling({ state, units, vision, paths, hit: (...a) => hit(...a), moveTo: (...a) => moveTo(...a), hostile: (a, b) => hostile(a, b), allowed: (a, b) => attackAllowed(a, b), reveal: (e, v) => stealth.reveal(e, v), clearLine: (a, b) => navOf(a.place)?.clearLine(a.x, a.z, b.x, b.z) ?? true });
   const taunt = createTaunt({ state, vision, rulesFor:e=>units.types[e?.type]?.taunt, engagementTarget:e=>crewTarget(e), reveal:(e,v)=>stealth.reveal(e,v),allowed:(a,b)=>attackAllowed(a,b)&&sees(a,b), hostile: (a, b) => hostile(a, b), addBuff: (e, name, seconds, extra) => addBuff(e, name, seconds, extra),
     attackStep: (e, unit, t) => { if (!swingStep(e, unit)) engage(e, unit, t); }, fightTarget: id => fight[id]?.target, rules: units?.types?.yakuza_enforcer?.taunt,
@@ -1255,7 +1258,7 @@ export function createGame(options) {
           const who = (c.units || []).filter(id => { const u = state.entities[id]; return u?.owner === e.owner && u.castReq?.until > state.tick && u.castReq.x === c.x && u.castReq.z === c.z; });
           let best = null, bd = 4;
           for (const t of who.length ? Object.values(state.entities) : []) { const a = state.entities[who[0]]; if (t.dead || t.downed || t.owner === e.owner || t.place !== a.place || t.type === 'civilian' || t.cop || !hostile(a, t)) continue; const d = Math.hypot(t.x - c.x, t.z - c.z); if (d < bd) { bd = d; best = t; } }
-          if (best) giveOrder(e, { id: e.id, type: 'order', kind: 'attack', target: best.id, units: who }); else for (const id of who) delete state.entities[id].castReq;
+          if (best) giveOrder(e, { id: e.id, type: 'order', kind: 'attack', target: best.id, units: who, keepCast: true }); else for (const id of who) delete state.entities[id].castReq;
         }
       }
       if (c.type === 'unstuck') unstuck.command(e);   // a stuck hero back to his hideout (sim/unstuck.js)
@@ -1580,7 +1583,7 @@ export function createGame(options) {
   const lootExecute = createLootExecute({ items:itemServices, AGGRO, LOOT_REACH, addHeat, anchorOf, civ, cop, deployment, downedFoe, fight, freeSlot, heatFor, hostile, lootable, manualCrew, moveTo, paths, police, removeUnit, resumable, rewards, rng, secs, sees, state, units });
   let wadeGrid = null;
   const crewOrders = createCrewOrders({ wadeNav: e => relics?.wades(e) ? (wadeGrid ||= areas?.wadeNav?.() || null) : null, generalOrder: (hero, u) => !!u.warTroop && !!frontier?.warGeneral?.runs(frontier.war.byId(u.warTroop), hero.owner), gateNav: e => frontier?.structures?.gateNav(e) || null, roomOf, clans, contracts, crewJobs, deployment, doors, endAttack, fair, fight, manualCrew, nav, navOf, paths, rally, resumable, rooms, rules: units?.rules, sees, state, stats, tryMove });
-  const crewSteps = createCrewStep({ knockouts, gatling, firebomb, assignments, blockOffset, botExecute, businesses, clans, contracts, crewGoal, crewJobs, crewOut, crewTarget, deployment, diversion, doors, endAttack, engage, executeStep, fight, intents, leader, lootStep, moveTo, navOf, paths, rally, rifleman, rooms, sectorCleanup, sectorRecovery, sees, shakedown, shinobiAssignments, state, structures: () => frontier?.structures, sweep, swingStep, taunt });
+  const crewSteps = createCrewStep({ knockouts, castWalk, gatling, firebomb, assignments, blockOffset, botExecute, businesses, clans, contracts, crewGoal, crewJobs, crewOut, crewTarget, deployment, diversion, doors, endAttack, engage, executeStep, fight, intents, leader, lootStep, moveTo, navOf, paths, rally, rifleman, rooms, sectorCleanup, sectorRecovery, sees, shakedown, shinobiAssignments, state, structures: () => frontier?.structures, sweep, swingStep, taunt });
   const combat = createCombat({ knockouts, decide, shelter: (t, d, a) => omnibus?.shelter(t, d) || ships?.shelter(t, d, a) || (frontier?.garrison?.shelter(t, d, a) ?? false), onDefeat:(a,t)=>{if(t.wildlife)return;itemServices.defeat(a,t);worldCamps.defeated(a,t);}, clearShot:(a,b)=>(navOf(a.place)?.clearLine(a.x,a.z,b.x,b.z)??true)&&!relics.smokeBlocks(a,b), options, BACKUP_RANGE, LOCK_RANGE, RETALIATE_SECONDS, AGGRO, LEASH, atHome, attackAllowed, bandits: { provoke: (t, c) => t.wildlife ? wildAnimals?.provoke(t, c) : bandits.provoke(t, c), killed: (a, t) => t.wildlife ? wildAnimals?.killed(a, t) : bandits.killed(a, t) }, civ, clans, contracts, cop, diversion, fair, fight, freeSlot, heatFor, hostile, intents, kuroda, leader, moveTo, nav, paths, police, reachOf, rewards, rifleman, secs, sees, state, stats, stealth, territory, units, wild });
   if(district.buildings.some(b=>b.art==='blacksmith'))itemServices.initialize();
   // --- Save and load (sim/save.js, frontier F1; audit in to_delete/_chk/save_audit.md) ---

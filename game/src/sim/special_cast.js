@@ -54,8 +54,9 @@ export function specialOf(units, e) {
 const usable = e => e && !e.dead && !e.downed && !e.jailed && !e.garrison && !e.aboard;
 const able = (S, state, e) => !S.able || S.able(state, e);
 // the wanted cast of a unit right now (or null); the ability modules call this
-export const castWanted = (state, e) => e?.castReq && e.castReq.until > (state.tick ?? 0) ? e.castReq : null;
-export const autoOn = e => e?.autoCast !== false;
+// 2026-12-03: a caster still walking into range (sim/cast_walk.js) has no wanted cast yet and casts nothing on its own
+export const castWanted = (state, e) => e?.castReq && e.castReq.until > (state.tick ?? 0) && !e.castReq.walking ? e.castReq : null;
+export const autoOn = e => e?.autoCast !== false && !e?.castReq?.walking;
 // of two targets the one nearer the asked-for spot; no spot = keep the module's own choice
 export const nearerToCast = (req, a, b) => !Number.isFinite(req?.x) ? null : Math.hypot(a.x - req.x, a.z - req.z) <= Math.hypot(b.x - req.x, b.z - req.z) ? a : b;
 
@@ -82,7 +83,7 @@ export function specialCommand({ state, units, shipGuns = null }, hero, c) {
       n++; continue; }
     if (!usable(e) || !able(S, state, e) || S.readyAt(e) > now) continue;
     if (S.targeted && !spot) continue;
-    if (!S.ship && castWanted(state, e)) continue;   // already asked: the next press takes the next unit (a ship gun takes a new aim)
+    if (!S.ship && e.castReq?.until > now) continue;   // already asked (or walking to cast): the next press takes the next unit (a ship gun takes a new aim)
     const d = spot ? Math.hypot(e.x - c.x, e.z - c.z) : n++;   // no spot: listed order
     if (d < bd) { bd = d; best = e; }
     if (spot && all != null && d <= all) inReach.push(e);
@@ -90,7 +91,8 @@ export function specialCommand({ state, units, shipGuns = null }, hero, c) {
   if (typeof c.auto === 'boolean') return n;
   if (!best) return 0;
   if (S.ship) { const list = inReach.length ? inReach : [best]; for (const e of list) (e.gunReq ||= {})[c.ability] = { x: c.x, z: c.z, until: now + CAST_WAIT_TICKS }; return list.length; }   // each gun its own aim
-  best.castReq = S.targeted ? { x: c.x, z: c.z, until: now + CAST_WAIT_TICKS } : { until: now + CAST_WAIT_TICKS };
+  // out of range, the caster runs up first (sim/cast_walk.js, 2026-12-03)
+  best.castReq = S.targeted ? { x: c.x, z: c.z, until: now + CAST_WAIT_TICKS, ability: c.ability } : { until: now + CAST_WAIT_TICKS, ability: c.ability };
   return 1;
 }
 // counts for the ability row: { have, ready, auto, nextReadyAt } of these unit ids

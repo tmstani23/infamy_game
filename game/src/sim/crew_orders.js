@@ -135,6 +135,7 @@ export function createCrewOrders({ generalOrder = () => false, gateNav = () => n
       if (pts?.length) { shared = pts; groupLegs.set(groupId, [{ tick: state.tick, from: [lead.x, lead.z], pts }]); if (groupLegs.size > 64) groupLegs.delete(groupLegs.keys().next().value); }
     }
     crew.forEach((u, k) => {
+      if (!c.keepCast) delete u.castReq;   // 2026-12-03: any order calls off a special still waiting or walking into range (sim/cast_walk.js)
       if(crewJobs?.intercept(u,c))return;
       manualCrew(u);
       if(c.kind==='attack')allowCharmAttack(u,state.entities[c.target],state);
