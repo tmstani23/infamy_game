@@ -537,6 +537,16 @@
   .channel.taunting { background: #2c1407; border-color: #bf6b28; }
   .channel.taunting i { background: linear-gradient(#ffc071, #cf531c); }
   .channel.taunting span { color: #ffc78c; text-shadow: 0 0 5px #c84d17, 0 1px 2px #000; }
+  /* revive (2026-12-03): muted jade fill in a dark lacquer trough, antique brass rails and end blocks, Lantern serif label */
+  .channel.reviving { width: 96px; height: 7px; border-radius: 0; border: 2px solid #140d06; background: repeating-linear-gradient(90deg, #ffffff06 0 1px, transparent 1px 3px), linear-gradient(#111814, #1a2420 70%, #121a16); box-shadow: 0 0 0 1px #6e5430, 0 0 0 2px #0a0603, 0 0 8px 3px #ffaa5024, 0 0 10px 3px #00000090, inset 0 2px 3px #000, inset 0 -1px 0 #2a3a3250; }
+  .channel.reviving::before, .channel.reviving::after { content: ''; position: absolute; top: 50%; width: 4px; height: 13px; background: linear-gradient(90deg, #4a3418, #8a6a3a 40%, #5c4526); border: 1px solid #0a0603; box-shadow: inset 0 1px 0 #d8b87a80, inset 0 -2px 0 #2a1c0c; transform: translate(-50%, -50%); z-index: 2; }
+  .channel.reviving::before { left: -3px; }
+  .channel.reviving::after { left: calc(100% + 3px); }
+  .channel.reviving i { position: relative; box-shadow: inset 0 1px 0 #cfe6d670, inset 0 -1px 0 #0e2418; background: repeating-linear-gradient(100deg, #ffffff08 0 2px, transparent 2px 5px), linear-gradient(#8fb59c 0, #5f8a72 40%, #2f5442 100%); }
+  .channel.reviving i::after { content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: 1px; background: #cfe8da; filter: blur(.4px); box-shadow: 0 0 2px 1px #8fc0a060; }
+  .channel.reviving em { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), #5c452680 calc(25% - 1px) 25%); pointer-events: none; }
+  .channel.reviving span { top: -17px; font: 800 13px/1 var(--ln-font, Georgia, serif); font-variant: small-caps; letter-spacing: .06em; color: #efe2c2; text-shadow: 0 0 2px #000, 0 1px 2px #000, 0 0 8px #3a2408, 0 0 6px #000; }
+  .channel.reviving span b { position: static; font: 600 10px/1 var(--ln-font, Georgia, serif); font-variant: normal; font-variant-numeric: tabular-nums; letter-spacing: 0; color: #a89164; opacity: .85; margin-left: 6px; }
   .shakedown-text { position:absolute; left:0; top:0; pointer-events:none; font:900 12px/1.3 system-ui,sans-serif; letter-spacing:.08em; white-space:nowrap; text-shadow:0 2px 3px #000,0 0 8px #70220c; padding:4px 7px; border-radius:3px; background:#180b08bf; }
   /* heat gauge (src/heat_badge.js); --k = heat / 100, capped at 1 */
   #heat { --k: 0; position: fixed; right: 18px; bottom: 18px; width: 120px; height: 120px; pointer-events: none;
