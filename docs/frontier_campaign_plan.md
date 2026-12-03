@@ -1092,7 +1092,7 @@ Goal cards (sim/campaign_goals.js), first town only, after Give him his orders; 
 - Military quarter no room (military_plot.js): the message names the cause: "No room for a military quarter: <cause>. Paint a Military zone to pick a spot". Causes: blocked cells counted by kind (buildings, reserved, work camps, cliffs, rail, lanes), "the free ground is in small pieces, no WxH block fits", or "no road can reach a free block". It tries again every war.general.plot.retryReviews governor reviews (default 12) at the same tier; the message clears when the player paints his own Military zone.
 - Town hall art: town_hall_2 shear 0.12, town_hall_3 shear 0.24 (turned to sit on the grid). geometry.js artItem now passes shear on to placePiece (before, no art.json shear had any effect); the 17 other stored values are renamed shearOff (not applied) until decided.
 - Stock hover: grouped by kind ("31 farm plots, 1.0/s, all working"), rounded, short header, at most 8 lines.
-- Ships (2026-12-03): the land army never marches at ships or troops aboard, nor at enemies under a warship's guns. A defender inside a warship's deck Gatling reach (24 + 5 + 4) pulls back 10 beyond it, unless landed enemies stand within war.spot.range.
+- Ships (2026-12-03): the land army never marches at ships or troops aboard, nor at enemies under a warship's guns. Defenders inside a warship's deck Gatling reach (28.8 + 5 + 4) fall back together to one spot out of reach, unless landed enemies are within war.spot.range; the land army never targets ships or troops aboard.
 
 ## Campfires (world variety P1, 2026-11-26)
 Code: sim/campfire.js (numbers in data/units.json campfire), render/campfire_fx.js, test tools/test_campfire.mjs.

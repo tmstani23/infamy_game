@@ -163,15 +163,28 @@ export function createGeneralBrain(game, { clan }) {
     // (those who spot them fight them by the usual rule, war.spot).
     const GG = W().ships?.guns?.deckGatling, gunReach = (GG?.range ?? 24) + (GG?.spotRadius ?? 5) + 4, spot = W().spot?.range ?? 20;
     const gunships = Object.values(state.entities).filter(v => v.ship && v.owner === w.attacker && v.place === 'world' && !v.dead && !v.rout && (W().ships?.kinds?.[v.warUnit]?.guns || []).includes('deckGatling'));
+    // 2026-12-03 later ("big lag after unloading ... 3 sec stutters"): one shared spot the troops can walk to (the hall,
+    // or past it when the hall is under the guns), one order for all of them, and no new order while a troop already
+    // heads for a spot out of reach; an order each, to a spot straight away from the ship (often water or a wall),
+    // cost a failed route search per troop at every review.
+    const underGuns = e => gunships.find(v => Math.hypot(v.x - e.x, v.z - e.z) < gunReach);
+    let safe = null;
     if (gunships.length) {
-      const under = e => gunships.find(v => Math.hypot(v.x - e.x, v.z - e.z) < gunReach), back = new Set();
-      for (const e of mine) {
-        const v = under(e); if (!v || foes.some(f => Math.hypot(f.x - e.x, f.z - e.z) <= spot)) continue;
-        back.add(e.id);
-        const d = Math.hypot(e.x - v.x, e.z - v.z) || 1, x = Math.round(v.x + (e.x - v.x) / d * (gunReach + 10)), z = Math.round(v.z + (e.z - v.z) / d * (gunReach + 10));
-        if (far(e, x, z, 12)) out.push(order({ kind: 'station', units: [e.id], x, z }));
+      const v0 = underGuns(t);
+      if (!v0) safe = { x: Math.round(t.x), z: Math.round(t.z) };
+      else { const d = Math.hypot(t.x - v0.x, t.z - v0.z) || 1, q = game.areas?.nav?.nearestFree?.(v0.x + (t.x - v0.x) / d * (gunReach + 10), v0.z + (t.z - v0.z) / d * (gunReach + 10));
+        if (q && !underGuns({ x: q[0], z: q[1] })) safe = { x: Math.round(q[0]), z: Math.round(q[1]) }; }
+      if (safe) {
+        const back = new Set(), ids = [];
+        for (const e of mine) {
+          if (!underGuns(e) || foes.some(f => Math.hypot(f.x - e.x, f.z - e.z) <= spot)) continue;
+          back.add(e.id);
+          if (e.order?.kind !== 'station' || !Number.isFinite(e.order.x) || underGuns(e.order)) ids.push(e.id);
+        }
+        if (ids.length) out.push(order({ kind: 'station', units: ids, x: safe.x, z: safe.z }));
+        mine = mine.filter(e => !back.has(e.id));
       }
-      mine = mine.filter(e => !back.has(e.id)); foes = foes.filter(f => !under(f));
+      foes = foes.filter(f => !underGuns(f));
       if (!mine.length) return;
     }
     // an attacker with no troops left: a lone hero near the town does not hold the army back from his empty camp
@@ -243,6 +256,12 @@ export function createGeneralBrain(game, { clan }) {
     // wait between the hall and the camp, inside the ring
     const d = Math.hypot(w.x - t.x, w.z - t.z) || 1, r = ringRadius(t, F().data) * (G.holdAt ?? 0.5);
     const hx = Math.round(t.x + (w.x - t.x) / d * r), hz = Math.round(t.z + (w.z - t.z) / d * r);
+    if (underGuns({ x: hx, z: hz })) {   // the waiting spot lies under a warship's guns: wait at the safe spot instead (none: where they are)
+      if (!safe) return;
+      const ids = mine.filter(e => !raiders.includes(e) && Math.hypot(e.x - safe.x, e.z - safe.z) > (G.holdRadius ?? 35) && (e.order?.kind !== 'station' || far(e, safe.x, safe.z, 5))).map(e => e.id);
+      if (ids.length) out.push(order({ kind: 'station', units: ids, x: safe.x, z: safe.z }));
+      return;
+    }
     const ids = mine.filter(e => !raiders.includes(e) && Math.hypot(e.x - hx, e.z - hz) > (G.holdRadius ?? 35) && (e.order?.kind !== 'station' || far(e, hx, hz, 5))).map(e => e.id);
     if (ids.length) out.push(order({ kind: 'station', units: ids, x: hx, z: hz }));
   }

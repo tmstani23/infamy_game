@@ -73,7 +73,10 @@ export function specialCommand({ state, units, shipGuns = null }, hero, c) {
   // the spot in reach (its range plus the sweep round the spot), not only the nearest; none in reach: the nearest as before.
   // The deck Gatling has no cooldown, so the one press, one caster rule (2026-11-12) saves nothing here.
   const gg = S.gun === 'deckGatling' ? shipGuns?.deckGatling : null, all = gg ? (gg.range ?? 13) + (gg.spotRadius ?? 5) : null;
-  let n = 0, best = null, bd = Infinity; const inReach = [];
+  let n = 0, best = null, bd = Infinity; const inReach = [], fleet = [];
+  // 2026-12-03 ("the ship/s all selected shell that area"): an aimed cannon (broadside, bow cannon) is fired by every
+  // listed ship that has it, a reloading one as soon as it is loaded; this replaces one press, one caster (2026-11-12) for ship cannons
+  const cannon = !!S.ship && S.gun !== 'deckGatling';
   for (const id of Array.isArray(c.units) ? c.units : []) {
     const e = state.entities[id];
     if (!e || e.owner !== hero.owner || !specialsOf(units, e).includes(c.ability)) continue;
@@ -81,6 +84,7 @@ export function specialCommand({ state, units, shipGuns = null }, hero, c) {
       if (S.ship) { if (c.auto) { if (e.gunAuto) { delete e.gunAuto[c.ability]; if (!Object.keys(e.gunAuto).length) delete e.gunAuto; } } else (e.gunAuto ||= {})[c.ability] = false; }
       else if (c.auto) delete e.autoCast; else e.autoCast = false;
       n++; continue; }
+    if (cannon && spot && usable(e) && able(S, state, e)) { fleet.push(e); continue; }
     if (!usable(e) || !able(S, state, e) || S.readyAt(e) > now) continue;
     if (S.targeted && !spot) continue;
     if (!S.ship && e.castReq?.until > now) continue;   // already asked (or walking to cast): the next press takes the next unit (a ship gun takes a new aim)
@@ -89,8 +93,10 @@ export function specialCommand({ state, units, shipGuns = null }, hero, c) {
     if (spot && all != null && d <= all) inReach.push(e);
   }
   if (typeof c.auto === 'boolean') return n;
+  if (fleet.length) { for (const e of fleet) (e.gunReq ||= {})[c.ability] = { x: c.x, z: c.z, until: Math.max(now + CAST_WAIT_TICKS, S.readyAt(e) + 25), sail: true }; return fleet.length; }
   if (!best) return 0;
-  if (S.ship) { const list = inReach.length ? inReach : [best]; for (const e of list) (e.gunReq ||= {})[c.ability] = { x: c.x, z: c.z, until: now + CAST_WAIT_TICKS }; return list.length; }   // each gun its own aim
+  if (S.ship) { const list = inReach.length ? inReach : [best]; for (const e of list) (e.gunReq ||= {})[c.ability] = { x: c.x, z: c.z, until: now + CAST_WAIT_TICKS, sail: true }; return list.length; }   // sail: out of range it sails into range first (ships.js gunSail, 2026-12-03)
+    // each gun its own aim
   // out of range, the caster runs up first (sim/cast_walk.js, 2026-12-03)
   best.castReq = S.targeted ? { x: c.x, z: c.z, until: now + CAST_WAIT_TICKS, ability: c.ability } : { until: now + CAST_WAIT_TICKS, ability: c.ability };
   return 1;

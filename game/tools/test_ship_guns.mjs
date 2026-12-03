@@ -89,7 +89,7 @@ delete enemy.holdFire; mine.holdFire = true;
   delete mine.gat; special({ ability: 'deckgun', ...spot }); run(150); Object.assign(T, keep);
   const R = options().units.types.gatling_crew.gatling;
   assert.ok(hits.length >= Math.floor(R.burstTicks / R.everyTicks) - 1 && hits.every(([k, a, kd]) => k === st.key && a === GU.deckGatling.buildingShot && kd === 'melee'), `a building in the circle takes buildingShot a shot (${hits.length})`);
-  assert.ok(GU.deckGatling.range >= 24, 'deck Gatling reach 24'); }
+  assert.ok(GU.deckGatling.range >= 28.8, 'deck Gatling reach 28.8'); }
 // aimed at an enemy ship: its hull takes the burst at the gatling share (one hull table, 2026-11-23)
 { const special = c => g.step([{ id: hero.id, type: 'special', units: [mine.id], ...c }]), at = { x: enemy.x, z: enemy.z };
   Object.assign(enemy, { x: mine.x + 8, z: mine.z + 2 }); enemy.holdFire = true; const gunAt0 = mine.gunAt; mine.gunAt = { broadside: S.tick + 1e6 }; const h = enemy.hp;   // the Gatling alone

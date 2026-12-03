@@ -378,6 +378,35 @@ export function createShips({ state, data, types, world, war, navOf, followOffse
       else if (now < (s.gunAt?.[k] ?? 0)) continue;
       (s.gunReq ||= {})[slot] = { x: tg.x, z: tg.z, until: now + 10 }; }
   }
+  // 2026-12-03 ("if its out of range the ship moves into range and casts it"): an aimed gun (req.sail, special_cast.js)
+  // whose spot is out of its range: the ship sails the shortest way into range and fires there. Any other order drops it.
+  const slotGun = slot => slot === 'deckgun' ? GUN().deckGatling : GUN()[Object.keys(GUN_SLOT).find(k => GUN_SLOT[k] === slot)];
+  function gunSail(s, now) {
+    for (const [slot, req] of Object.entries(s.gunReq || {})) {
+      if (!req.sail || req.until <= now) continue;
+      if (req.going) { if (s.sorder?.kind !== 'gunsail' || s.sorder.slot !== slot) gunDone(s, slot); continue; }
+      const g = slotGun(slot); if (!g) continue;
+      if (Math.hypot(req.x - s.x, req.z - s.z) <= (g.range ?? 30) - 2) continue;   // in range: it fires from here
+      req.going = true; req.until = now + 1800;
+      delete s.board; delete s.loadQueue;
+      s.sorder = { kind: 'gunsail', slot, x: req.x, z: req.z, pts: [] };
+      return;
+    }
+  }
+  function gunSailStep(s, dt) {
+    const o = s.sorder, now = state.tick ?? 0, req = s.gunReq?.[o.slot], g = slotGun(o.slot);
+    if (!req || !g) { s.sorder = { kind: 'stay' }; s.anim = 'idle'; return; }
+    const R = (g.range ?? 30) - 4;
+    if (Math.hypot(req.x - s.x, req.z - s.z) <= R) { delete req.sail; delete req.going; req.until = Math.max(now + 60, (s.gunAt?.[Object.keys(GUN_SLOT).find(k => GUN_SLOT[k] === o.slot)] ?? 0) + 25); s.sorder = { kind: 'stay' }; s.anim = 'idle'; return; }
+    if (!o.pts.length && now - (o.planned ?? -99) >= 20) {
+      o.planned = now;
+      const grd = grid(), water = waterOf(s), box = boxOf(s), at = nearestSailable(grd, req.x, req.z, water, R - 2, box);
+      const pts = at && shipPath(grd, [s.x, s.z], [at.x, at.z], { via: true, water, box });
+      if (!pts) { say(s.owner, 'No water in gun range of that'); gunDone(s, o.slot); s.sorder = { kind: 'stay' }; s.anim = 'idle'; return; }
+      Object.assign(o, { gx: at.x, gz: at.z, pts: pts.slice(1) });
+    }
+    if (o.pts.length) { sail(s, dt); if (s.sorder !== o) { if (s.sorder.kind !== 'stay') return; o.pts = []; s.sorder = o; } } else s.anim = 'idle';
+  }
   function arrive(s) {
     const o = s.sorder;
     s.anim = 'idle';
@@ -464,6 +493,9 @@ export function createShips({ state, data, types, world, war, navOf, followOffse
     }
     if (b) return { t: b };
     if (list.includes('building')) { const st = structures?.()?.at?.(s.owner, req.x, req.z, 3); if (st && Math.hypot(st.x - s.x, st.z - s.z) - (st.r ?? 3) <= R) return { st }; }
+    // 2026-12-03 ("click an area the ship/s all selected shell that area"): nothing there: the volley goes at the spot
+    // itself and hits what is there when it lands (shotsLand)
+    if (Math.hypot(req.x - s.x, req.z - s.z) <= R) return { spot: { x: req.x, z: req.z, r: 3 } };
     return null;
   }
   const GUN_SLOT = { broadside: 'broadside', bowCannon: 'bowcannon' };   // gun key -> its slot (sim/special_cast.js)
@@ -478,7 +510,7 @@ export function createShips({ state, data, types, world, war, navOf, followOffse
       if (!g || g.from || now < (s.gunAt?.[key] ?? 0) || (now + key.length) % 5) continue;   // look for a target every 5 ticks
       if (!req && (s.holdFire || (slot && !gunAuto(s, slot)))) continue;   // Z or auto off: only an aimed shot
       const a = req ? aimAt(s, g, foe, req) : aim(s, g, foe); if (!a) continue;
-      const tg = a.t || a.st;
+      const tg = a.t || a.st || a.spot;
       if (g.runOutTicks && (s.runOut?.key !== key || now > s.runOut.at + 20)) {   // S8 (2026-11-23): the guns run out first, then the broadside fires
         s.runOut = { key, at: now + g.runOutTicks };
         state.casts?.push({ kind: 'shipRunOut', gun: key, a: s.id, x: s.x, z: s.z, tx: tg.x, tz: tg.z, heading: s.heading ?? 0, balls: g.balls ?? 1, place: 'world' });
@@ -487,10 +519,10 @@ export function createShips({ state, data, types, world, war, navOf, followOffse
       if (s.runOut?.key === key && now < s.runOut.at) continue;
       delete s.runOut;
       const d = Math.sqrt(dist2(s, tg)), flight = Math.max(2, Math.ceil(d / (g.speed ?? 52) * 20));
-      (state.frontier.shipShots ||= []).push({ a: s.id, by: s.owner, unit: s.warUnit, ...(a.t ? { t: a.t.id } : { key: a.st.key }), damage: (g.balls ?? 1) * (g.ballDamage ?? 0), unitShare: g.unitShare ?? 0.5, at: now + flight });
+      (state.frontier.shipShots ||= []).push({ a: s.id, by: s.owner, unit: s.warUnit, ...(a.t ? { t: a.t.id } : a.st ? { key: a.st.key } : { area: true, x: tg.x, z: tg.z }), damage: (g.balls ?? 1) * (g.ballDamage ?? 0), unitShare: g.unitShare ?? 0.5, at: now + flight });
       (s.gunAt ||= {})[key] = now + (g.reloadTicks ?? 300); s.firedAt = now; (s.gunFired ||= {})[key] = now;   // gunFired: for the slot's flash (ability_rows)
       if (slot) gunDone(s, slot);
-      const n = g.balls ?? 1, spread = n > 1 ? SPREAD.slice(0, n) : [[0, 0]], hitR = a.t ? types?.[a.t.type]?.radius ?? 1 : a.st.r ?? 3;
+      const n = g.balls ?? 1, spread = n > 1 ? SPREAD.slice(0, n) : [[0, 0]], hitR = a.t ? types?.[a.t.type]?.radius ?? 1 : tg.r ?? 3;
       state.casts?.push({ kind: key === 'broadside' ? 'shipBroadside' : 'shipCannon', gun: key, a: s.id, t: a.t?.id ?? null, key: a.st?.key ?? null, x: s.x, z: s.z, tx: tg.x, tz: tg.z, heading: s.heading ?? 0, balls: n, spread, hitR, flightTicks: flight, place: 'world' });
       { const dx = tg.x - s.x, dz = tg.z - s.z, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;   // the balls in flight (drawing only: an 'a' that is no unit never hits, combat.js)
         spread.forEach(([p, q], k) => (state.projectiles ||= []).push({ kind: 'cannonball', a: `ship:${s.id}:${k}`, t: null, tower: true, ship: true, x: s.x, z: s.z, tx: tg.x - uz * p + ux * q, tz: tg.z + ux * p + uz * q, place: 'world', at: now, until: now + flight + k, damage: 0 })); }
@@ -503,6 +535,12 @@ export function createShips({ state, data, types, world, war, navOf, followOffse
     state.frontier.shipShots = list.filter(o => o.at > now); if (!state.frontier.shipShots.length) delete state.frontier.shipShots;
     for (const o of due) {
       const src = state.entities[o.a], by = { id: `ship:${o.a}`, type: types?.[src?.type] ? src.type : 'warship', owner: o.by, x: src?.x ?? 0, z: src?.z ?? 0, place: 'world', dir: src?.dir ?? 0, model: src?.model || 'ship_war', shipGun: true };
+      if (o.area) {   // an area shot: the enemy nearest the spot (within 6) takes it, else an enemy building on it
+        const foe = src ? foeOf(src) : null; let b = null, bd = 6;
+        if (foe) for (const t of Object.values(state.entities)) { if (t.owner !== foe || !alive(t) || t.type === 'horse' || t.type === 'civilian') continue;
+          const d = Math.hypot(t.x - o.x, t.z - o.z) - (types?.[t.type]?.radius ?? 0.5); if (d < bd) { b = t; bd = d; } }
+        if (b) o.t = b.id; else { const st = structures?.()?.at?.(o.by, o.x, o.z, 3); if (st) o.key = st.key; else continue; }
+      }
       if (o.key) { const st = structures?.()?.find?.(o.key); if (st && structures().damage(o.by, st, o.damage, 'siege')) (state.structureHits ||= []).push({ a: by.id, key: st.key, x: st.x, z: st.z, kind: 'siege', ship: true }); continue; }
       const t = state.entities[o.t]; if (!t || t.dead || t.downed || t.place !== 'world') continue;
       if (t.ship) shelter(t, o.damage, by);
@@ -659,10 +697,12 @@ export function createShips({ state, data, types, world, war, navOf, followOffse
       if ((s.hp ?? 1) <= 0) { sink(s); continue; }
       s.sorder ||= { kind: 'stay' };
       if (s.order) delete s.order;   // land orders never reach a ship (order() takes it out); a stray one is dropped
+      if (s.gunReq && !s.locked) gunSail(s, now);
       const k = s.sorder.kind;
       if (s.locked) s.anim = 'idle';   // S8: locked in a boarding: no sailing, loading, mending or firing
       else if (k === 'move' || k === 'attackmove' || k === 'land' || k === 'board') sail(s, dt);
       else if (k === 'engage') engageStep(s, dt);
+      else if (k === 'gunsail') gunSailStep(s, dt);
       else if (k === 'unload') { s.anim = 'idle'; unloadStep(s); }
       else s.anim = 'idle';
       if (s.leave) leaving(s);   // S7: the war is over
