@@ -22,7 +22,7 @@ export function createRailLedger({ game, data = null, inCard = false, head = tru
   // 8e-1: a camp station node is named after its war (camp:<war id>)
   const campName = id => { const w = F().wars?.list?.[id.slice(5)] || (F().wars?.history || []).find(x => x.id === id.slice(5)); return `Siege of ${F().settlements?.[w?.town]?.name || 'the town'} camp`; };
   const name = id => id === 'capital' ? 'the capital' : String(id).startsWith('camp:') ? campName(id) : F().settlements?.[id]?.name || id;
-  const toName = o => o.kind === 'sell' ? 'the capital, sale' : o.kind === 'ryo' && o.into === 'chest' ? `${name(o.to)} war chest` : name(o.to);
+  const toName = o => o.kind === 'sell' ? 'the capital, sale' : o.kind === 'ryo' && o.into === 'treasury' ? 'the Clan treasury' : o.kind === 'ryo' && o.into === 'chest' ? `${name(o.to)} war chest` : name(o.to);
   const trainOf = id => Object.values(F().rail?.trains || {}).find(t => (t.freight || []).some(c => c.order === id)) || null;
   const aboard = id => { const t = trainOf(id); return t ? t.freight.filter(c => c.order === id).reduce((a, c) => a + c.amount, 0) : 0; };
   // where it comes from; an order's sources empty out as trains load them, so the names seen last are kept

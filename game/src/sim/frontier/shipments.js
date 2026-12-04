@@ -36,8 +36,13 @@ import { addCampStock } from './camp_stock.js';
 // 8e-2 auto ryo orders (governor, generals): war chests only, only while that war is on; from the treasury never
 //  below the clan's keep line (clan.treasuryKeep, default war.supply.treasuryKeep) and at most war.supply.autoShare
 //  of the treasury above it per game day (clan.autoRyo = { day, used }); manual orders ignore both.
-// Command { type: 'frontier', action: 'ship', mode: 'ryo', from: 'treasury'|townId, to, into: 'coffers'|'chest', war, amount, [auto] }
-//   | { mode: 'treasuryKeep', ryo }
+// 2026-12-04 town coffers to the Clan treasury (into 'treasury', to 'capital', from a town): by train like any ryo
+//  order (robbable; a cut line holds it). The governor's tithe (clerk, ship.tithe) sends ship.tithe.share of a town's
+//  coffers above its tithe keep (and above the next hall tier's ryo and its auto-buy budget) each review, one open
+//  tithe per town; it pauses only for a town that is defending in a war. Per town s.tithe = { on, keep }; default on
+//  for players, ship.tithe.bots for bot clans; default keep (keepFrom 'pack') = the biggest war pack plus its keep, for everyone.
+// Command { type: 'frontier', action: 'ship', mode: 'ryo', from: 'treasury'|townId, to, into: 'coffers'|'chest'|'treasury', war, amount, [auto] }
+//   | { mode: 'treasuryKeep', ryo } | { mode: 'tithe', town, [on], [keep] }
 
 export function createShipments({ state, data, world, dayTicks = 12000 }) {
   const S = () => data.railways?.ship || {};
@@ -324,6 +329,7 @@ export function createShipments({ state, data, world, dayTicks = 12000 }) {
     if (o.into === 'chest' && w && w.attacker === o.owner && w.camp) {
       w.camp.chest = Math.round(((w.camp.chest || 0) + n) * 100) / 100; addSource(w.camp.sources ||= {}, o.from, n); return;
     }
+    if (o.into === 'treasury') { if (clan) { creditRyo(state, clan, n, `Ryo by train from ${town(o.from)?.name || 'a town'}`); world.syncCapital?.(); } return; }
     // coffers, or the war ended first: a defending town's coffers; a camp's ryo goes back to the treasury
     const defended = o.into === 'chest' && o.defend;
     if ((o.into === 'coffers' || defended) && s && s.owner === o.owner) { world.change(s.id, 'ryo', n, o.into === 'coffers' ? 'ryo by train' : 'war chest returned'); return; }
@@ -354,13 +360,16 @@ export function createShipments({ state, data, world, dayTicks = 12000 }) {
       if (!w) return receipt(e, false, 'That war is over');
       to = chestNode(w, e.owner);
       if (!to) return receipt(e, false, w.attacker === e.owner ? 'The camp has no linked camp station' : 'Not your war');
+    } else if (c.into === 'treasury') {
+      if (from === 'capital') return receipt(e, false, 'Send from a town');
+      to = 'capital';
     } else if (c.into === 'coffers') {
       if (auto) return receipt(e, false, 'Auto orders go to war chests only');
       const s = town(to);
       if (!s || s.owner !== e.owner) return receipt(e, false, 'Not your town');
-    } else return receipt(e, false, 'Send into coffers or a war chest');
+    } else return receipt(e, false, 'Send into coffers, the treasury or a war chest');
     if (to === from) return receipt(e, false, 'Already there');
-    if (!route(e.owner, from, to)) return receipt(e, false, from === 'capital' ? 'Needs a rail line from the capital' : 'Needs a rail line between them');
+    if (!route(e.owner, from, to)) return receipt(e, false, from === 'capital' ? 'Needs a rail line from the capital' : to === 'capital' ? 'Needs a rail line to the capital' : 'Needs a rail line between them');
     if (from === 'capital') {
       if (amount > (clan.ryo ?? 0) + 1e-9) return receipt(e, false, `The Clan treasury has only ${Math.floor(clan.ryo ?? 0)} ryo`);
       if (auto && amount > autoRoom(clan)) return receipt(e, false, 'Above the treasury keep line or today\'s share');
@@ -373,7 +382,7 @@ export function createShipments({ state, data, world, dayTicks = 12000 }) {
     const id = `o${++rec().seq}`; lastId = id;
     rec().orders[id] = { id, owner: e.owner, kind: 'ryo', resource: 'ryo', from, to, into: c.into, war: w?.id ?? null, defend: !!(w && w.defender === e.owner),
       amount, got: 0, ryo: 0, pin: null, urgent: false, auto, state: 'open', sources: [{ from, amount, paid: true }], created: state.tick ?? 0 };
-    return receipt(e, true, `${amount} ryo on its way by train`);
+    return receipt(e, true, c.into === 'treasury' ? `${amount} ryo on its way to the Clan treasury by train` : `${amount} ryo on its way by train`);
   }
 
   function command(e, c) {
@@ -423,6 +432,16 @@ export function createShipments({ state, data, world, dayTicks = 12000 }) {
       clan.treasuryKeep = Math.round(c.ryo);
       return receipt(e, true);
     }
+    if (c.mode === 'tithe') {
+      const s = typeof c.town === 'string' ? town(c.town) : null;
+      if (!s || s.owner == null || s.owner !== e.owner) return receipt(e, false, 'Not your town');
+      const max = S().keepMax ?? 100000;
+      if (c.keep !== undefined && (!Number.isFinite(c.keep) || c.keep < 0 || c.keep > max)) return receipt(e, false, `Keep must be 0 to ${max}`);
+      const t = s.tithe ||= {};
+      if (c.on !== undefined) t.on = !!c.on;
+      if (c.keep !== undefined) t.keep = Math.round(c.keep);
+      return receipt(e, true);
+    }
     if (c.mode === 'budget') {
       const s = typeof c.town === 'string' ? town(c.town) : null;
       if (!s || s.owner == null || s.owner !== e.owner) return receipt(e, false, 'Not your town');
@@ -430,7 +449,7 @@ export function createShipments({ state, data, world, dayTicks = 12000 }) {
       if (c.autoBuy !== undefined) s.autoBuy = !!c.autoBuy;
       return receipt(e, true);
     }
-    return receipt(e, false, 'order, cancel, keep or budget');
+    return receipt(e, false, 'order, cancel, keep, tithe or budget');
   }
 
   // ---- S6: robbery (2026-11-07 design). rob(train, share) takes `share` (0-1) of everything aboard; the loss
@@ -511,6 +530,11 @@ export function createShipments({ state, data, world, dayTicks = 12000 }) {
     // 8e-1: a war that ended: its open ryo orders are cancelled (what is not loaded goes back to its pot; ryo already
     // on a train or in a yard arrives and falls back to the town coffers or the treasury, deliverRyo)
     for (const o of orders()) if ((o.kind === 'ryo' || o.camp) && o.state === 'open' && o.war && !warOf(o.war)) { release(o); o.state = o.got >= o.amount - 1e-9 ? 'done' : 'cancelled'; o.done = state.tick ?? 0; }
+    // 2026-12-04: ryo still waiting in a town that changed hands (captured): the order is cancelled, the unloaded ryo
+    // goes back to the old owner's treasury (refundRyo); ryo already on a train still arrives
+    for (const o of orders()) if (o.kind === 'ryo' && o.state === 'open' && o.from && o.from !== 'capital' && town(o.from) && town(o.from).owner !== o.owner) { release(o); o.state = o.got + inFlight(o.id) >= o.amount - 1e-9 ? 'done' : 'cancelled'; o.done = state.tick ?? 0; }
+    // a tithe not loaded yet when its town comes under attack goes back into the coffers for the defenders
+    for (const o of orders()) if (o.kind === 'ryo' && o.into === 'treasury' && o.auto && o.state === 'open' && town(o.from) && defending(town(o.from))) { release(o); o.state = o.got + inFlight(o.id) >= o.amount - 1e-9 ? 'done' : 'cancelled'; o.done = state.tick ?? 0; }
     // keep the newest ended orders for the Rail ledger's Delivered / Losses tabs, drop older ones
     const ended = orders().filter(o => o.state !== 'open').sort((a, b) => (b.done ?? 0) - (a.done ?? 0));
     for (const o of ended.slice(S().keepEnded ?? 40)) if (inFlight(o.id) <= 1e-9) delete rec().orders[o.id];   // cargo still on its way keeps its order (it is delivered on arrival)
@@ -575,6 +599,28 @@ export function createShipments({ state, data, world, dayTicks = 12000 }) {
         accept(id, s.id, n);
       }
     }
+    tithe(s);
+  }
+  // 2026-12-04: the governor's tithe, coffers above the town's tithe keep to the Clan treasury by train (see top)
+  const TI = () => S().tithe || {};
+  const titheOn = s => s.tithe?.on ?? (state.clans?.[s.owner]?.bot ? !!TI().bots : TI().on !== false);
+  // default keep (2026-12-04, player towns the same as rivals unless he sets it): the biggest war pack plus what a
+  // launch town must have left after packing (war.general.attack), so the tithe never stalls a war; a typed keep wins
+  const packKeep = () => { const A = W().general?.attack || {}, packs = [...(A.packByTier || []), A.pack || {}]; return Math.max(0, ...packs.map(p => p.ryo || 0)) + (A.keep?.ryo || 0); };
+  const titheKeep = s => s.tithe?.keep ?? (TI().keepFrom === 'pack' ? Math.max(TI().keep ?? 1000, packKeep()) : TI().keep ?? 1000);
+  const defending = s => Object.values(state.frontier.wars?.list || {}).some(w => w.defender === s.owner && w.town === s.id);
+  // what the tithe would send from town s now (0 = nothing)
+  function titheDue(s) {
+    if (!s || s.capital || s.castle || s.camp || !s.owner || !titheOn(s) || defending(s)) return 0;
+    if (orders().some(o => o.kind === 'ryo' && o.into === 'treasury' && o.auto && o.from === s.id && o.owner === s.owner && o.state === 'open')) return 0;
+    if (!route(s.owner, s.id, 'capital')) return 0;
+    const hold = Math.max(titheKeep(s), nextTier(s, data)?.upgrade?.cost?.ryo || 0) + (s.autoBuy === false ? 0 : budgetOf(s));
+    const n = Math.floor(Math.min(((s.stock?.ryo ?? 0) - hold) * (TI().share ?? 0.5), S().ryoPerTrain ?? 2000));
+    return n >= Math.max(S().ryoMin ?? 10, TI().min ?? 0) ? n : 0;
+  }
+  function tithe(s) {
+    const n = titheDue(s);
+    if (n > 0) ryoOrder({ owner: s.owner, quiet: true }, { from: s.id, into: 'treasury', amount: n, auto: true });
   }
 
   // A station was torn up (rail.js tearUp, after its lines are gone): cargo waiting in its yard goes into that town's
@@ -597,10 +643,14 @@ export function createShipments({ state, data, world, dayTicks = 12000 }) {
       }
       for (const x of o.sources) {
         if (x.from === 'capital' || route(o.owner, x.from, dest)) continue;
+        // 2026-12-04: ryo was paid when ordered: it goes back to its coffers and the order shrinks (before, it was lost
+        // and the order stayed open with no source, which also blocked that town's tithe for good)
+        if (o.kind === 'ryo') { refundRyo(o, x.from, x.amount); o.amount = Math.max(o.got + inFlight(o.id), o.amount - x.amount); x.amount = 0; continue; }
         const s = town(x.from); if (s?.reserved) s.reserved[o.resource] = Math.max(0, reservedOf(s, o.resource) - x.amount);
         x.amount = 0;
       }
       o.sources = o.sources.filter(x => x.amount > 0);
+      if (o.kind === 'ryo' && o.got >= o.amount - 1e-9 && inFlight(o.id) <= 1e-9) { o.state = o.got > 0 ? 'done' : 'cancelled'; o.done = state.tick ?? 0; }
     }
   }
 
@@ -621,5 +671,5 @@ export function createShipments({ state, data, world, dayTicks = 12000 }) {
     }
     if (t) t.freight = [];
   }
-  return { trainGone, campCut, clerk, coverManual, econTick, command, linked, route, keepOf, reservedOf, free, openIncoming, inFlight, accept, release, arrive, load, rob, tearDown, ryoOrder: (e, c) => ryoOrder(e, c), autoChest, autoRoom, keepLine, ryoOnTheWay };
+  return { trainGone, campCut, clerk, coverManual, econTick, command, linked, route, keepOf, reservedOf, free, openIncoming, inFlight, accept, release, arrive, load, rob, tearDown, ryoOrder: (e, c) => ryoOrder(e, c), titheDue, titheOn, titheKeep, autoChest, autoRoom, keepLine, ryoOnTheWay };
 }

@@ -70,6 +70,7 @@
     "maxAuto": 4,
     "keepMax": 100000,
     "refillBelow": 0.5, "noCapitalBuy": ["goods"], "_refill": "placeholder (2026-11-22, fix list 13): the governor orders a refill only when a town's stock plus what is on its way falls below refillBelow of its keep, then orders back up to the keep in one go; auto refills of noCapitalBuy resources come from your own towns only, never bought at the capital",
+    "tithe": { "on": true, "bots": true, "keepFrom": "pack", "keep": 1000, "share": 0.5, "min": 50, "_note": "placeholder, to tune (2026-12-04): with the governor on auto, each review a town with a line to the capital sends share of its coffers above its tithe keep (and above the next hall tier's ryo and its auto-buy budget) to the Clan treasury by train, at least min, at most ryoPerTrain, one open tithe per town; paused while that town defends in a war. on = default for a player's towns, bots = for bot clans' towns; keepFrom 'pack' = a town's default tithe keep is at least the biggest war pack ryo plus attack.keep ryo (war.general.attack), since wars launch from town coffers; players and bots the same until the player types a keep (2026-12-04). keep = the floor of that default. Per town the player sets on/off and keep (Shipments, Keep tab)." },
     "keepShare": 0.5, "_keepShare": "default keep amount = this share of the town storage cap per resource (goods too: market hold-back); a keep the player sets wins"
   },
   "train": {

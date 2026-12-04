@@ -18,6 +18,7 @@ export function createShipmentsTab({ game, data, cmd, usage = null }) {
   const ledger = createRailLedger({ game, data, inCard: true, head: false });   // the Ledger tab (2026-11-10; replaces Open 2026-11-23)
   const amts = {}, samts = {};   // typed amounts per resource (Order and Sell rows)
   let ryoAmt = 500;   // 8e-3: the Ryo row's typed amount (from the Clan treasury)
+  let upAmt = 500;   // 2026-12-04: the Sell tab's Ryo row, coffers to the Clan treasury
   const amt = r => amts[r] ?? 100, samt = r => samts[r] ?? 100;
   const form = { urgent: false, ryo: null };   // shared order options (the source is picked in the order slip); ryo null = full: enough to buy it all (2026-11-09)
   const F = () => game.state.frontier || {};
@@ -33,6 +34,8 @@ export function createShipmentsTab({ game, data, cmd, usage = null }) {
   // 8e-1: a town of yours joined to the capital by open lines (through any chain of your towns)
   const toCapital = s => { const seen = new Set([s.id]), todo = [s.id], L = links(s.owner); while (todo.length) { const a = todo.pop(); if (a === 'capital') return true; for (const l of L) { const n = l.from === a ? l.to : l.to === a ? l.from : null; if (n && !seen.has(n)) { seen.add(n); todo.push(n); } } } return false; };
   const treasury = s => Math.floor(game.state.clans?.[s.owner]?.ryo ?? 0);
+  const packKeep = () => { const A = data?.war?.general?.attack || {}, packs = [...(A.packByTier || []), A.pack || {}]; return Math.max(0, ...packs.map(p => p.ryo || 0)) + (A.keep?.ryo || 0); };   // same as the sim's default tithe keep
+  const titheOn = s => s.tithe?.on ?? SH().tithe?.on !== false;   // 2026-12-04: the governor's tithe (your towns; the sim also has a bot default)
   const keepLine = s => game.state.clans?.[s.owner]?.treasuryKeep ?? data?.war?.supply?.treasuryKeep ?? 1000;
   const RYO_ICON = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#e8b23a" stroke="#8a5e12" stroke-width="2"/><rect x="9.5" y="9.5" width="5" height="5" fill="#8a5e12"/></svg>';
   // 8e-3 (mock d, 2026-11-16): ryo sent by train from the Clan treasury into this town's coffers
@@ -74,6 +77,8 @@ export function createShipmentsTab({ game, data, cmd, usage = null }) {
     if (k === 'amt' && RES().includes(r)) amts[r] = n;
     else if (k === 'samt' && RES().includes(r)) samts[r] = n;
     else if (k === 'ramt') ryoAmt = n;
+    else if (k === 'uamt') upAmt = n;
+    else if (k === 'tkeep' && s) cmd({ action: 'ship', mode: 'tithe', town: s.id, keep: raw });
     else if (k === 'cbud') form.ryo = String(v).trim() === '' ? null : raw;
     else if (k === 'keep' && s && RES().includes(r)) cmd({ action: 'ship', mode: 'keep', town: s.id, resource: r, keep: raw });
     else if (k === 'bud' && s) cmd({ action: 'ship', mode: 'budget', town: s.id, ryo: raw });
@@ -147,8 +152,8 @@ export function createShipmentsTab({ game, data, cmd, usage = null }) {
   function slipHtml(s) {
     if (!slip || slip.town !== s.id) return '';
     const k = slip.kind, r = slip.r;
-    let h = `<div class="shslip" data-slip="${k === 'ryo' ? 'ryo' : r}"><i class="shtail"></i>`;
-    const head = (kick, n, id, what, to) => `<div class="shkick">${kick}</div><div class="shhead">${k === 'ryo' ? `<span class="shico">${RYO_ICON}</span>` : icon(r)}<span class="shamtbox">${num(id, n)}</span><b>${what}</b></div><div class="shto">${to}</div><i class="shbrush"></i>`;
+    let h = `<div class="shslip" data-slip="${k === 'ryo' ? 'ryo' : k === 'up' ? 'ryoup' : r}"><i class="shtail"></i>`;
+    const head = (kick, n, id, what, to) => `<div class="shkick">${kick}</div><div class="shhead">${k === 'ryo' || k === 'up' ? `<span class="shico">${RYO_ICON}</span>` : icon(r)}<span class="shamtbox">${num(id, n)}</span><b>${what}</b></div><div class="shto">${to}</div><i class="shbrush"></i>`;
     const foot = (label, ok, why) => `<div class="shsfoot">${ok ? `<button class="shseal" data-act="ship" data-id="slipsend">${label}</button>` : `<span class="shseal off">${esc(why || label)}</span>`}<span class="shkeys">Enter sends<br>Esc closes</span></div>`;
     if (k === 'order') {
       const n = amt(r), q = queue(s, false), w = why(n, room(s, r), q), cur = plan(s, r, n, slip.pin);
@@ -174,6 +179,12 @@ export function createShipmentsTab({ game, data, cmd, usage = null }) {
       h += `<div class="shbill"><span>Spare here</span><b>${fmt(spare)}</b><span>Capital pays</span><b>${sp} ryo each</b><span>Reaches the capital</span><b>about ${mins(e)}</b></div>`;
       h += `<i class="shbrush"></i><div class="shtot"><b>Pays about ${fmt(n * sp)} ryo</b><span>into ${esc(s.name)} coffers on arrival</span></div>`;
       h += foot('Send sale', !w, w?.[0]);
+    } else if (k === 'up') {
+      const n = upAmt, have = coffers(s), e = etaSecs(s.owner, s.id, 'capital'), w = e == null ? 'Needs a line' : n > have ? 'Coffers short' : null;
+      h += head('Ryo by train', n, 'uamt', 'ryo', `from ${esc(s.name)} coffers to the Clan treasury`);
+      h += `<div class="shbill"><span>${esc(s.name)} coffers</span><b>${fmt(have)}</b><span>Left after</span><b>${fmt(Math.max(0, have - n))}</b><span>Arrives</span><b>about ${mins(e)}</b></div>`;
+      h += `<i class="shbrush"></i><div class="shtot"><b>Paid from the coffers now</b><span>rides the guard car</span></div>`;
+      h += foot('Send ryo', !w, w);
     } else {
       const n = ryoAmt, have = treasury(s), kl = keepLine(s), e = etaSecs(s.owner, 'capital', s.id);
       const w = !toCapital(s) ? 'Needs a line' : n > have ? 'Treasury short' : null;
@@ -189,6 +200,7 @@ export function createShipmentsTab({ game, data, cmd, usage = null }) {
     const r = slip.r;
     if (slip.kind === 'order') { const n = amt(r), pin = slip.pin; cmd({ action: 'ship', mode: 'order', town: s.id, resource: r, amount: n, pin, urgent: form.urgent, ryo: pin && pin !== 'capital' ? 0 : Math.min(form.ryo ?? n * price(r), coffers(s)) }); }
     else if (slip.kind === 'sell') cmd({ action: 'ship', mode: 'sell', town: s.id, resource: r, amount: samt(r) });
+    else if (slip.kind === 'up') cmd({ action: 'ship', mode: 'ryo', from: s.id, into: 'treasury', amount: upAmt });
     else cmd({ action: 'ship', mode: 'ryo', from: 'treasury', into: 'coffers', to: s.id, amount: ryoAmt });
     slip = null; form.urgent = false;
   }
@@ -239,12 +251,24 @@ export function createShipmentsTab({ game, data, cmd, usage = null }) {
       h += `<div class="shres" data-row="${r}">${icon(r)}<span class="shmid"><span class="shline"><span><b>${cap1(r)}</b> <span class="dim">spare ${spare(r)}</span></span><span class="dim">${sp(r)} ryo each</span></span>${meter(s, r)}</span>`
         + `<span class="shact">${num('samt:' + r, n)}${w ? blocked(w) : act('sellopen:' + r, 'Sell', false, T)}${w ? '' : chip(`~${Math.floor(n * sp(r))} ryo`, 'Paid when the cargo reaches the capital')}</span></div>`;
     }
+    h += upRow(s);
     return h + capLine(q, 'sell');
+  }
+  // 2026-12-04: ryo from this town's coffers to the Clan treasury by train (the governor's tithe is on the Keep tab)
+  function upRow(s) {
+    const n = upAmt, have = coffers(s), w = n > have ? ['Coffers short', `${s.name} coffers hold only ${fmt(have)} ryo`] : null;
+    const T = `Send ${n} ryo from ${s.name} coffers to the Clan treasury. It leaves the coffers now and rides the guard car of the next train to the capital (no wagon space). Cancel before it is loaded and it comes back. Robbers can take it on the way, and a cut line holds it up.`;
+    return `<div class="shres${slip?.kind === 'up' ? ' slipped' : ''}" data-row="ryoup"><span class="shico">${RYO_ICON}</span><span class="shmid"><span class="shline"><span><b>Ryo</b> ${fmt(have)} <span class="dim">coffers</span></span></span><span class="dim shsub">To the Clan treasury, ${fmt(treasury(s))} there now</span></span>`
+      + `<span class="shact">${num('uamt', n)}${w ? blocked(w) : act('upopen', 'Send', false, T)}${w ? '' : chip(String(n), 'Paid from the town coffers now')}</span></div>`;
   }
   function keepTab(s) {
     let h = '<div class="dim shnote">Never shipped out below the keep amount. The governor orders up to it. Goods: the same level as the market hold-back.</div>';
     for (const r of RES()) h += `<div class="shres keep">${icon(r)}<span class="shmid"><span class="shline"><span><b>${cap1(r)}</b> <span class="dim">stock ${Math.floor(s.stock[r] ?? 0)}${s.reserved?.[r] ? `, reserved ${Math.floor(s.reserved[r])}` : ''}</span></span></span>${meter(s, r)}</span><span class="shact">${num('keep:' + r, keepOf(s, r))}</span></div>`;
     const bud = s.shipBudget ?? SH().budget ?? 150;
+    const tOn = titheOn(s), tKeep = s.tithe?.keep ?? (SH().tithe?.keepFrom === 'pack' ? Math.max(SH().tithe?.keep ?? 1000, packKeep()) : SH().tithe?.keep ?? 1000);
+    const atWar = Object.values(F().wars?.list || {}).some(w => w.defender === s.owner && w.town === s.id);
+    const tState = !tOn ? 'off' : atWar ? 'paused, this town is at war' : !s.autoBuild ? 'waits for the governor on auto' : `sends ${Math.round((SH().tithe?.share ?? 0.5) * 100)}% of what is above each review`;
+    h += `<div class="shopts"><span${tip(`Tithe: with the governor on auto, each review sends ${Math.round((SH().tithe?.share ?? 0.5) * 100)}% of the coffers above the keep (and above the next town hall tier's ryo and the auto-buy budget) to the Clan treasury by train, one shipment at a time. It pauses while this town defends in a war, so its defenders keep their money. Robbers can take it on the way.`)}>Tithe to treasury <button data-act="ship" data-id="tithe" class="${tOn ? 'on' : ''}">${tOn ? 'On' : 'Off'}</button></span><span>Keeps ${num('tkeep', tKeep, 50)} ryo</span></div><div class="shnote dim">Tithe ${esc(tState)}</div>`;
     h += `<div class="shopts"><span${tip('Auto orders may buy from the capital with up to this much ryo tied up at once. Off: the governor never buys or sells from the capital.')}>Auto-buy from the capital <button data-act="ship" data-id="autobuy" class="${s.autoBuy === false ? '' : 'on'}">${s.autoBuy === false ? 'Off' : 'On'}</button></span><span>Budget ${num('bud', bud, 50)} ryo</span></div>`;
     return h;
   }
@@ -258,7 +282,7 @@ export function createShipmentsTab({ game, data, cmd, usage = null }) {
     if (!hasLine(s)) return h + '<div class="shcard off"><b>Needs a rail line</b><br><span class="dim">Lay a line from this town\'s railway station (Link to...).</span></div>';
     const T = (id, label, t) => `<button data-act="ship" data-id="sub:${id}" class="${sub === id ? 'on' : ''}"${tip(t)}>${label}</button>`;
     h += `<div class="shtabs four">${T('new', 'Order')}${T('sell', 'Sell')}${T('keep', 'Keep')}${T('ledger', 'Ledger', 'Rail shipments of this town or all towns: open with countdowns, delivered and lost')}</div>`;
-    if (slip && (slip.town !== s.id || (slip.kind === 'sell') !== (sub === 'sell') || sub === 'keep' || sub === 'ledger')) slip = null;
+    if (slip && (slip.town !== s.id || (slip.kind === 'sell' || slip.kind === 'up') !== (sub === 'sell') || sub === 'keep' || sub === 'ledger')) slip = null;
     if (sub === 'new') h += orderTab(s) + slipHtml(s);
     else if (sub === 'sell') h += sellTab(s) + slipHtml(s);
     else if (sub === 'keep') h += keepTab(s);
@@ -277,6 +301,8 @@ export function createShipmentsTab({ game, data, cmd, usage = null }) {
       case 'open': slip = slip?.kind === 'order' && slip.r === a ? null : { kind: 'order', r: a, town: s.id, pin: null }; form.urgent = false; break;
       case 'sellopen': slip = slip?.kind === 'sell' && slip.r === a ? null : { kind: 'sell', r: a, town: s.id }; break;
       case 'ryoopen': slip = slip?.kind === 'ryo' ? null : { kind: 'ryo', town: s.id }; break;
+      case 'upopen': slip = slip?.kind === 'up' ? null : { kind: 'up', town: s.id }; break;
+      case 'tithe': cmd({ action: 'ship', mode: 'tithe', town: s.id, on: !titheOn(s) }); break;
       case 'src': if (slip) slip.pin = a === 'near' ? null : a; break;
       case 'slipsend': send(s); break;
       case 'slipclose': slip = null; break;
