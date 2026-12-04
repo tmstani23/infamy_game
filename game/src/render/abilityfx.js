@@ -721,6 +721,7 @@ export function createAbilityFx({ scene, overlay, posOf, spriteOf, unitToScreen,
         if (!x && visible) {
           const aim = e.rifle?.aim, tauntStart = e.taunt?.startedAt ?? e.taunt?.castUntil - 15;
           if (e.robbing?.until > state.tick && e.robbing.start != null) x = { start: e.robbing.start, len: Math.max(1, e.robbing.until - e.robbing.start), robbing: true };   // train robbery hold (2026-11-21)
+          else if (e.demolish?.until > state.tick && e.demolish.start != null) x = { start: e.demolish.start, len: Math.max(1, e.demolish.until - e.demolish.start), robbing: true, wiring: true };   // blowing up a rival line at its ruined station (2026-12-04)
           else if (aim?.until > state.tick) x = { start:aim.at, len:aim.until-aim.at, aiming:true };
           else if (e.gat?.state === 'spin' && e.gat.start != null && e.gat.until > state.tick) x = { start: e.gat.start, len: Math.max(1, e.gat.until - e.gat.start), spinning: true, unload: !!e.gat.unload };   // Gatling spin up (2026-11-21)
           else if (tauntStart <= state.tick && state.tick < tauntStart + 40) x = { start:tauntStart, len:40, taunting:true };
@@ -729,11 +730,11 @@ export function createAbilityFx({ scene, overlay, posOf, spriteOf, unitToScreen,
         busy.add(e.id);
         let el = bars.get(e.id);
         const hall = x.hall, hallKind = hall ? (hall.side === 'camp' ? 'camp' : hall.outcome || 'burn') : null;
-        const mode=hall?`hall ${hallKind}`:x.reviving?'reviving':x.camping?'camping':x.catching?'catching':x.searching?'catching searching':x.robbing?'robbing':x.torching?'torching':x.scrubbing?'scrubbing':x.charming?'charming':x.aiming?'aiming':x.spinning?(x.unload?'aiming unloading':'aiming spinning'):x.taunting?'taunting':x.arrest?'arrest':'execute';
+        const mode=hall?`hall ${hallKind}`:x.reviving?'reviving':x.camping?'camping':x.catching?'catching':x.searching?'catching searching':x.wiring?'robbing wiring':x.robbing?'robbing':x.torching?'torching':x.scrubbing?'scrubbing':x.charming?'charming':x.aiming?'aiming':x.spinning?(x.unload?'aiming unloading':'aiming spinning'):x.taunting?'taunting':x.arrest?'arrest':'execute';
         if (el && el.channelMode !== mode) { removeBar(el); el = null; }
         if (!el) {
           el = document.createElement('div'); el.className = `channel ${mode}`; el.channelMode=mode;
-          const label = hall ? HALL_LABEL[hallKind] || 'TAKING HALL' : x.reviving ? 'Reviving' : x.camping ? 'PREPARING FIRE' : x.catching ? 'CATCHING' : x.searching ? 'SEARCHING' : x.robbing ? 'ROBBING' : x.torching ? 'TORCHING' : x.scrubbing?'REMOVING MARK':x.charming?'CHARMING':x.aiming?'AIMING':x.spinning?(x.unload?'UNLOADING':'SPINNING UP'):x.taunting?'TAUNT':x.arrest ? 'ARRESTING' : 'EXECUTING';
+          const label = hall ? HALL_LABEL[hallKind] || 'TAKING HALL' : x.reviving ? 'Reviving' : x.camping ? 'PREPARING FIRE' : x.catching ? 'CATCHING' : x.searching ? 'SEARCHING' : x.wiring ? 'WIRING CHARGES' : x.robbing ? 'ROBBING' : x.torching ? 'TORCHING' : x.scrubbing?'REMOVING MARK':x.charming?'CHARMING':x.aiming?'AIMING':x.spinning?(x.unload?'UNLOADING':'SPINNING UP'):x.taunting?'TAUNT':x.arrest ? 'ARRESTING' : 'EXECUTING';
           el.innerHTML = x.reviving ? `<i></i><em></em><span>${label}<b></b></span>` : `<i></i><span>${label}</span>` + (hall ? `<b></b><em class="sparks">${SPARKS}</em>` : ''); overlay.appendChild(el); bars.set(e.id, el);
           if (hall || x.camping) { el.heroSparks = document.createElement('div'); el.heroSparks.className = hall ? `hall-sparks ${hallKind}` : 'hall-sparks camping'; el.heroSparks.innerHTML = SPARKS; overlay.appendChild(el.heroSparks); }
         }

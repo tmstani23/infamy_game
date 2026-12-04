@@ -119,5 +119,15 @@
       "kuroda": ["spearman", "spearman", "teppo", "teppo", "gatling", "gatling"],
       "shinobi": ["rifleman", "rifleman", "geisha", "geisha", "kunoichi", "kunoichi"]
     }
+  },
+  "demolish": {
+    "_note": "2026-12-04 (sim/frontier/rail_demolish.js), placeholders, to tune: once a rival's station (town or war camp) is a ruin, in a war with that clan, a hero on foot within reach of the railhead (the first head units of track out of the station) wires charges for seconds; any hit, moving more than moveCancel or going down breaks it. Then blasts charges go off along every line at that station, blastGap apart, one each blastSeconds, and the lines are torn up for good (nothing back).",
+    "seconds": 20,
+    "reach": 6,
+    "head": 40,
+    "moveCancel": 1.5,
+    "blasts": 5,
+    "blastGap": 12,
+    "blastSeconds": 1
   }
 }

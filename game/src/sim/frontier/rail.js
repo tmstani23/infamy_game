@@ -33,6 +33,7 @@ import { modeRules } from '../modes/index.js';
 import { dirIndex } from '../geometry.js';
 import { castleBox } from './castle.js';
 import { createRailBlast } from './rail_blast.js';
+import { createRailDemolish } from './rail_demolish.js';
 import { createRailRobbery } from './rail_robbery.js';
 
 export function createRail({ state, data, world, worldData, stable, dayTicks = 12000 }) {
@@ -172,6 +173,7 @@ export function createRail({ state, data, world, worldData, stable, dayTicks = 1
     if (c.mode === 'board') return board(e, c.train) || true;
     if (c.mode === 'skip') return skip(e) || true;
     if (c.mode === 'blast') return blast.lay(e) || true;   // train robbery R1 (rail_blast.js)
+    if (c.mode === 'demolish') return demolish.start(e) || true;   // 2026-12-04: blow up a rival's line at its ruined station (rail_demolish.js)
     if (c.mode === 'rob') return robbery.rob(e) || true;   // R2: hold on a stopped train's freight wagon (rail_robbery.js)
     if (c.mode === 'chest') return robbery.grab(e) || true;   // R3: pick up a stolen chest
     if (c.mode === 'cashChest') return robbery.cash(e) || true;   // R3: cash it at an own town hall or war camp
@@ -437,6 +439,31 @@ export function createRail({ state, data, world, worldData, stable, dayTicks = 1
   const robbery = createRailRobbery({ state, data, rec, pointAt, say, placeName, dayTicks, runtime: () => runtime, refs: robRefs });   // train robbery R2-R3
   const blast = createRailBlast({ state, data, rec, pointAt, say, placeName, dayTicks, runtime: () => runtime,
     hooks: { stop: (t, l) => { gapOff(t, l); robbery.guardsOut(t, l); }, go: robbery.guardsIn, station: robbery.atStation } });   // train robbery R1
+  // 2026-12-04: lines blown up at a ruined station (rail_demolish.js) are torn up for good, nothing back. A camp spur
+  // takes its rail sections with it; the camp lays a new spur by itself once its station stands again (campSpurs).
+  function tearLinks(ids, node) {
+    let n = 0;
+    const told = new Set();
+    for (const id of ids) {
+      const l = rec().links[id];
+      if (!l) continue;
+      for (const t of Object.values(rec().trains)) if (t.link === l.id) { trainHook?.(t); for (const u of ridersOf(t.id)) { delete u.aboard; delete u.railRide; } delete rec().trains[t.id]; }
+      dropGang(l); unreserve(l); delete rec().links[l.id]; n++;
+      for (const end of [l.from, l.to]) {
+        if (told.has(end)) continue; told.add(end);
+        // shipments: only the ruined station's yard (and a camp's, whose spur this was) is emptied; the town at the far
+        // end keeps its yard for its other lines (its open orders re-route or wait)
+        if (end === node || isCamp(end)) tearHook?.(end, l.owner);
+        const c = isCamp(end) ? warOfNode(end)?.camp : null;
+        if (!c) continue;
+        for (let i = c.buildings.length - 1; i >= 0; i--) if (c.buildings[i].type === 'rail_section' && c.buildings[i].rail?.link === l.id) c.buildings.splice(i, 1);
+        if (c.sectionsMade === l.id) delete c.sectionsMade;
+        c.station = { node: end, linked: false, cut: true, torn: true };
+      }
+    }
+    return n;
+  }
+  const demolish = createRailDemolish({ state, data, rec, pointAt, say, placeName, isCamp, warOfNode, tear: tearLinks });
   // is e standing at station `id` (a town's station on the island, or the capital: either side of the gate)?
   function atStation(e, owner, id) {
     if (id === 'capital' && !hub(owner)) {
@@ -619,6 +646,7 @@ export function createRail({ state, data, world, worldData, stable, dayTicks = 1
   function tick() {
     if (runtime?.gate) capitalEnds();
     blast.tick();   // charges, gaps and repair crews (train robbery R1)
+    demolish.tick();   // wiring at a ruined station and the chain of blasts after (2026-12-04)
     robbery.tick();   // holds, dropped and carried chests (R2-R3)
     runTrains();
     if (!runtime?.spawn) return;
@@ -698,11 +726,12 @@ export function createRail({ state, data, world, worldData, stable, dayTicks = 1
   // a charge on the track; a robbery in progress shows its count down
   function prompt(e) {
     if (!e || e.place !== 'world') return null;
-    if (e.robbing) return null;   // the ROBBING channel bar shows instead (2026-11-21)
+    if (e.robbing || e.demolish) return null;   // the ROBBING / WIRING CHARGES channel bar shows instead (2026-11-21)
     if (e.chest) return robbery.cashPoint(e) ? { mode: 'cashChest', text: 'Space  Cash in the stolen chest' } : null;
     if (typeof robbery.robCheck(e) !== 'string') return { mode: 'rob', text: 'Space  Rob the freight wagon' };
+    const dm = demolish.prompt(e); if (dm) return dm;
     if (typeof blast.layCheck(e) !== 'string') return { mode: 'blast', text: 'Space  Set a charge on the line' };
     return null;
   }
-  return { prompt, command, tick, econTick, attach, hubOf: hub, endpoint, preview, campSpurs, isCamp, linksOf, linesAt, tearUp, addTrain, stationOf, boardable, service, serviceAt, atStation, inZone, setShipping, trains: () => Object.values(rec().trains), blast, robbery, setRobbery: refs => Object.assign(robRefs, refs) };
+  return { prompt, command, tick, econTick, attach, hubOf: hub, endpoint, preview, campSpurs, isCamp, linksOf, linesAt, tearUp, addTrain, stationOf, boardable, service, serviceAt, atStation, inZone, setShipping, trains: () => Object.values(rec().trains), blast, robbery, demolish, setRobbery: refs => Object.assign(robRefs, refs) };
 }
