@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { sheetFor, savedAgo, pageCount, pageOf, NEWS_SCENES } from '../src/news_sheets.js';
+import { sheetFor, savedAgo, pageCount, pageOf, NEWS_SCENES, wallHTML } from '../src/news_sheets.js';
 
 const a = sheetFor({ name: 'wartest1camp', clan: 'yakuza', day: 24, mode: 'campaign' });
 assert.equal(a, a); assert.deepEqual(a, sheetFor({ name: 'wartest1camp', clan: 'yakuza', day: 24, mode: 'campaign' }), 'a save always gets the same sheet');
@@ -22,4 +22,10 @@ assert.equal(savedAgo('2026-12-01T12:00:00Z', now), 'saved 3 days ago');
 assert.equal(savedAgo(undefined, now), '');
 assert.equal(pageCount(0), 1); assert.equal(pageCount(6), 1); assert.equal(pageCount(11), 2);
 assert.deepEqual(pageOf([1, 2, 3, 4, 5, 6, 7, 8], 1), [7, 8]);
+// the wall (2026-12-04): one pole per row, six sheets, names escaped, Overwrite only when asked for
+const rows = [1, 2, 3, 4, 5].map(i => ({ name: 'save_' + i, label: i === 1 ? 'a <b> "x"' : '', clan: 'yakuza', day: i, mode: 'campaign' }));
+const w = wallHTML(rows, { overwrite: true }), w2 = wallHTML(rows.slice(0, 3));
+assert.equal(w.match(/class="sp-pole"/g).length, 2); assert.equal(w2.match(/class="sp-pole"/g).length, 1);
+assert.equal(w.match(/class="sp-sheet[ "]/g).length, 5); assert.ok(!w.includes('a <b>') && w.includes('a &lt;b&gt;'), 'labels escaped');
+assert.ok(w.includes('sp-over') && !w2.includes('sp-over'), 'Overwrite only in game');
 console.log('News sheets: stable pictures, stage pools, clan names, saved-ago text and paging passed');

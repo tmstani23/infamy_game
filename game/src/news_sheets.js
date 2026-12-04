@@ -67,3 +67,52 @@ export function savedAgo(savedAt, now = Date.now()) {
 export const PAGE_SIZE = 6;
 export const pageCount = n => Math.max(1, Math.ceil(n / PAGE_SIZE));
 export const pageOf = (list, page) => list.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
+
+// The wall of sheets (2026-12-04, shared by the start screen Load menu and the in-game Save menu): two poles of
+// three sheets on the 1920 x 1080 stage. Sheets hang at slightly different drops and tilts, and the light falls
+// from the upper left, so the right-hand sheets are a little darker (lit = brightness).
+export const SHEET_SLOTS = [470, 860, 1250];             // sheet centres on each pole
+export const SHEET_TILT = [-3.2, 2.1, -1.4, 1.8, -2.6, 3.4];
+export const SHEET_DROP = [0, 16, 8, 12, 0, 18];
+export const SHEET_LIT = [1.06, 0.92, 0.76, 0.93, 0.8, 0.66];
+const POLE_TILT = [-0.5, 0.4];
+export const escHTML = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// items: the saves on this page; first: index of items[0] in the whole list; overwrite: add an Overwrite button (in game).
+export function wallHTML(items, { first = 0, overwrite = false, now = Date.now() } = {}) {
+  const esc = escHTML; let html = ''; const taken = new Set();
+  for (const row of [0, 1]) {
+    const T = 194 + row * 418, pc = T + 35, cards = items.slice(row * 3, row * 3 + 3);
+    if (!cards.length) continue;
+    html += `<div class="sp-pole" style="left:270px;top:${T}px;width:1180px;transform:rotate(${POLE_TILT[row]}deg)" aria-hidden="true"><i></i><b></b><i></i></div>`;
+    cards.forEach((h, j) => {
+      const i = row * 3 + j, s = sheetFor(h, taken), cx = SHEET_SLOTS[j], top = pc + 46 + SHEET_DROP[i];
+      const when = h.savedAt ? new Date(h.savedAt).toLocaleString() : '';
+      html += `<div class="sp-rope" style="left:${cx - 6}px;top:${pc}px;height:${top + 22 - pc}px"></div>
+        <img class="sp-knot" src="art/ui/start/knot.png" alt="" style="left:${cx - 16}px;top:${T + 12}px">
+        <div class="sp-sheet${first + i === 0 ? ' sp-fresh' : ''}" data-name="${esc(h.name)}" style="left:${cx - 160}px;top:${top}px;--tilt:${SHEET_TILT[i]}deg;--lit:${SHEET_LIT[i]}">
+          <button type="button" class="sp-sheet-pick" aria-label="Load ${esc(s.title)}"></button>
+          <span class="sp-pic" style="background-image:url(${s.image})"></span>
+          <span class="sp-day"><small>DAY</small>${s.day}</span>
+          <span class="sp-headline">${esc(s.headline)}</span>
+          <span class="sp-seal-crest sp-crest-${s.clan}" style="background-image:url(../assets/ui/crests/${s.clan}.png)"></span>
+          <span class="sp-meta" title="${esc(when)}">${esc(s.title)} &nbsp; ${esc(savedAgo(h.savedAt, now))}</span>
+          ${overwrite ? '<button type="button" class="sp-over" title="Replace this save with the current match">Overwrite</button>' : ''}
+          <button type="button" class="sp-tear" title="Tear down this sheet (the save is kept in saves/_trash)">Tear down</button>
+          <span class="sp-hole"></span><img class="sp-hole-knot" src="art/ui/start/knot.png" alt="">
+          <span class="sp-shade"></span>
+        </div>`;
+    });
+  }
+  return html;
+}
+// Newer / Older boards on their own short pole, the page count on a paper tag and the hint slip under them.
+export const PAGING_HTML = `<div class="sp-paging">
+        <div class="sp-pole sp-pole-paging" style="left:1610px;top:194px;width:260px" aria-hidden="true"><i></i><b></b><i></i></div>
+        <img class="sp-knot" src="art/ui/start/knot.png" alt="" style="left:1724px;top:206px">
+        <div class="sp-rope" style="left:1734px;top:229px;height:40px"></div>
+        <div class="sp-boards sp-boards-paging">
+          <button type="button" class="sp-board sp-newer"><span>Newer</span></button>
+          <button type="button" class="sp-board sp-older"><span>Older</span></button>
+        </div>
+        <p class="sp-count"></p>
+      </div>`;

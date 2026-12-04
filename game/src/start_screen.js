@@ -2,7 +2,7 @@ import { CLAN_CHOICES, MODE_CHOICES, matchOptions } from './sim/match_options.js
 import { RULE_SETS } from './sim/modes/index.js';
 import { createMenuMusic } from './menu_music.js';
 import { sortSaves, newest } from './save_menu.js';
-import { sheetFor, savedAgo, pageCount, pageOf } from './news_sheets.js';
+import { pageCount, pageOf, wallHTML, PAGING_HTML } from './news_sheets.js';
 
 const STORAGE = 'infamy.start-options';
 export function requestGameExit({ windowRef = globalThis.window, timers = globalThis, onBlocked = () => {} } = {}) {
@@ -22,8 +22,6 @@ export function savedMatchOptions() {
 // Everything sits on one 1920 x 1080 stage that is scaled to fit the window, so nothing scrolls.
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const BANNER_TILT = [-1.2, 0.6, -0.4];
-const SHEET_SLOTS = [470, 860, 1250];             // sheet centres on each pole
-const SHEET_TILT = [-2.2, 1.6, -1.2, 2.4, -1.8, 2.8];
 
 function modeLabel(name) {   // "Campaign (early)" -> Campaign / early
   const m = /^(.*?)\s*\((.*)\)$/.exec(name);
@@ -63,18 +61,10 @@ export function chooseMatch({ root, loading, startRyo = 200, cycles = 10, saves 
       <h1 class="sp-title sp-title-small">INFAMY</h1>
       <div class="sp-slip sp-load-head"><strong>The news of your crimes</strong><span>Pick a sheet to take up that story again.</span></div>
       <div class="sp-sheets"></div>
-      <div class="sp-paging">
-        <div class="sp-pole sp-pole-paging" style="left:1610px;top:194px;width:260px" aria-hidden="true"><i></i><b></b><i></i></div>
-        <img class="sp-knot" src="art/ui/start/knot.png" alt="" style="left:1724px;top:206px">
-        <div class="sp-rope" style="left:1734px;top:229px;height:40px"></div>
-        <div class="sp-boards sp-boards-paging">
-          <button type="button" class="sp-board sp-newer"><span>Newer</span></button>
-          <button type="button" class="sp-board sp-older"><span>Older</span></button>
-        </div>
-        <p class="sp-count"></p>
-      </div>
+      ${PAGING_HTML}
       <button type="button" class="sp-seal sp-back"><span>Back</span></button>
       <p class="sp-note sp-load-note" role="status" aria-live="polite"></p>
+      <div class="sp-light" aria-hidden="true"></div>
     </section>
     </div>`;
   const $ = s => root.querySelector(s);
@@ -145,29 +135,7 @@ export function chooseMatch({ root, loading, startRyo = 200, cycles = 10, saves 
         disarm(); loadNote.textContent = '';
         page = Math.min(page, pageCount(sorted.length) - 1);
         const items = pageOf(sorted, page), first = page * 6;
-        let html = ''; const taken = new Set();
-        for (const row of [0, 1]) {
-          const T = 194 + row * 418, pc = T + 35, cards = items.slice(row * 3, row * 3 + 3);
-          if (!cards.length) continue;
-          html += `<div class="sp-pole" style="left:270px;top:${T}px;width:1180px" aria-hidden="true"><i></i><b></b><i></i></div>`;
-          cards.forEach((h, j) => {
-            const i = row * 3 + j, s = sheetFor(h, taken), cx = SHEET_SLOTS[j], top = pc + 46;
-            const when = h.savedAt ? new Date(h.savedAt).toLocaleString() : '';
-            html += `<div class="sp-rope" style="left:${cx - 6}px;top:${pc}px;height:${top + 22 - pc}px"></div>
-              <img class="sp-knot" src="art/ui/start/knot.png" alt="" style="left:${cx - 16}px;top:${T + 12}px">
-              <div class="sp-sheet${first + i === 0 ? ' sp-fresh' : ''}" data-name="${esc(h.name)}" style="left:${cx - 160}px;top:${top}px;--tilt:${SHEET_TILT[i]}deg">
-                <button type="button" class="sp-sheet-pick" aria-label="Load ${esc(s.title)}"></button>
-                <span class="sp-pic" style="background-image:url(${s.image})"></span>
-                <span class="sp-day"><small>DAY</small>${s.day}</span>
-                <span class="sp-headline">${esc(s.headline)}</span>
-                <span class="sp-seal-crest sp-crest-${s.clan}" style="background-image:url(../assets/ui/crests/${s.clan}.png)"></span>
-                <span class="sp-meta" title="${esc(when)}">${esc(s.title)} &nbsp; ${esc(savedAgo(h.savedAt))}</span>
-                <button type="button" class="sp-tear" title="Tear down this sheet (the save is kept in saves/_trash)">Tear down</button>
-                <span class="sp-hole"></span><img class="sp-hole-knot" src="art/ui/start/knot.png" alt="">
-              </div>`;
-          });
-        }
-        sheetsEl.innerHTML = html;
+        sheetsEl.innerHTML = wallHTML(items, { first });
         const n = sorted.length, pages = pageCount(n);
         $('.sp-count').textContent = `Sheets ${first + 1} to ${first + items.length} of ${n}`;
         $('.sp-newer').disabled = page === 0; $('.sp-older').disabled = page >= pages - 1;
