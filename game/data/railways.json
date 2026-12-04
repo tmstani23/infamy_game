@@ -35,8 +35,9 @@
     "stretch": 100,
     "costPer100": {
       "timber": 8,
-      "goods": 3
+      "stone": 3
     },
+    "_costNote": "2026-12-04: town lines cost stone in place of goods (was timber 8, goods 3), for every clan, the same as a camp spur",
     "campCostPer100": { "timber": 8, "stone": 3 }, "campSeconds": 240, "_campSecondsNote": "2026-11-25: a war camp spur takes campSeconds to lay (town lines keep seconds), and its drawn track and rail gang keep up with the true progress (no walking-pace cap for spurs).", "_campCostNote": "8e-4 (2026-11-16), placeholder: a war camp's spur is paid from the camp stores, which hold no goods, so stone stands in for the goods share.",
     "minTier": 2,
     "maxBuilding": 1
@@ -119,6 +120,13 @@
       "kuroda": ["spearman", "spearman", "teppo", "teppo", "gatling", "gatling"],
       "shinobi": ["rifleman", "rifleman", "geisha", "geisha", "kunoichi", "kunoichi"]
     }
+  },
+  "botLines": {
+    "_note": "2026-12-04 (sim/frontier/rail.js botLines), placeholders, to tune: rival (bot) clans lay town-to-town lines. A bot town with a station and no line links to its castle hub, else the nearest of its towns already on the network (none yet: its nearest town with a station), one line at a time, at the normal link cost and time, only with the whole cost plus reserve in its stock. lookSeconds = how often each clan looks; retryDays = a pair whose route fails is tried again after this many game days; shortSeconds = a routed pair it can't yet pay for is routed again after this long (a pair it can't pay even for the straight distance is never routed).",
+    "lookSeconds": 60,
+    "retryDays": 1,
+    "shortSeconds": 300,
+    "reserve": { "timber": 100, "stone": 30 }
   },
   "demolish": {
     "_note": "2026-12-04 (sim/frontier/rail_demolish.js), placeholders, to tune: once a rival's station (town or war camp) is a ruin, in a war with that clan, a hero on foot within reach of the railhead (the first head units of track out of the station) wires charges for seconds; any hit, moving more than moveCancel or going down breaks it. Then blasts charges go off along every line at that station, blastGap apart, one each blastSeconds, and the lines are torn up for good (nothing back).",

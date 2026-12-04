@@ -2828,6 +2828,7 @@ Mockups before each new panel (camp panel, war chest, queues, action bar ability
        - Camp building `camp_station` (war.buildings: cost from camp stock, max 1, health; art stand-in = town station art until camp art). Optional for every war.
        - Spur: a rail link from the camp station to the station of the nearest own town with a station (no length limit); none = refused "Needs one of your towns with a station". Route finder as for town lines (rail_route.js). The camp acts as a rail node (link end = camp id).
        - Laying: exactly like any line: the usual rail gang look and 10 min link time, normal rail cost (`costPer100`) paid from camp stock by stretches. No camp workers needed.
+       - Track cost (2026-12-04): 8 timber + 3 stone per 100 (stone for the track bed; was goods). railways.json link.costPer100.
        - Once done: one train like any line; station transfer at the town so cargo from the capital and other towns reaches the camp.
        - Everything for normal lines applies (link time, blasting and robbery when those exist). Nothing gathered at a camp goes to a town.
        - Camp hall menu: station card; build bar place tool. Controls row if new.

@@ -203,11 +203,54 @@ export function createRail({ state, data, world, worldData, stable, dayTicks = 1
     return gone.length;
   }
 
+  // 2026-12-04: rival (bot) clans lay town-to-town lines (railways.botLines). A bot town with a railway station and
+  // no line yet links to its clan's castle hub ('capital'), else to the nearest of its towns already on the network
+  // (with no network yet: its nearest town with a station), so the clan's towns join up as a tree, one line at a time.
+  // It orders the line like a player ({ action: 'rail', mode: 'link' }, same cost and laying time) only with the whole
+  // cost plus `reserve` in stock. A town whose lines were torn up (blown up, or its station erased) lays them again the
+  // same way once its station stands. Looked at every lookSeconds per clan; a pair whose route fails waits retryDays.
+  function botLines() {
+    const BL = R?.botLines;
+    if (!BL || BL.enabled === false) return;
+    const now = state.tick ?? 0, look = (rec().botLook ||= {}), tries = (rec().botTry ||= {});
+    for (const [owner, clan] of Object.entries(state.clans || {})) {
+      if (!clan?.bot || (look[owner] ?? -Infinity) > now) continue;
+      look[owner] = now + Math.round((BL.lookSeconds ?? 60) * 20);
+      const mine = linksOf(owner);
+      if (mine.filter(l => !l.done).length >= (L().maxBuilding ?? 1)) continue;
+      const towns = Object.values(state.frontier.settlements || {}).filter(t => t.owner === owner && !t.capital && !t.ruined && !t.empty && endpoint(owner, t.id));
+      const H = hub(owner) && endpoint(owner, 'capital') ? hub(owner) : null;
+      const onNet = id => mine.some(l => !isCamp(l.from) && (l.from === id || l.to === id));
+      const net = towns.filter(t => onNet(t.id)).map(t => ({ id: t.id, x: t.x, z: t.z }));
+      if (H) net.push({ id: 'capital', x: H.x, z: H.z });
+      const loose = towns.filter(t => !onNet(t.id) && (t.tier || 1) >= (L().minTier ?? 2));
+      const pairs = [];
+      for (const t of loose) {
+        const pool = net.length ? net : towns.filter(o => o.id !== t.id).map(o => ({ id: o.id, x: o.x, z: o.z }));
+        for (const o of pool) if (o.id !== t.id) pairs.push({ from: t.id, to: o.id, d: Math.hypot(o.x - t.x, o.z - t.z) });
+      }
+      pairs.sort((a, b) => a.d - b.d || (a.from + a.to < b.from + b.to ? -1 : 1));
+      for (const q of pairs) {
+        const key = `${q.from}>${q.to}`;
+        if ((tries[key] ?? -Infinity) > now) continue;
+        // the track is never shorter than the straight line: short of that cost, save up without routing (routing is dear)
+        const s = town(q.from), keep = BL.reserve || {};
+        if (Object.entries(L().costPer100 || {}).some(([r, n]) => (s.stock?.[r] || 0) < Math.ceil(n * q.d / 100) + (keep[r] || 0))) break;
+        const p = preview(owner, q.from, q.to);
+        if (p.error) { tries[key] = now + Math.round((BL.retryDays ?? 1) * dayTicks); continue; }
+        if (Object.entries(p.cost).some(([r, n]) => (s.stock?.[r] || 0) < n + (keep[r] || 0))) { tries[key] = now + Math.round((BL.shortSeconds ?? 300) * 20); break; }   // saves up for its nearest line first
+        command({ owner, id: null }, { action: 'rail', mode: 'link', town: q.from, to: q.to });
+        break;
+      }
+    }
+  }
+
   // one economy tick: each unfinished link moves on by length / seconds, buying the next stretch when needed
   function econTick() {
     campSpurs();
     campLines();
     townStations();
+    botLines();
     for (const l of Object.values(rec().links)) {
       if (l.done) continue;
       const camp = isCamp(l.payer) ? warOfNode(l.payer)?.camp || null : null, s = camp ? null : town(l.payer);

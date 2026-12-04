@@ -436,6 +436,10 @@ export function createGovernor({ state, data, world, economy, construction, zone
       if (idle >= G.idleNeeded && !sick) return suggest(s, 'farm', 'Farm: food falling');
       s.report.next = sick ? 'Food falling: farms are short of upkeep or hands' : 'Food falling, need workers';
     }
+    // 1d. (2026-12-04) a rival (bot) clan's town puts up its railway station first once it is a Village, ahead of
+    // everything but falling food, so its rail lines (rail.js botLines) can join its towns up
+    if (state.clans?.[s.owner]?.bot && s.autoBuild && (s.tier || 1) >= 2 && data.buildings?.station && !has(s, 'station') && !pending(s, 'station') && placedRoom(s, 'station', data) >= 1)
+      return suggest(s, 'station', 'Railway station: join our rail network');
     // 1a. (2026-11-21 max-stage soak) food flat, so the town cannot grow: a farm too (a store at foodPlentyShare is fine)
     if (s.growthBlock === 'food' && s.gov.falling === 0 && idle >= G.idleNeeded) {
       const cap = storageCap(s, data, 'food'), farmZone = s.zones?.farm;
