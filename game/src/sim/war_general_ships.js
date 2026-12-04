@@ -14,7 +14,7 @@ import { waterGrid, nearestSailable, landingFor, shipPath } from './frontier/wat
 import { ringRadius, cellToWorld } from './frontier/town_grid.js';
 import { crossingCellsOf } from './world_data.js';
 
-export function createGeneralShips(game, { clan, memory, rules, strategy, campHall, pickTarget, attackA }) {
+export function createGeneralShips(game, { clan, memory, rules, strategy, campHall, pickTarget, attackA, sortieTarget = () => null }) {
   const state = game.state, F = () => game.frontier, W = () => F().data.war || {};
   const SH = () => rules().ships || {};
   const on = () => !!game.ships?.world?.terrain;
@@ -31,6 +31,13 @@ export function createGeneralShips(game, { clan, memory, rules, strategy, campHa
   const range = () => (W().ships?.guns?.broadside?.range ?? 32) - (SH().shellMargin ?? 6);
   const wantOf = side => SH().byStrategy?.[strategy()]?.[side === 'attacker' ? 'attack' : 'defend'] || {};
   const sea = (w, side) => (memory(w, side).sea ||= {});
+  // where a side's army starts from on land (attacker: its camp hall, defender: its town) and whether it wants to cross
+  // now (the defender only while its army is out on a sortie at the camp)
+  const startOf = (w, side) => side === 'attacker' ? campHall(w) : town(w.town);
+  const sortie = w => memory(w, 'defender').mode === 'sortie';
+  // once troops of the crossing are aboard or ashore it is seen through (the deck shut, or all of them gone), even when
+  // the sortie itself is called off meanwhile: else those already over would stand cut off
+  const committed = w => sortie(w) || carried(w, 'defender').size > 0 || [...(sea(w, 'defender').hut?.ids || []), ...(sea(w, 'defender').hut?.load || [])].some(id => state.entities[id] && !state.entities[id].dead);   // (a small hut party too)
 
   // the side's yard: the camp's built slipway, the town's built shipyard ({ x, z, b }) or null
   function yardOf(w, side) {
@@ -95,7 +102,7 @@ export function createGeneralShips(game, { clan, memory, rules, strategy, campHa
     m.look = now(); m.reach = {};
     const shell = targets(w, side).filter(o => reach(w, side, o.at)).slice(0, 8).map(o => o.st.key);
     const L = side === 'attacker' ? landing(w) : null, land = L && reach(w, side, L.berth) ? { land: L.land, berth: L.berth } : null;
-    const foes = shipsOf(w, foeOf(w)).length, hut = side === 'attacker' ? hutAcross(w, side) : null;
+    const foes = shipsOf(w, foeOf(w)).length, hut = hutAcross(w, side);
     return (m.worth = { shell, land, foes, hut, any: !!(shell.length || land || foes || hut) });
   }
 
@@ -123,11 +130,14 @@ export function createGeneralShips(game, { clan, memory, rules, strategy, campHa
     return Object.values(wantOf('defender')).some(n => n > 0) && worth(w, 'defender').any;
   }
   // the town grid cell for it, nearest the harbour (as the dev save places one)
+  const yardMiss = new Map();   // town id -> tick of a search that found no cell (a 400-cell search is not run again for yardRetrySeconds)
   function yardCell(s) {
     const P = F().modules.find(x => x.name === 'placement')?.placement; if (!P || !s.grid) return null;
+    if (now() - (yardMiss.get(s.id) ?? -1e9) < Math.round((SH().yardRetrySeconds ?? 300) * 20)) return null;
     const h = game.ships.world.sites?.find(x => x.id === s.site)?.harbor || s, n = s.grid.n;
     const cells = [...Array(n * n).keys()].map(i => { const [x, z] = cellToWorld(s, i); return { i, d: Math.hypot(x - h.x, z - h.z) }; }).sort((a, b) => a.d - b.d || a.i - b.i).slice(0, 400);
     for (const { i } of cells) if (P.check(s, { kind: 'shipyard', cells: [i] }).ok) return i;
+    yardMiss.set(s.id, now());
     return null;
   }
 
@@ -136,11 +146,15 @@ export function createGeneralShips(game, { clan, memory, rules, strategy, campHa
   function train(out, cmd, w, side, army) {
     const y = yardOf(w, side); if (!y || !worth(w, side).any || army < (SH().after ?? 6)) return;
     if ((y.b.queue || []).length) return;
-    const want = wantOf(side), have = {};
+    const want = { ...wantOf(side) }, have = {}, m = sea(w, side);
+    // crossing by strategy (2026-12-04): a whole-army landing wants a hold for every troop, armyShipsMost at most, transports first
+    const wholeArmy = !!worth(w, side).hut && crossing(w, side, m) === 'army';
+    if (wholeArmy) want.transport = Math.max(want.transport || 0, Math.min(SH().armyShipsMost ?? 3, Math.ceil(army / (W().ships?.kinds?.transport?.hold ?? 12))));
     for (const s of shipsOf(w, clan)) have[s.warUnit] = (have[s.warUnit] || 0) + 1;
     const UD = W().units || {}, War = F().war;
-    const order = Object.keys(want).filter(u => (have[u] || 0) < want[u] && (u !== 'transport' || (side === 'attacker' && (worth(w, side).land || worth(w, side).hut))))
-      .sort((a, b) => (have[a] || 0) / want[a] - (have[b] || 0) / want[b] || (a === 'warship' ? -1 : 1));
+    if (side === 'defender' && worth(w, side).hut) want.transport = Math.max(want.transport || 0, strategy() === 'raider' ? 2 : 1);   // the defender's crossing (2026-12-04)
+    const order = Object.keys(want).filter(u => (have[u] || 0) < want[u] && (u !== 'transport' || (side === 'attacker' && worth(w, side).land) || worth(w, side).hut))
+      .sort((a, b) => (wholeArmy ? (a === 'transport' ? -1 : 0) - (b === 'transport' ? -1 : 0) : 0) || (have[a] || 0) / want[a] - (have[b] || 0) / want[b] || (a === 'warship' ? -1 : 1));
     const unit = order[0]; if (!unit) return;
     const cost = War.ryoOf(clan, unit), wood = UD[unit]?.timber || 0, slots = UD[unit]?.slots ?? 1;
     if (side === 'attacker') {
@@ -163,8 +177,9 @@ export function createGeneralShips(game, { clan, memory, rules, strategy, campHa
       for (const id of m.sea?.land?.ids || []) out.add(id);
       for (const id of Object.values(m.sea?.keeper || {})) out.add(id);   // P7: the troop at a swing bridge's winch
       for (const ids of Object.values(m.sea?.guard || {})) for (const id of ids) out.add(id);   // P7 step 3: a winch hut's guard
-      for (const id of [...(m.sea?.hut?.ids || []), ...(m.sea?.hut?.keep || [])]) out.add(id);   // rung B: the hut landing party
-      for (const id of m.sea?.ferry || []) out.add(id);   // rung D: troops carried over, fighting from their landing
+      for (const id of [...(m.sea?.hut?.ids || []), ...(m.sea?.hut?.keep || []), ...(m.sea?.hut?.load || [])]) out.add(id);   // rung B: the hut landing party (its load too: one just stepped ashore is no other hut's guard)
+      for (const id of m.sea?.ferry || []) out.add(id);   // troops carried over, fighting from their landing
+      for (const o of m.sea?.fleet?.ships || []) for (const id of o.load || []) out.add(id);   // a whole-army landing's loads
     }
     return out;
   }
@@ -188,14 +203,47 @@ export function createGeneralShips(game, { clan, memory, rules, strategy, campHa
   function use(out, cmd, order, w, side, mem, army = {}) {
     if (!on()) return;
     bridges(out, cmd, order, w, side, mem);   // P7 swing bridges
-    const mine = shipsOf(w, clan); if (!mine.length) return;
+    const mine = shipsOf(w, clan);
+    if (!mine.length) {   // no ships left: what they carried is over, the landed fight on
+      const m0 = sea(w, side);
+      if (!m0.hutAim) {   // nothing to cross for any more: everyone carried over is the army's again
+        m0.ferry = []; delete m0.raidLed;
+        if (m0.fleet) Object.assign(m0.fleet, { landed: [], wave: 0 });
+        if (m0.hut) Object.assign(m0.hut, { ids: [], keep: [] });
+      } else if (m0.ferry?.length) fight(out, order, w, m0.ferry, side);
+      if (m0.land?.stage === 'ashore') fight(out, order, w, m0.land.ids || [], side);
+      if (m0.fleet) Object.assign(m0.fleet, { stage: 'none', ships: [], back: [] });
+      if (m0.hut?.ship) { const sunk = ['load', 'sail'].includes(m0.hut.stage);   // its last ship went down with the party: the try counts
+        Object.assign(m0.hut, { stage: m0.hut.stage === 'ashore' ? 'ashore' : 'none', ship: null, load: [] }); if (sunk) m0.hut.tries = (m0.hut.tries || 0) + 1; }
+      if (m0.land?.ship) Object.assign(m0.land, { ship: null, stage: m0.land.stage === 'ashore' ? 'ashore' : 'none' });
+      return;
+    }
     const m = sea(w, side), val = worth(w, side), foe = foeOf(w), G = SH();
     const base = baseOf(w, side), home = berthBy(w, base);
     const foes = shipsOf(w, foe);
     const taken = detached(mem);
     m.party ||= {};
     for (const [id, ids] of Object.entries(m.party)) { const s = state.entities[id]; m.party[id] = live(s) ? ids.filter(u => state.entities[u] && !state.entities[u].dead && (state.entities[u].aboard === s.id || state.entities[u].boardShip === s.id)) : []; if (!m.party[id].length) delete m.party[id]; }
-    if (side === 'attacker') { hutStep(out, cmd, order, w, m, mine, home, val, taken); for (const id of [...(m.hut?.ids || []), ...(m.ferry || [])]) taken.add(id); landStep(out, cmd, order, w, m, mine, home, val, army, taken); }
+    {   // crossing a river by the strategy (the defender: while its army is out on a sortie, 2026-12-04)
+      const way = crossing(w, side, m);
+      // Raider: the diversion is the landing (landStep) while the hut is wanted; the hut party waits for it
+      const raid = way === 'raid' && m.hutAim ? raidSpot(w, side, m, m.hutAim) : null, L0 = m.land?.stage;
+      // m.raidLed: when this crossing's diversion stood ashore (its own mark: the landing's own times outlive a crossing)
+      if (!m.hutAim) delete m.raidLed;
+      const lead = !raid || (m.raidLed != null && now() - m.raidLed >= Math.round((SH().raidLeadSeconds ?? 30) * 20));   // (whether or not the diversion still stands: it drew them off)
+      hutStep(out, cmd, order, w, m, mine, home, val, taken, way, lead);
+      // (a fleet under way when the way changes, the strategy set anew or the tries forgotten, is let go and put off, not left)
+      if (way === 'army' || m.fleet) armyStep(out, cmd, order, w, side, m, mine, home, val, side === 'attacker' ? army.mode === 'push' || !!army.spent : sortie(w), taken, way === 'army');
+      for (const id of [...(m.hut?.ids || []), ...(m.hut?.load || []), ...(m.ferry || []), ...(m.fleet?.ships || []).flatMap(o => o.load || [])]) taken.add(id);
+      if (raid) { landStep(out, cmd, order, w, m, mine, home, { ...val, land: raid }, { mode: 'push', party: SH().raidParty ?? 6 }, taken, side); if (m.land?.stage === 'ashore') m.raidLed ??= now(); }
+      else if (side === 'attacker' || m.land?.stage && m.land.stage !== 'none') landStep(out, cmd, order, w, m, mine, home, side === 'attacker' ? val : { ...val, land: null }, army, taken, side);
+      // the diversion was lost (ashore, or its ship on the way) and the deck is not shut
+      if (raid && ['wait', 'sail', 'ashore'].includes(L0) && m.land?.stage === 'none') m.raidFails = (m.raidFails || 0) + 1;
+    }
+    if (m.ferry?.length) fight(out, order, w, m.ferry, side);
+    // warships go with a whole-army landing while it sails, and lie off its shore while the landed troops fight
+    const escort = m.fleet?.stage === 'sail' ? m.fleet.ships.find(o => o.to)?.to : null, beach = (m.ferry?.length && m.fleet?.to) || null;
+    const escortAt = escort && berthBy(w, escort)?.berth, beachAt = !escortAt && beach && berthBy(w, beach)?.berth;
     const loadTicks = Math.round((G.loadSeconds ?? 60) * 20);
     m.mend ||= {}; m.partyAt ||= {};
     for (const id of Object.keys(m.mend)) if (!live(state.entities[id])) delete m.mend[id];
@@ -203,7 +251,7 @@ export function createGeneralShips(game, { clan, memory, rules, strategy, campHa
     for (const s of mine) {
       if (s.locked || s.board || s.sorder?.kind === 'unload') continue;   // in a boarding, or unloading
       if (coming(s) && now() - (m.partyAt[s.id] ?? now()) <= loadTicks) continue;   // taking its party on (a late one is left behind when it sails)
-      if (m.land?.ship === s.id || m.hut?.ship === s.id) continue;   // the landing ship (landStep, hutStep)
+      if (m.land?.ship === s.id || m.hut?.ship === s.id || inFleet(m, s.id)) continue;   // the landing ships (landStep, hutStep, armyStep)
       const hurt = (s.hp ?? 1) < (s.maxHp ?? 1) * (G.mendBelow ?? 0.5), healed = (s.hp ?? 1) >= (s.maxHp ?? 1) * (G.mendTo ?? 0.9);
       if (hurt && yardOf(w, side)) m.mend[s.id] = true; else if (healed) delete m.mend[s.id];
       if (m.mend[s.id] && home) { if (dist(s, home.berth) > 15) goTo(out, order, s, home.berth); continue; }   // it lies at the yard and mends
@@ -222,10 +270,12 @@ export function createGeneralShips(game, { clan, memory, rules, strategy, campHa
       // enemy ships: go at the nearest (the guns fire on their own, ships first)
       const f = foes.sort((a, b) => dist(a, s) - dist(b, s) || (a.id < b.id ? -1 : 1))[0];
       if (f) { goTo(out, order, s, f, 'attackmove'); continue; }
+      if (escortAt) { goTo(out, order, s, escortAt, 'attackmove'); continue; }
       // shell: the nearest target in range of water (the yard and the towers that can sink it are on that list too)
       const S = F().structures, list = val.shell.map(k => S.find?.(k)).filter(st => st && S.hpOf(st) > 0);
       const tg = list.map(st => ({ st, at: nearestSailable(grid(), st.x, st.z, 'big', range() + (st.r || 0), boxOf(w)) })).filter(o => o.at).sort((a, b) => dist(a.at, s) - dist(b.at, s) || (a.st.key < b.st.key ? -1 : 1))[0];
       if (tg) { goTo(out, order, s, tg.at, 'attackmove'); continue; }
+      if (beachAt) { goTo(out, order, s, beachAt, 'attackmove'); continue; }   // off the landing while its troops fight
       if (home && dist(s, home.berth) > 40) goTo(out, order, s, home.berth);   // else it lies by the yard
     }
   }
@@ -240,18 +290,50 @@ export function createGeneralShips(game, { clan, memory, rules, strategy, campHa
   // over when the deck is shut. This wins over letting its own ships through.
   const onWay = (pts, from, v) => { let p = from; for (const q of pts) { const dx = q[0] - p.x, dz = q[1] - p.z, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((v.x - p.x) * dx + (v.z - p.z) * dz) / l2));
     if (Math.hypot(p.x + dx * t - v.x, p.z + dz * t - v.z) <= (SH().hutWayReach ?? 60)) return true; p = { x: q[0], z: q[1] }; } return false; };
-  const walkTo = (u, p) => !game.areas?.route || !!game.areas.route(u.x, u.z, p.x, p.z);
-  function armyNeeds(w, side, list) {
-    if (side !== 'attacker' || !game.areas?.route) return new Set();
+  // 2026-12-04 ("we dont want them traipsing half way around the map to get to me"): for a general a walking way
+  // counts only while it stays inside the war circle (its coarse route points, circleRadius plus circleSlack)
+  const inCircle = (w, r) => { const t = w && town(w.town), R = (W().circleRadius ?? 900) + (SH().circleSlack ?? 50); return !!r && (!t || (r.points || []).every(([x, z]) => Math.hypot(x - t.x, z - t.z) <= R || (F().war?.warsAt?.(x, z) || []).includes(w))); };
+  // 2026-12-04 (asked "count a long way round inside the war circle as a walking way?", answered "cap it by length"):
+  // while a swing bridge the army needs is not shut (shut, it would give a way or a much shorter one: wayNeeds), a
+  // general's walking way longer than wayDetourMost times the straight distance plus wayDetourSlack does not count
+  // either. So it holds or takes that bridge, or crosses by ship, and does not walk round by another crossing. With no
+  // such bridge every way inside the circle counts as before (a long way that is simply the land's is still walked).
+  const capMemo = new Map();
+  function capOn(w) {
+    const SW = F().swing; if (!SW || !game.areas?.route) return false;
+    const c = capMemo.get(w.id); if (c && now() - c.at < 40) return c.on;
+    capMemo.set(w.id, { at: now(), on: false });   // (wayNeeds asks routes itself: no cap while it does)
+    const list = SW.list().filter(v => v && (F().war?.warsAt?.(v.hut.x, v.hut.z) || []).includes(w)), open = list.filter(v => v.turn > 0);
+    const on = open.length > 0 && (need => open.some(v => need.has(v.id)))(wayNeeds(w, list));
+    capMemo.set(w.id, { at: now(), on });
+    return on;
+  }
+  // does the way r from a to b count as a walking way for this war's generals? (the war circle, then the length cap;
+  // an end that is itself outside the circle is not held to the circle: it could never walk back in)
+  function counts(w, r, a, b) {
+    if (!r) return false;
+    const t = w && town(w.town); if (!t) return true;
+    const R = (W().circleRadius ?? 900) + (SH().circleSlack ?? 50), inside = (x, z) => Math.hypot(x - t.x, z - t.z) <= R || (F().war?.warsAt?.(x, z) || []).includes(w);
+    if (inside(a.x, a.z) && inside(b.x, b.z) && !(r.points || []).every(([x, z]) => inside(x, z))) return false;
+    if (!capOn(w)) return true;
+    let len = 0, p = [a.x, a.z]; for (const q of r.points || []) { len += Math.hypot(q[0] - p[0], q[1] - p[1]); p = q; }
+    return len <= Math.hypot(b.x - a.x, b.z - a.z) * (SH().wayDetourMost ?? 2.5) + (SH().wayDetourSlack ?? 200);
+  }
+  const walkTo = (u, p, w = null) => { if (!game.areas?.route) return true; const r = game.areas.route(u.x, u.z, p.x, p.z); return !!r && (!w || counts(w, r, u, p)); };
+  const armyNeeds = (w, side, list) => side === 'attacker' ? wayNeeds(w, list) : new Set();
+  // the bridges the attacker's walking way from its camp to the town needs (either general asks: the attacker to hold
+  // them shut, the defender to keep them swung away)
+  function wayNeeds(w, list) {
+    if (!game.areas?.route) return new Set();
     const from = campHall(w), to = town(w.town); if (!from || !to) return new Set();
-    const A = game.areas, r = A.route(from.x, from.z, to.x, to.z), need = new Set(), geo = F().swing.bridges();
+    const A = game.areas, r0 = A.route(from.x, from.z, to.x, to.z, true), r = inCircle(w, r0) ? r0 : null, need = new Set(), geo = F().swing.bridges();   // fresh: the costs are compared
     for (const v of list) {
       if (!(v.turn > 0)) { if (r && onWay(r.points, from, v)) need.add(v.id); continue; }   // shut: needed when its way crosses it
       // not shut: would the way be there, or much shorter, with it shut? (the route map is asked with it shut, then put back)
       const b = geo.find(x => x.id === v.id), cells = b && A.setCrossing ? crossingCellsOf(game.ships.world, b.index) : null;
       if (!cells?.length) { if (!r) need.add(v.id); continue; }
       const opened = A.setCrossing(cells, true);   // only what was taken out goes back out
-      let r2 = null; try { r2 = A.route(from.x, from.z, to.x, to.z); } finally { if (opened) A.setCrossing(cells, false); }
+      let r2 = null; try { r2 = A.route(from.x, from.z, to.x, to.z, true); if (!inCircle(w, r2)) r2 = null; } finally { if (opened) A.setCrossing(cells, false); }
       if (r2 && (!r || r2.cost < r.cost * (SH().hutDetour ?? 0.7))) need.add(v.id);
     }
     return need;
@@ -265,14 +347,38 @@ export function createGeneralShips(game, { clan, memory, rules, strategy, campHa
     for (const u of Object.values(state.entities)) if (u.owner === foe && !u.dead && !u.downed && u.place === 'world' && !u.ship && !u.inShip && !u.garrison && !u.worker && u.type !== 'horse' && Math.hypot(u.x - p.x, u.z - p.z) <= R) n += u.type === 'hero' ? 3 : 1;
     return n; };
   // a spot hutRallyOut short of the hut on the walking way from the camp hall (null: no such way, they go straight in)
-  function rallyPoint(w, hut) {
-    const hall = campHall(w), r = hall && game.areas?.route?.(hall.x, hall.z, hut.x, hut.z); if (!r) return null;
+  function rallyPoint(w, hut, side = 'attacker') {
+    const hall = side === 'attacker' ? campHall(w) : town(w.town), r = hall && game.areas?.route?.(hall.x, hall.z, hut.x, hut.z); if (!r) return null;
     const back = SH().hutRallyOut ?? 60, pts = [[hall.x, hall.z], ...(r.points || []), [hut.x, hut.z]];
     // the spot d back along the way (the way's points are coarse, so each try is asked for a real walk to the hut and
     // must lie out of the holders' sight: idle troops spot 20); further back each try, the camp hall at the last
     const along = d => { let left = d; for (let i = pts.length - 1; i > 0; i--) { const [ax, az] = pts[i], [bx, bz] = pts[i - 1], l = Math.hypot(bx - ax, bz - az); if (l >= left) return { x: ax + (bx - ax) * left / (l || 1), z: az + (bz - az) * left / (l || 1) }; left -= l; } return { x: hall.x, z: hall.z }; };
-    const c = [1, 1.5, 2, 3, 1e9].map(k => along(back * k)).find(q => Math.hypot(q.x - hut.x, q.z - hut.z) >= back * 0.75 && walkTo(q, hut));
+    const c = [1, 1.5, 2, 3, 1e9].map(k => along(back * k)).find(q => Math.hypot(q.x - hut.x, q.z - hut.z) >= back * 0.75 && walkTo(q, hut, w));
     return c ? { x: Math.round(c.x), z: Math.round(c.z) } : null;
+  }
+  // The defender's hut plan (2026-12-04, "do defenders also have an overall strategy?"; a hut on the attacker's
+  // bank is left alone: "it cant really run all the way around"): a bridge the attacker's army needs whose winch hut is
+  // on the town's own bank (a walk from the town to the hut with that deck swung away, not a long way round) is kept swung away, so the
+  // army cannot walk over, and its hut is guarded by hutGuard troops. It is shut only while the town's own army is out on
+  // a sortie at the camp, and hutHomeSeconds after, so they can come home. The enemy at the hut: a retake as the
+  // attacker's (hutEdge times their number, gathered short of it on the way from the town), with at most hutDefendShare
+  // of its troops in the field; when that is fewer than stand there it does not contest the hut.
+  function ownBank(w, m, v) {
+    const t = town(w.town), A = game.areas; if (!t || !A?.route) return false;
+    const B = (m.bank ||= {}), c = B[v.id];
+    if (c && now() - c.at < Math.round((SH().lookSeconds ?? 30) * 20)) return c.ok;
+    // the town's walk to the hut with the deck swung away (away) and with it shut (over): its own bank when there is a
+    // walk without the deck and the deck would not make it much shorter (hutDetour; a long way round is the far bank)
+    const b = F().swing.bridges().find(x => x.id === v.id), cells = b && A.setCrossing ? crossingCellsOf(game.ships.world, b.index) : null;
+    let ok = false;
+    if (cells?.length) {
+      const h0 = A.route(t.x, t.z, v.hut.x, v.hut.z, true), here = inCircle(w, h0) ? h0 : null, flip = A.setCrossing(cells, !(v.turn > 0) ? false : true);
+      let other = null; try { other = A.route(t.x, t.z, v.hut.x, v.hut.z, true); if (!inCircle(w, other)) other = null; } finally { if (flip) A.setCrossing(cells, v.turn > 0 ? false : true); }
+      const away = v.turn > 0 ? here : other, over = v.turn > 0 ? other : here;
+      ok = !!away && !(over && over.cost < away.cost * (SH().hutDetour ?? 0.7));
+    }
+    B[v.id] = { at: now(), ok };
+    return ok;
   }
   function bridges(out, cmd, order, w, side, mem) {
     const SW = F().swing; if (!SW) return;
@@ -282,39 +388,50 @@ export function createGeneralShips(game, { clan, memory, rules, strategy, campHa
     m.keeper ||= {}; m.guard ||= {}; m.rally ||= {};
     const list = SW.list().filter(v => v && (F().war?.warsAt?.(v.hut.x, v.hut.z) || []).includes(w));   // bridges whose winch is in this war's circle
     const need = armyNeeds(w, side, list);
+    const deny = new Set(); let field = 0, away = false;
+    if (side === 'defender') {
+      for (const id of wayNeeds(w, list)) { const v = list.find(x => x.id === id); if (!v) continue; if (ownBank(w, m, v)) deny.add(id); else if (committed(w)) need.add(id); }   // a far-bank hut: taken on a sortie (crossing by strategy)
+      if (deny.size) {
+        for (const u of Object.values(state.entities)) if (fitsHold(u, w)) field++;
+        if (memory(w, side).mode === 'sortie') m.homeBy = now() + Math.round((SH().hutHomeSeconds ?? 90) * 20);
+        away = now() < (m.homeBy || 0);
+      }
+    }
     m.hutAim = null;
     const walks = new Map();
     for (const v of list) {
       const id = v.id;
-      const held = v.hold && v.holdBy === clan, army = need.has(id);
+      const held = v.hold && v.holdBy === clan, block = deny.has(id), army = need.has(id) || block;
       if (!mine && !foes && !army) { delete m.keeper[id]; delete m.guard[id]; delete m.rally[id]; continue; }
-      const want = held ? v.hold === 'open' : army ? false : mine && !foes ? true : foes && !mine ? false : mine >= foes;
+      const want = held ? v.hold === 'open' : block ? !away : army ? false : mine && !foes ? true : foes && !mine ? false : mine >= foes;
       // the guard: troops of the land army that can walk to the hut, sent there and kept there (1 for the ships alone)
       delete m.keeper[id];
       const H = m.hut, landed = H?.bridge === id ? (H.ids || []).length : 0;   // a hut landing party all stays at the hut
-      const holders = army ? foesAt(w, v.hut) : 0, most = Math.max(SH().hutGuardMost ?? 16, landed);   // the enemy standing at the hut
+      const holders = army ? foesAt(w, v.hut) : 0;   // the enemy standing at the hut
+      const most = block ? Math.max(1, Math.min(SH().hutGuardMost ?? 16, Math.floor(field * (SH().hutDefendShare ?? 0.5)))) : Math.max(SH().hutGuardMost ?? 16, landed);
       let size = army ? Math.min(most, Math.max(1, SH().hutGuard ?? 3, landed, Math.ceil(holders * (SH().hutEdge ?? 1.5)))) : 1;
       if (holders) { const R = m.rally[id] ||= { at: now() }; size = R.n = Math.max(R.n || 0, size); } else delete m.rally[id];   // it does not shrink while they still stand there
+      if (block) { size = Math.min(size, most); if (holders > most) { size = 0; delete m.rally[id]; } }   // the defender: never more than its share, and no fight it cannot match
       let g = (m.guard[id] || []).map(i => state.entities[i]).filter(k => k && !k.dead && !k.downed && fitsHold(k, w));
       if (g.length < size) {
         const taken = detached(mem), more = [];   // the nearest that can walk there (asked once per 16-unit square, not per troop)
         for (const u of Object.values(state.entities).filter(u => fitsHold(u, w) && !taken.has(u.id) && !g.includes(u)).sort((a, b) => dist(a, v.hut) - dist(b, v.hut) || (a.id < b.id ? -1 : 1))) {
           if (more.length >= size - g.length) break;
           const k = `${id}:${Math.floor(u.x / 16)},${Math.floor(u.z / 16)}`;
-          if (!walks.has(k)) walks.set(k, walkTo(u, v.hut));
+          if (!walks.has(k)) walks.set(k, walkTo(u, v.hut, w));
           if (walks.get(k)) more.push(u);
         }
         g = [...g, ...more];
       } else g = g.slice(0, size);
       if (g.length) m.guard[id] = g.map(k => k.id); else delete m.guard[id];
-      if (army && v.turn > 0 && !m.hutAim && campHall(w) && !walkTo(campHall(w), v.hut)) m.hutAim = { id, x: Math.round(v.hut.x), z: Math.round(v.hut.z) };   // rung B: no walking there from the camp, a hut landing
+      if (army && !block && v.turn > 0 && !m.hutAim && startOf(w, side) && !walkTo(startOf(w, side), v.hut, w)) m.hutAim = { id, x: Math.round(v.hut.x), z: Math.round(v.hut.z) };   // rung B: no walking there from the camp, a hut landing
       // where they stand: at the hut, or (the enemy holds it) gathered short of it until they go in together
       let at = v.hut;
-      if (holders && g.length) {
+      if (holders && g.length && m.rally[id]) {
         let R = m.rally[id];
         if (R.go) { const left = (R.ids || []).filter(i => { const k = state.entities[i]; return k && !k.dead && !k.downed; }).length; if (left * 2 < (R.ids || []).length) R = m.rally[id] = { at: now(), n: R.n }; }   // cut down: fall back, gather again
         if (!R.go) {
-          if (!('p' in R)) R.p = rallyPoint(w, v.hut);
+          if (!('p' in R)) R.p = rallyPoint(w, v.hut, side);
           const ready = R.p ? g.filter(k => dist(k, R.p) <= 12 || dist(k, v.hut) <= reach * 2).length : g.length;
           const enough = g.length >= Math.min(holders, most), late = now() - R.at > Math.round((SH().hutRallySeconds ?? 60) * 20);
           if (!R.p || (enough && (late || ready >= Math.ceil(g.length * 0.8)))) { R.go = true; R.ids = g.map(k => k.id); }
@@ -335,12 +452,13 @@ export function createGeneralShips(game, { clan, memory, rules, strategy, campHa
 
   // a bridge the attacker's army needs, not shut, whose winch hut nobody can walk to from the camp: { id } (worth looks)
   function hutAcross(w, side) {
-    const SW = F().swing, hall = campHall(w); if (!SW || !hall || !game.areas?.route) return null;
+    const SW = F().swing, hall = startOf(w, side); if (!SW || !hall || !game.areas?.route) return null;
+    if (side === 'defender' && !committed(w)) return null;   // the defender crosses only to go for the camp
     const list = SW.list().filter(v => v && v.turn > 0 && (F().war?.warsAt?.(v.hut.x, v.hut.z) || []).includes(w));
     if (!list.length) return null;
-    const need = armyNeeds(w, side, list);
+    const need = wayNeeds(w, list), m = sea(w, side);
     for (const v of list) {
-      if (!need.has(v.id) || walkTo(hall, v.hut)) continue;
+      if (!need.has(v.id) || walkTo(hall, v.hut, w) || (side === 'defender' && ownBank(w, m, v))) continue;
       const at = hutLanding(w, side, v.hut);
       if (at) return { id: v.id, ...at };
     }
@@ -348,15 +466,19 @@ export function createGeneralShips(game, { clan, memory, rules, strategy, campHa
   }
   // the shore a ship lands a hut party on: on the hut's own bank (a walking way from there to the hut) and on water the
   // side's ships can reach; the nearest such shore to the hut, or null
-  function hutLanding(w, side, hut) {
-    const g = grid(), box = boxOf(w), seen = new Set();
-    for (const r of [0, 25, 50]) for (let k = 0; k < (r ? 8 : 1); k++) {
+  const hutLanding = (w, side, hut) => { const p = hutLandings(w, side, hut, 1)[0]; return p ? { x: p.x, z: p.z } : null; };
+  // up to n such shores, nearest the hut first, at least 12 apart (a whole-army landing gives each ship its own)
+  function hutLandings(w, side, hut, n) {
+    const g = grid(), box = boxOf(w), seen = new Set(), out = [];
+    for (const r of [0, 25, 50]) for (let k = 0; k < (r ? 8 : 1) && out.length < n; k++) {
       const a = k * Math.PI / 4, L = landingFor(g, hut.x + Math.cos(a) * r, hut.z + Math.sin(a) * r, 'big', { box, maxR: 120 });
       if (!L?.berth) continue;
       const key = `${Math.round(L.land.x)},${Math.round(L.land.z)}`; if (seen.has(key)) continue; seen.add(key);
-      if (walkTo(L.land, hut) && reach(w, side, L.berth)) return { x: Math.round(L.land.x), z: Math.round(L.land.z) };
+      if (out.some(p => Math.hypot(p.x - L.land.x, p.z - L.land.z) < 12)) continue;
+      // a berth near one already found lies on the same water: no new ship path is searched for it (a smooth step)
+      if (walkTo(L.land, hut, w) && (out.some(p => Math.hypot(p.bx - L.berth.x, p.bz - L.berth.z) < 40) || reach(w, side, L.berth))) out.push({ x: Math.round(L.land.x), z: Math.round(L.land.z), bx: L.berth.x, bz: L.berth.z });
     }
-    return null;
+    return out;
   }
   // Step 3 rungs B to D (2026-12-04, "send troops by ship to take the hut, make the bridge walkable, bring the
   // bigger force over"; "if the player retakes the hut first: try again or a larger transport invasion"). The army needs
@@ -369,7 +491,7 @@ export function createGeneralShips(game, { clan, memory, rules, strategy, campHa
   // (stage 'back': the ship stays this step's until it is empty, so no other order sails it off with them inside).
   // the party may come out of a push's wave too (that wave cannot walk to the town while the deck is not shut)
   const pool = (w, taken) => Object.values(state.entities).filter(u => fitsHold(u, w) && !taken.has(u.id));
-  function hutStep(out, cmd, order, w, m, mine, home, val, taken) {
+  function hutStep(out, cmd, order, w, m, mine, home, val, taken, way = 'party', lead = true) {
     const G = SH(), H = m.hut ||= { stage: 'none', tries: 0, ids: [] }, T = k => Math.round(k * 20);
     const alive = id => state.entities[id] && !state.entities[id].dead;
     const need = m.hutAim, spot = need && val.hut?.id === need.id ? val.hut : null;   // the bridge that wants a landing; its shore (worth looks)
@@ -402,24 +524,25 @@ export function createGeneralShips(game, { clan, memory, rules, strategy, campHa
       return;
     }
     // the tries are remembered for hutCalmSeconds after the deck was shut (the hut retaken soon after: the bigger party comes back, rung C)
-    if (H.calm != null) { if (now() - H.calm > T(G.hutCalmSeconds ?? 600)) H.tries = 0; delete H.calm; }
-    if (m.ferry.length) fight(out, order, w, m.ferry);
-    const full = H.tries >= (G.hutTries ?? 3);
+    if (H.calm != null) { if (now() - H.calm > T(G.hutCalmSeconds ?? 600)) { H.tries = 0; m.raidFails = 0; if (m.fleet) m.fleet.tries = 0; } delete H.calm; }
+    // the whole army crosses instead (armyStep): a party on its way goes home, one ashore stays the hut's guard
+    if (way === 'army') { if (['dock', 'load', 'sail'].includes(H.stage)) { if (s && (riders(s).length || coming(s))) back(); else Object.assign(H, { stage: 'none', ship: null, load: [] }); } return; }
     if (H.stage === 'ashore') {
       if (!H.ids.length) { lost(); return; }   // the party is gone and the deck is not shut
-      if (!full) return;   // rung D goes on carrying while the hut is fought for
-      H.stage = 'none';
+      // ashore a long while and none of them near the hut (cut off from it): the try counts, they stay its guard
+      if (now() - (H.at ?? now()) > T(G.hutSailSeconds ?? 240) && !H.ids.some(id => dist(state.entities[id], need) <= 40)) lost();
+      return;
     }
     if (H.stage === 'none') {
-      if (now() < (H.rest ?? 0) || !home || !spot) return;
-      s = mine.filter(x => x.warUnit === 'transport' && x.id !== m.land?.ship && !x.locked && !x.board && !riders(x).length).sort((a, b) => dist(a, home.berth) - dist(b, home.berth) || (a.id < b.id ? -1 : 1))[0];
+      if (now() < (H.rest ?? 0) || !home || !spot || !lead) return;   // (a Raider's hut party waits for its diversion)
+      s = mine.filter(x => x.warUnit === 'transport' && x.id !== m.land?.ship && !inFleet(m, x.id) && !x.locked && !x.board && !riders(x).length).sort((a, b) => dist(a, home.berth) - dist(b, home.berth) || (a.id < b.id ? -1 : 1))[0];
       if (!s || pool(w, taken).length < 2) return;
       if (H.bridge !== spot.id) H.ids = [];   // another bridge now: the old party is the army's again
-      Object.assign(H, { stage: 'dock', ship: s.id, bridge: spot.id, to: { x: spot.x, z: spot.z }, at: now(), keep: full ? H.ids : [], load: [] });
+      Object.assign(H, { stage: 'dock', ship: s.id, bridge: spot.id, to: { x: spot.x, z: spot.z }, at: now(), keep: [], load: [] });
     }
     if (H.stage === 'dock') {
       if (!shoreOf(s)) { if (now() - H.at > T(G.landWaitSeconds ?? 120)) Object.assign(H, { stage: 'none', ship: null, rest: rest() }); else goTo(out, order, s, home?.berth || s); return; }
-      const hold = game.ships.holdOf(s), n = full ? hold : Math.min(hold, (G.hutParty ?? 4) + H.tries * (G.hutPartyStep ?? 2));
+      const hold = game.ships.holdOf(s), n = Math.min(hold, (G.hutParty ?? 4) + H.tries * (G.hutPartyStep ?? 2));
       const p = pool(w, taken).sort((a, b) => dist(a, shoreOf(s)) - dist(b, shoreOf(s)) || (a.id < b.id ? -1 : 1)).slice(0, n);
       if (p.length < 2) { Object.assign(H, { stage: 'none', ship: null }); return; }
       H.load = p.map(u => u.id); H.stage = 'load'; H.at = now();
@@ -441,27 +564,149 @@ export function createGeneralShips(game, { clan, memory, rules, strategy, campHa
         if (!['land', 'unload'].includes(s.sorder?.kind)) out.push(order({ kind: 'move', units: [s.id], ...H.to, unload: true }));
         return;
       }
-      // ashore: the first ones are the hut's guard, past hutGuard on a carrying trip (rung D) they fight from there
-      const landed = (H.load || []).filter(alive), guardN = full ? Math.max(0, (G.hutGuard ?? 3) * 2 - (H.keep || []).length) : landed.length;
-      H.ids = [...new Set([...(H.keep || []), ...landed.slice(0, guardN)])]; m.ferry = [...new Set([...m.ferry, ...landed.slice(guardN)])];
+      // ashore: they are the hut's guard
+      H.ids = (H.load || []).filter(alive);
       m.guard ||= {}; m.guard[H.bridge] = [...new Set([...(m.guard[H.bridge] || []), ...H.ids])];   // bridges() stations them round the hut
-      Object.assign(H, { stage: 'ashore', ship: null, load: [], keep: [] });
+      for (const k of Object.keys(m.guard)) if (k !== H.bridge) m.guard[k] = m.guard[k].filter(id => !H.ids.includes(id));   // (one hut's guard only)
+      Object.assign(H, { stage: 'ashore', ship: null, load: [], keep: [], at: now() });
       if (home) goTo(out, order, s, home.berth);   // back to the camp shore for the next
-      if (m.ferry.length) fight(out, order, w, m.ferry);
+    }
+  }
+
+  // ---- crossing by strategy (2026-12-04, "make lots of transports and move all the troops by transport then take the
+  // hut and attack the city"; "idk if its good to always have it do one thing") -------------------------------------
+  // How a general crosses to a hut it cannot walk to: Siege the whole army by transports ('army'); Rush the small hut
+  // party (hutStep, 'party'); any of them the whole army once hutTries parties are lost (this replaced the single-ship
+  // ferry, rung D).
+  function crossing(w, side, m) {
+    const most = SH().hutTries ?? 3;
+    if (strategy() === 'siege' || (m.hut?.tries || 0) >= most || (m.raidFails || 0) >= most) return 'army';
+    return strategy() === 'raider' ? 'raid' : 'party';
+  }
+  // Raider (2026-12-04): a diversion lands away from the hut first, at what the Raider goes for on that bank (its
+  // targets: the station, workers); the hut party follows raidLeadSeconds after it is ashore. The shore: on the hut's
+  // bank, at least raidAway from the hut, reachable by water, nearest the target (rings round it). null: no diversion.
+  function raidSpot(w, side, m, hut) {
+    const R = m.raidAt; if (R && R.hut === `${hut.x},${hut.z}` && now() - R.at < Math.round((SH().lookSeconds ?? 30) * 20)) return R.spot;
+    const g = grid(), box = boxOf(w), away = SH().raidAway ?? 150, t = town(w.town);
+    let p = null;
+    if (side === 'attacker') { const tg = t && pickTarget(w, attackA(), t); p = tg?.st || tg?.unit || null; }
+    else { const S = F().structures, line = S.list().filter(st => st.camp && st.war === w.id && (st.type === 'rail_section' || st.type === 'camp_station') && S.hpOf(st) > 0);   // the defender: the camp's supply line (as its line raid), else the camp hall
+      p = line.sort((a, b) => (a.type === 'rail_section' ? 0 : 1) - (b.type === 'rail_section' ? 0 : 1) || dist(a, t) - dist(b, t) || (a.key < b.key ? -1 : 1))[0] || campHall(w); }
+    let spot = null;
+    if (p) for (const r of [0, 40, 80]) { for (let k = 0; k < (r ? 8 : 1) && !spot; k++) {
+      const a = k * Math.PI / 4, L = landingFor(g, p.x + Math.cos(a) * r, p.z + Math.sin(a) * r, 'big', { box, maxR: 120 });
+      if (L?.berth && dist(L.land, hut) >= away && walkTo(L.land, hut, w) && reach(w, side, L.berth)) spot = { land: { x: Math.round(L.land.x), z: Math.round(L.land.z) }, berth: L.berth };
+    } if (spot) break; }
+    m.raidAt = { hut: `${hut.x},${hut.z}`, at: now(), spot };
+    return spot;
+  }
+  const inFleet = (m, id) => !!m.fleet && ((m.fleet.ships || []).some(o => o.id === id) || (m.fleet.back || []).includes(id));
+  // troops of a whole-army landing that are aboard or ashore, as a Set of ids (the brain keeps them in its push)
+  function carried(w, side) {
+    const m = sea(w, side), F = m.fleet, out = new Set(); if (!F) return out;
+    for (const id of [...(F.ships || []).flatMap(o => o.load || []), ...(m.ferry || []), ...(F.landed || [])]) { const u = state.entities[id]; if (u && !u.dead) out.add(id); }
+    return out;
+  }
+  // The whole-army landing: once the army is ready (attacker: pushing or spent), every idle transport docks at the
+  // yard's shore and takes a full hold, they sail together (each to its own shore by the hut where there are enough,
+  // warships alongside), and on landing the first hutGuard are the hut's guard (bridges() winds the deck shut) while
+  // the rest fight from there. More troops at the camp: the ships go back for them, trip after trip. Everyone landed
+  // is lost before the deck is shut: a try counts and the next waits hutRestSeconds. Deck shut or no longer needed:
+  // loads still aboard are put off at the yard's shore and everyone is the army's again.
+  function armyStep(out, cmd, order, w, side, m, mine, home, val, ready, taken, active = true) {
+    const G = SH(), T = k => Math.round(k * 20), F = m.fleet ||= { stage: 'none', ships: [], back: [], landed: [], tries: 0 };
+    const alive = id => state.entities[id] && !state.entities[id].dead;
+    // ships let go with someone aboard or walking up: put off at the yard's shore, held until empty
+    F.back = (F.back || []).filter(id => { const s = state.entities[id]; if (!live(s)) return false;
+      if (riders(s).length) { if (home && !['land', 'unload'].includes(s.sorder?.kind)) out.push(order({ kind: 'move', units: [id], x: Math.round(home.land.x), z: Math.round(home.land.z), unload: true })); return true; }
+      return coming(s); });
+    F.ships = (F.ships || []).filter(o => live(state.entities[o.id]));   // a ship sunk on the way takes its load with it
+    F.landed = (F.landed || []).filter(alive);
+    const need = active ? m.hutAim : null, spot = need && val.hut?.id === need.id ? val.hut : null;
+    const letGo = () => { for (const o of F.ships) { const s = state.entities[o.id]; if (!o.done && (riders(s).length || coming(s))) F.back.push(o.id); } Object.assign(F, { stage: 'none', ships: [] }); };
+    if (!need) { letGo(); Object.assign(F, { landed: [], wave: 0 }); return; }   // the deck is shut (the hut keeps its guard) or not needed
+    if (F.bridge && F.bridge !== need.id) { letGo(); Object.assign(F, { landed: [], wave: 0 }); }
+    // the hut's guard keeps hutGuard while landed troops are there to fill it (the nearest of those fighting)
+    if (F.bridge === need.id && F.landed.length && m.ferry?.length) {
+      m.guard ||= {}; const gd = (m.guard[F.bridge] || []).filter(id => alive(id) && !state.entities[id].downed), lack = (G.hutGuard ?? 3) - gd.length;
+      if (lack > 0) { const add = m.ferry.map(id => state.entities[id]).filter(u => u && !u.dead && !u.downed && !u.aboard).sort((a, b) => dist(a, F.hut) - dist(b, F.hut) || (a.id < b.id ? -1 : 1)).slice(0, lack).map(u => u.id);
+        if (add.length) { m.guard[F.bridge] = [...gd, ...add]; m.ferry = m.ferry.filter(id => !add.includes(id)); } }
+    }
+    // everyone landed is gone and the deck is not shut: a lost try
+    if (F.stage === 'none' && F.wave && !F.landed.length) { Object.assign(F, { wave: 0, tries: (F.tries || 0) + 1, rest: now() + T(G.hutRestSeconds ?? 60) }); }
+    if (F.stage === 'none') {
+      if (!spot || !home || !ready || now() < (F.rest ?? 0)) return;
+      const free = mine.filter(x => x.warUnit === 'transport' && x.id !== m.land?.ship && x.id !== m.hut?.ship && !inFleet(m, x.id) && !x.locked && !x.board && !riders(x).length);
+      if (!free.length || pool(w, taken).length < 2) return;
+      Object.assign(F, { stage: 'dock', bridge: need.id, hut: { x: need.x, z: need.z }, to: { x: spot.x, z: spot.z }, at: now(), ships: free.map(s => ({ id: s.id, load: [] })) });
+    }
+    if (F.stage === 'dock') {
+      const P = pool(w, taken), given = new Set(F.ships.flatMap(o => o.load));
+      let waiting = false;
+      for (const o of F.ships) {
+        if (o.load.length) continue;
+        const s = state.entities[o.id], sh = shoreOf(s);
+        if (!sh) { waiting = true; goTo(out, order, s, home.berth); continue; }
+        const p = P.filter(u => !given.has(u.id)).sort((a, b) => dist(a, sh) - dist(b, sh) || (a.id < b.id ? -1 : 1)).slice(0, game.ships.holdOf(s));
+        if (!p.length) { o.none = true; continue; }
+        o.load = p.map(u => u.id); p.forEach(u => given.add(u.id));
+        out.push(cmd({ type: 'ship', action: 'board', ship: s.id, units: o.load }));
+      }
+      F.ships = F.ships.filter(o => !o.none);
+      if (waiting && now() - F.at <= T(G.landWaitSeconds ?? 120)) return;
+      F.ships = F.ships.filter(o => o.load.length);   // a ship that never came in sits this trip out
+      if (!F.ships.length) { Object.assign(F, { stage: 'none', rest: now() + T(G.hutRestSeconds ?? 60) }); return; }
+      F.stage = 'load'; F.at = now(); return;
+    }
+    if (F.stage === 'load') {
+      const walking = F.ships.some(o => o.load.some(id => state.entities[id]?.boardShip === o.id));
+      if (walking && now() - F.at <= T(G.loadSeconds ?? 60)) return;
+      for (const o of F.ships) { o.load = o.load.filter(id => state.entities[id]?.aboard === o.id); if (!o.load.length && coming(state.entities[o.id])) F.back.push(o.id); }
+      F.ships = F.ships.filter(o => o.load.length);   // those who did not make it are the army's again
+      if (!F.ships.length) { Object.assign(F, { stage: 'none', rest: now() + T(G.hutRestSeconds ?? 60) }); return; }
+      const spots = hutLandings(w, side, F.hut, F.ships.length).map(p => ({ x: p.x, z: p.z })); if (!spots.length) spots.push(F.to);
+      F.ships.forEach((o, i) => { o.to = spots[i % spots.length]; out.push(order({ kind: 'move', units: [o.id], ...o.to, unload: true })); });
+      F.stage = 'sail'; F.at = now(); F.wave = (F.wave || 0) + 1;
+      return;
+    }
+    if (F.stage === 'sail') {
+      const late = now() - F.at > T(G.hutSailSeconds ?? 240);
+      for (const o of F.ships) {
+        if (o.done) continue;
+        const s = state.entities[o.id];
+        if (riders(s).length) {
+          if (late) { o.done = 'back'; F.back.push(o.id); continue; }   // no way there by water: home again
+          if (!['land', 'unload'].includes(s.sorder?.kind)) out.push(order({ kind: 'move', units: [o.id], ...o.to, unload: true }));
+          continue;
+        }
+        // empty at its shore: the first are the hut's guard (bridges() stations them and winds the deck shut), the rest fight
+        o.done = 'landed';
+        const landed = o.load.filter(alive); m.guard ||= {};
+        const gd = (m.guard[F.bridge] || []).filter(alive), add = landed.slice(0, Math.max(0, (G.hutGuard ?? 3) - gd.length));
+        m.guard[F.bridge] = [...gd, ...add];
+        for (const k of Object.keys(m.guard)) if (k !== F.bridge) m.guard[k] = m.guard[k].filter(id => !add.includes(id));   // (one hut's guard only)
+        m.ferry = [...new Set([...(m.ferry || []), ...landed.filter(id => !add.includes(id))])];
+        F.landed = [...new Set([...F.landed, ...landed])];
+        if (home) goTo(out, order, s, home.berth);   // back to the yard's shore for the next trip
+      }
+      if (F.ships.some(o => !o.done)) return;
+      Object.assign(F, { stage: 'none', ships: [] });   // the next trip goes as soon as two or more wait at the camp
+      if (!F.landed.length) F.wave = F.wave || 1;   // nobody got ashore: counted as lost at the next look
     }
   }
 
   // the attacker's landing (transports, else nothing): load at the camp shore while the army gathers, sail when it
   // pushes, land on the far shore, the party fights from there, then the ship comes back for the next
-  function landStep(out, cmd, order, w, m, mine, home, val, army, taken) {
+  function landStep(out, cmd, order, w, m, mine, home, val, army, taken, side = 'attacker') {
     const G = SH(), L = m.land ||= { stage: 'none' };
     let s = state.entities[L.ship];
     if (L.ship && !live(s)) { Object.assign(L, { stage: 'none', ship: null, ids: (L.ids || []).filter(id => { const u = state.entities[id]; return u && !u.dead && !u.aboard; }), rest: now() + Math.round((G.landRestSeconds ?? 60) * 20) }); if (L.ids.length) L.stage = 'ashore'; s = null; }
     L.ids = (L.ids || []).filter(id => state.entities[id] && !state.entities[id].dead);
-    if (L.stage === 'ashore') { fight(out, order, w, L.ids); if (!L.ids.length) Object.assign(L, { stage: 'none', rest: now() + Math.round((G.landRestSeconds ?? 60) * 20) }); if (L.stage === 'ashore' && !L.ship) return; }
+    if (L.stage === 'ashore') { fight(out, order, w, L.ids, side); if (!L.ids.length) Object.assign(L, { stage: 'none', rest: now() + Math.round((G.landRestSeconds ?? 60) * 20) }); if (L.stage === 'ashore' && !L.ship) return; }
     if (L.stage === 'none') {
       if (!val.land || now() < (L.rest ?? 0) || !home) return;
-      s = mine.filter(x => x.warUnit === 'transport' && x.id !== m.hut?.ship && !x.locked && !x.board && !riders(x).length).sort((a, b) => dist(a, home.berth) - dist(b, home.berth) || (a.id < b.id ? -1 : 1))[0];
+      s = mine.filter(x => x.warUnit === 'transport' && x.id !== m.hut?.ship && !inFleet(m, x.id) && !x.locked && !x.board && !riders(x).length).sort((a, b) => dist(a, home.berth) - dist(b, home.berth) || (a.id < b.id ? -1 : 1))[0];
       // while it gathers: any of the army, the army keeping landLeast; while it pushes: the reserve gathering at the camp
       const keepBack = army.mode === 'push' ? 0 : G.landLeast ?? 6;
       if (!s || free(w, army, taken).length < keepBack + 2) return;
@@ -469,7 +714,7 @@ export function createGeneralShips(game, { clan, memory, rules, strategy, campHa
     }
     if (L.stage === 'dock') {
       if (!shoreOf(s)) { if (now() - L.at > Math.round((G.landWaitSeconds ?? 120) * 20)) Object.assign(L, { stage: 'none', ship: null }); else goTo(out, order, s, home.berth); return; }
-      const pool = free(w, army, taken), n = Math.min(G.landParty ?? 8, game.ships.holdOf(s), pool.length - (army.mode === 'push' ? 0 : G.landLeast ?? 6));   // the army keeps landLeast to gather
+      const pool = free(w, army, taken), n = Math.min(army.party ?? G.landParty ?? 8, game.ships.holdOf(s), pool.length - (army.mode === 'push' ? 0 : G.landLeast ?? 6));   // the army keeps landLeast to gather
       const p = n >= 2 ? pool.sort((a, b) => dist(a, shoreOf(s)) - dist(b, shoreOf(s)) || (a.id < b.id ? -1 : 1)).slice(0, n) : [];
       if (!p.length) { Object.assign(L, { stage: 'none', ship: null }); return; }
       L.ids = p.map(u => u.id); L.stage = 'load'; L.at = now();
@@ -499,17 +744,17 @@ export function createGeneralShips(game, { clan, memory, rules, strategy, campHa
         if (late || !['land', 'unload'].includes(s.sorder?.kind)) out.push(order({ kind: 'move', units: [s.id], ...L.to, unload: true }));
         return;
       }
-      L.stage = 'ashore'; L.ship = null;
+      L.stage = 'ashore'; L.ship = null; L.ashoreAt = now();
       if (home) goTo(out, order, s, home.berth);   // back to the camp shore
-      fight(out, order, w, L.ids);
+      fight(out, order, w, L.ids, side);
     }
   }
   // the landed party goes for the strategy's targets from where it stands
-  function fight(out, order, w, ids) {
+  function fight(out, order, w, ids, side = 'attacker') {
     const list = ids.map(id => state.entities[id]).filter(u => u && !u.dead && !u.downed && !u.aboard);
     if (!list.length) return;
     const cx = list.reduce((n, u) => n + u.x, 0) / list.length, cz = list.reduce((n, u) => n + u.z, 0) / list.length;
-    const tg = pickTarget(w, attackA(), { x: cx, z: cz });
+    const tg = side === 'attacker' ? pickTarget(w, attackA(), { x: cx, z: cz }) : (st => st ? { st } : { unit: campHall(w) })(sortieTarget(w));   // landed defenders go for the camp as a sortie does
     const far = (u, x, z) => Math.hypot((u.order?.x ?? 1e9) - x, (u.order?.z ?? 1e9) - z) > 12;
     if (tg?.st) { const go = list.filter(u => u.order?.kind !== 'attack' && (u.order?.kind !== 'raze' || u.order.structure !== tg.st.key)).map(u => u.id); if (go.length) out.push(order({ kind: 'raze', units: go, structure: tg.st.key, fallback: 'attackmove', x: Math.round(tg.st.x), z: Math.round(tg.st.z) })); return; }
     const p = tg?.unit || town(w.town); if (!p) return;
@@ -517,5 +762,5 @@ export function createGeneralShips(game, { clan, memory, rules, strategy, campHa
     if (go.length) out.push(order({ kind: 'attackmove', units: go, x: Math.round(p.x), z: Math.round(p.z) }));
   }
 
-  return { worth, slipWanted, slipSpot, yardWanted, yardCell, train, use, detached, yardOf };
+  return { worth, slipWanted, slipSpot, yardWanted, yardCell, train, use, detached, yardOf, carried, counts, crossing: (w, side) => crossing(w, side, sea(w, side)) };
 }

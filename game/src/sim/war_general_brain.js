@@ -34,7 +34,7 @@ export function createGeneralBrain(game, { clan }) {
   const strat = () => gen().rules().strategies?.[gen().strategyOf(clan)] || {};
   // ships S9 (sim/war_general_ships.js): yards, ship training and use; its boarding and landing parties are detached
   const fleet = createGeneralShips(game, { clan, memory: (w, side) => memory(w, side), rules: () => gen().rules(), strategy: () => gen().strategyOf(clan),
-    campHall: w => campHall(w), pickTarget: (w, A, from) => pickTarget(w, A, from), attackA: () => strat().attack || {} });
+    campHall: w => campHall(w), pickTarget: (w, A, from) => pickTarget(w, A, from), attackA: () => strat().attack || {}, sortieTarget: w => sortieTarget(w) });
   // troops away with the hero on a train robbery, or sent to an own stopped train, are not the army's to order (R5)
   const detached = () => { const a = mem.rob?.escort || [], g = mem.guard ? Object.values(mem.guard).flat() : [], f = fleet.detached(mem); return a.length || g.length || f.size ? new Set([...a, ...g, ...f]) : null; };
   // (S9: ships, and troops aboard one or walking to one, are no part of the land army)
@@ -147,6 +147,14 @@ export function createGeneralBrain(game, { clan }) {
     }
   }
   // the army: meets attackers near the town, sorties at the camp when it is strong enough, else waits by the hall
+  // what a sortie goes for at the camp: the supply line first (8e-7), the camp's stockade last (8d-9), else the nearest;
+  // null when nothing there counts (also used by troops landed by ship, sim/war_general_ships.js)
+  function sortieTarget(w) {
+    const t = town(w.town), S = F().structures, weight = W().morale?.weights || {}; if (!t) return null;
+    const camp = S.list().filter(st => st.camp && st.war === w.id && S.hpOf(st) > 0 && weight[st.type]);
+    const rank = c => c.type === 'camp_station' ? 0 : c.type === 'rail_section' ? 1 : isFort(c) ? 3 : 2;
+    return camp.map(c => ({ c, d: Math.hypot(c.x - t.x, c.z - t.z) })).sort((a, b) => rank(a.c) - rank(b.c) || a.d - b.d || (a.c.key < b.c.key ? -1 : 1))[0]?.c || null;
+  }
   function army(out, order, w) {
     const t = town(w.town); if (!t) return;
     const G = gen().rules(), D = strat().defend || {}, m = memory(w, 'defender');
@@ -196,8 +204,7 @@ export function createGeneralBrain(game, { clan }) {
       m.mode = 'meet';
       return;
     }
-    const S = F().structures, weight = W().morale?.weights || {};
-    const camp = S.list().filter(st => st.camp && st.war === w.id && S.hpOf(st) > 0 && weight[st.type]);
+    const S = F().structures;
     // a sortie starts at sortieAt troops and goes on until the army is down to half of that
     // (or, once it cannot grow any more, when it outnumbers the attacker's troops by sortieEdge)
     // a sally (8d-8): the army in the field is worth sallyEdge times the attacker's troops it can see, so it goes for
@@ -210,12 +217,11 @@ export function createGeneralBrain(game, { clan }) {
     m.sally = sally || undefined;
     const full = mine.length >= (m.mode === 'sortie' && m.by !== 'sally' ? Math.ceil((D.sortieAt ?? 12) / 2) : D.sortieAt ?? 12)
       || (m.spent && mine.length >= (G.sortieLeast ?? 4) && mine.length >= theirs * (G.sortieEdge ?? 1.3)) || empty;
-    const strong = full || sally;
+    const crossing = m.mode === 'sortie' && fleet.carried(w, 'defender').size > 0;   // 2026-12-04: part of the sortie is crossing by ship, it goes on
+    const strong = full || sally || crossing;
     m.by = full ? undefined : sally ? 'sally' : undefined;
-    if (strong && camp.length) {
-      // (8d-9: the camp's stockade is left for last)
-      const rank = c => c.type === 'camp_station' ? 0 : c.type === 'rail_section' ? 1 : isFort(c) ? 3 : 2;   // 8e-7: the supply line first
-      const st = camp.map(c => ({ c, d: Math.hypot(c.x - t.x, c.z - t.z) })).sort((a, b) => rank(a.c) - rank(b.c) || a.d - b.d || (a.c.key < b.c.key ? -1 : 1))[0].c;
+    const st = strong && sortieTarget(w);
+    if (st) {
       if (m.mode !== 'sortie') logAct(state, F().data, t, 'general', 'war', `Sallied out at the war camp with ${mine.length} troops`, sally ? 'His troops near the town were clearly the stronger.' : 'His army reached the size his strategy sallies at.');
       m.mode = 'sortie';
       const md = mendersBy(w.attacker, w.id, st);
@@ -783,7 +789,8 @@ export function createGeneralBrain(game, { clan }) {
     const G = gen().rules(), m = memory(w, 'attacker'), hall = campHall(w), t = town(w.town);
     const all = troops(w).filter(e => !e.garrison && !e.downed), held = troops(w).filter(e => (e.garrison?.fort || e.garrison?.zone) && !e.downed), count = all.length + held.length;
     const comeOut = () => { if (cmd) for (const key of new Set(held.map(e => e.garrison.key))) out.push(cmd({ action: 'garrison', mode: 'leave', structure: key })); };
-    if (!count) { if (m.mode === 'push') m.beaten = (m.beaten || 0) + 1; m.mode = 'hold'; delete m.wave; delete m.leg; return; }
+    const away = fleet.carried(w, 'attacker'), carried = away.size;   // 2026-12-04: troops crossing by ship (aboard, or fighting from their landing) still count for the push
+    if (!count && !carried) { if (m.mode === 'push') m.beaten = (m.beaten || 0) + 1; m.mode = 'hold'; delete m.wave; delete m.leg; return; }
     const far = (e, x, z, r) => Math.hypot((e.order?.x ?? 1e9) - x, (e.order?.z ?? 1e9) - z) > r;
     const foe = e => e.owner === w.defender && e.place === 'world' && !e.dead && !e.downed && !e.rout && !e.hidden && !e.garrison && !e.worker && e.type !== 'civilian' && e.type !== 'hero' && e.type !== 'horse' && !e.ship && !e.inShip;   // 2026-12-03: not ships or those aboard (out of a land army's reach)
     const meet = (list, x, z, r) => {
@@ -826,7 +833,7 @@ export function createGeneralBrain(game, { clan }) {
     const everyone = [...all, ...held].map(e => e.id);   // (those in the camp stockade count; they come out when a push starts)
     if (m.mode === 'push' && m.spent && m.wave && count > m.wave.length && (m.left === 0 || state.tick - (w.started ?? w.at ?? state.tick) >= (A.buildWaitSeconds ?? G.attack?.buildWaitSeconds ?? 1200) * 20)) { comeOut(); m.wave = everyone; m.pushed = Math.max(m.pushed || 0, count); }   // it cannot grow any more: the reserve joins the wave
     const mine = m.mode === 'push' && m.wave ? all.filter(e => m.wave.includes(e.id)) : all;
-    const waveSize = m.mode === 'push' && m.wave ? mine.length + held.filter(e => m.wave.includes(e.id)).length : count;
+    const waveSize = (m.mode === 'push' && m.wave ? mine.length + held.filter(e => m.wave.includes(e.id)).length : count) + carried;
     // (8d-10) before every building of its plan stands it pushes only as a probe, attack.probes times at most (the
     // strategy's probes first), unless attack.buildWaitSeconds have passed since the war began
     // 2026-11-17: it may push in full before its list is built: a bold general (gen().temper) once its core troops
@@ -856,7 +863,7 @@ export function createGeneralBrain(game, { clan }) {
       logAct(state, F().data, w, 'general', 'war', `${ready ? 'Pushed' : 'Probed'} at ${t.name || 'the town'} with ${count} troops`, ready ? (m.early ? `He went early: ${m.early === 'bold' ? 'a bold general with his core troops up' : 'his army is clearly the stronger near the town'}.` : 'His camp list is built, or he has waited long enough.') : 'A probe before his camp list is built, to test the defence.'); }
     if (!strong && m.mode === 'push') { m.beaten = (m.beaten || 0) + 1; logAct(state, F().data, w, 'general', 'bad', `Push beaten back at ${t.name || 'the town'}`, `He regroups and waits for more troops before the next push (beaten ${m.beaten} times).`); }   // a push given up: the camp digs in (campBuild)
     if (!strong) { m.mode = 'hold'; delete m.wave; delete m.leg; gather(all); return; }
-    if (m.wave) { m.wave = m.wave.filter(id => everyone.includes(id)); gather(all.filter(e => !m.wave.includes(e.id))); }
+    if (m.wave) { m.wave = m.wave.filter(id => everyone.includes(id) || away.has(id)); gather(all.filter(e => !m.wave.includes(e.id))); }
     m.mode = 'push';
     if (!mine.length) return;   // the wave is still coming out of the stockade
     const cx = mine.reduce((n, e) => n + e.x, 0) / mine.length, cz = mine.reduce((n, e) => n + e.z, 0) / mine.length;
@@ -1358,9 +1365,15 @@ export function createGeneralBrain(game, { clan }) {
   const WALK_KINDS = new Set(['attackmove', 'attack', 'raze', 'station', 'move']);
   function landWayOnly(out) {
     const A = game.areas; if (!A?.route) return out;
-    const memo = new Map(), C = 50, way = (x0, z0, x1, z1) => {
-      const k = `${Math.floor(x0 / C)},${Math.floor(z0 / C)}>${Math.floor(x1 / C)},${Math.floor(z1 / C)}`;
-      if (!memo.has(k)) memo.set(k, !!A.route(x0, z0, x1, z1));
+    // 2026-12-04 ("we dont want them traipsing half way around the map"): a war troop's way must stay inside its war's
+    // circle and must not be a long way round an open bridge its army needs (fleet.counts), else it has no land way there
+    const memo = new Map(), C = 50, way = (x0, z0, x1, z1, wid) => {
+      const k = `${Math.floor(x0 / C)},${Math.floor(z0 / C)}>${Math.floor(x1 / C)},${Math.floor(z1 / C)}|${wid || ''}`;
+      if (!memo.has(k)) {
+        const r = A.route(x0, z0, x1, z1), wr = wid && state.frontier?.wars?.list?.[wid];
+        // the fleet's rule for a way that counts: inside the circle, and not a long way round an open bridge it needs
+        memo.set(k, !!r && (!wr || fleet.counts(wr, r, { x: x0, z: z0 }, { x: x1, z: z1 })));
+      }
       return memo.get(k);
     };
     for (const c of out) {
@@ -1369,7 +1382,7 @@ export function createGeneralBrain(game, { clan }) {
       if (c.kind === 'attack' && c.target) { const t = state.entities[c.target]; if (t) { x = t.x; z = t.z; } }
       if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
       c.units = c.units.filter(id => { const e = state.entities[id];
-        return !e || e.place !== 'world' || e.inShip || e.aboard || e.ship || way(e.x, e.z, x, z); });
+        return !e || e.place !== 'world' || e.inShip || e.aboard || e.ship || way(e.x, e.z, x, z, e.warTroop); });
     }
     return out.filter(c => c.type !== 'order' || !Array.isArray(c.units) || c.units.length);
   }

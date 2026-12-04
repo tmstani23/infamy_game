@@ -401,10 +401,11 @@ export function createAreas({ world, cfg, seed = 1, city = null, dynamicBlockers
   // Recent routes by goal cell: a unit asking again on the way (replanAt) or a crew sent to the same
   // spot picks up the rest of a route already found instead of searching the island again.
   const recent = new Map();
-  function route(ax, az, bx, bz) {
+  // fresh: search anew (a reused way keeps the cost of the walk it was first found for, so costs are compared fresh)
+  function route(ax, az, bx, bz, fresh = false) {
     const g = ensureGraph(), s = nearestPassT(ax, az), t = nearestPassT(bx, bz);
     if (s == null || t == null) return null;
-    const hit = recent.get(t);
+    const hit = fresh ? null : recent.get(t);
     if (hit) {
       let best = -1, bd = S * S;
       hit.points.forEach(([x, z], k) => { const d = (x - ax) ** 2 + (z - az) ** 2; if (d < bd && coarseClear(g.pass, [ax, az], [x, z])) { bd = d; best = k; } });
