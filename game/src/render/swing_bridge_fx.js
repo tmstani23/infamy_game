@@ -205,8 +205,31 @@ export function createSwingBridgeFx({ scene, spans, artThing = () => null, light
   const lampThings = () => (list || []).flatMap(b => b.leaves.flatMap(l => l.lamps.map(p => p.t).filter(Boolean)));
   // everything the sorter orders: lanterns and wall pieces (with their end posts as extras) of the bridges on show
   const sortedThings = () => (list || []).flatMap(b => b.all[0]?.visible ? b.leaves.flatMap(l => [...l.lamps.map(p => p.t).filter(Boolean), ...l.truss]) : []);
+  // The winch ring (2026-12-04, "a mouse hover ground effect so you know where you need to keep your troops to activate
+  // the winch"): while the mouse is on a winch hut (or its card is open) the painted torn ring (art/fx/ring_torn.png, white
+  // on black: its light is the ring's alpha) lies on the ground round the hut at the winch reach, tinted for who works it:
+  // jade yours, red theirs, amber nobody or even. Somewhat see-through, turning slowly. Purely visual.
+  let mark = null, ring = null, spin = 0;
+  const TONES = { yours: 0x7dcda0, theirs: 0xd6583e, even: 0xe8b660 };
+  function setMark(m) { mark = m || null; }
+  function drawMark(dt) {
+    if (!mark) { if (ring) ring.visible = false; return; }
+    if (!ring) {
+      const tex = loadTex('art/fx/ring_torn.png');
+      ring = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, alphaMap: tex, transparent: true, depthTest: false, depthWrite: false }));
+      ring.rotation.x = -Math.PI / 2; ring.renderOrder = -0.3; ring.frustumCulled = false;   // over the ground and roads, under the hut and everyone
+      scene.add(ring); meshes.push(ring);
+    }
+    spin += dt * 0.15;
+    const d = (mark.r || 8) * 2.3;   // the painted ring's body sits a little inside the picture's edge
+    ring.position.set(mark.x, 0.03, mark.z); ring.scale.set(d, d, 1); ring.rotation.z = spin;
+    ring.material.color.setHex(TONES[mark.tone] ?? TONES.even);
+    ring.material.opacity = 0.62 + 0.1 * Math.sin(spin * 9);
+    ring.visible = true;
+  }
   function update(frontier, show, dt) {
     if (show && !list) list = build();
+    drawMark(show ? dt : 0); if (!show && ring) ring.visible = false;
     for (const b of list || []) {
       const want = frontier?.bridges?.[b.s.id]?.turn ?? 0;
       b.turn = b.turn == null ? want : b.turn + (want - b.turn) * Math.min(1, dt * EASE);   // the sim moves in ticks: glide
@@ -230,7 +253,7 @@ export function createSwingBridgeFx({ scene, spans, artThing = () => null, light
   function dispose() {
     for (const t of lampThings()) { scene.remove(t.mesh, ...t.extras); for (const li of t.lights) { const i = lights.indexOf(li); if (i >= 0) lights.splice(i, 1); } t.mesh.material?.dispose?.(); for (const m of t.extras) m.material?.dispose?.(); }
     for (const m of meshes) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); }
-    meshes.length = 0; for (const t of Object.values(T || {})) t.dispose(); T = null; list = null;
+    meshes.length = 0; ring = null; for (const t of Object.values(T || {})) t.dispose(); T = null; list = null;
   }
-  return { update, underDeck, things: sortedThings, dispose };
+  return { update, underDeck, things: sortedThings, dispose, setMark };
 }

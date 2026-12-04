@@ -1,7 +1,7 @@
 // P7 swing bridges (sim/frontier/swing_bridges.js, plan war_build/world_variety/p7_water_plan.md, 2026-12-01): every
 // road bridge swings. Peace: a big ship opens it by itself, it shuts again after the ship has gone. Open: big ships
 // sail through, walkers are stopped, anyone on the deck is pushed to a bank. War: only the winch turns it (a unit at
-// the hut, winchSeconds, contested = it waits); holds; the general's orders give way to a hold. Save and load keep it.
+// the hut, winchSeconds, the side with more units there works it, even = it waits); holds; the general's orders give way to a hold. Save and load keep it.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createGame } from '../src/sim/game.js';
@@ -87,12 +87,24 @@ assert.ok(last().ok, 'someone at the hut: the order is taken');
 run(sec(SB.winchSeconds) - 3);
 assert.ok(!S.frontier.bridges[bridge.id].open, `the winch takes ${SB.winchSeconds} s`);
 // an enemy at the hut: it waits
-const enemy = Object.values(S.entities).find(e => e.owner === foe && !e.ship && !e.dead && e.place === 'world' && e.type !== 'horse');
+const enemy = S.entities[g.frontier.war.spawnTroop(rec, 'grunt', geo.hut.x - 2, geo.hut.z, foe)];   // (2026-12-04: a new one, put at the hut below)
 if (enemy) {
-  const [ex, ez] = [enemy.x, enemy.z]; enemy.x = geo.hut.x - 2; enemy.z = geo.hut.z; const holdTarget = enemy.holdFire; enemy.holdFire = true;
+  enemy.x = geo.hut.x - 2; enemy.z = geo.hut.z; delete enemy.order; delete enemy.warTroop;   // (not sent home: this hut lies outside the real war circle)
+  const holdTarget = enemy.holdFire; enemy.holdFire = true;
   const work = S.frontier.bridges[bridge.id].work; run(10);
-  assert.equal(S.frontier.bridges[bridge.id].work, work, 'contested: the winch waits');
-  enemy.x = ex; enemy.z = ez; enemy.holdFire = holdTarget;
+  assert.equal(S.frontier.bridges[bridge.id].work, work, 'even numbers at the hut: the winch waits');
+  // 2026-12-04: the side with more units in the ring works it
+  const mate = S.entities[g.frontier.war.spawnTroop(rec, 'grunt', geo.hut.x + 1, geo.hut.z + 1, walker.owner)];
+  if (mate) { mate.x = geo.hut.x + 1; mate.z = geo.hut.z + 1; delete mate.order; delete mate.warTroop; }
+  if (mate) {
+    mate.holdFire = true;
+    run(10);
+    const R2 = S.frontier.bridges[bridge.id];
+    assert.ok(R2.work > work || (R2.open && R2.want == null), 'more of the asking side at the hut: the winch turns');
+    console.log('ok the side with more units at the hut works the winch');
+    mate.x = geo.hut.x + 200; mate.z = geo.hut.z + 200;
+  }
+  enemy.x = geo.hut.x + 220; enemy.z = geo.hut.z + 220; enemy.holdFire = holdTarget;   // off out of the way
 }
 run(sec(SB.winchSeconds) + 2);
 assert.ok(S.frontier.bridges[bridge.id].open, 'the winch turns it open');

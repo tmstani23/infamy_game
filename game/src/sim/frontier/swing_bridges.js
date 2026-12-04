@@ -4,8 +4,9 @@
 // - Peace (no war circle holds the bridge): it opens by itself when a big ship comes within peace.reach, and shuts
 //   peace.openSeconds after the last one has gone.
 // - War (a war circle holds the winch hut): only the winch turns it. A unit of a war side standing within
-//   winchReach of the hut works it for winchSeconds (nobody of the other side there; contested = it waits), then the
-//   deck turns over turnSeconds. Orders: open, shut, holdOpen, holdShut (a hold keeps the general's hands off for that
+//   winchReach of the hut works it for winchSeconds, then the deck turns over turnSeconds. 2026-12-04 ("let the side
+//   with more troops in it work the winch. yea this is best way"): the side with more units in that ring works it;
+//   even numbers wait; nobody of the asking side there starts it again. (Before: any enemy in the ring stopped it.) Orders: open, shut, holdOpen, holdShut (a hold keeps the general's hands off for that
 //   clan), auto (the general's default again). The general opens for its own ships and shuts against the enemy's.
 // - A deck that starts to turn pushes anyone standing on it to the nearer bank; a deck that starts to shut pushes
 //   big ships out from under it. It cannot be destroyed.
@@ -108,15 +109,17 @@ export function createSwingBridges({ state, data, worldData, war = () => null, a
     return out;
   }
   // the clans whose units stand at a bridge's winch (living, on the island, not aboard)
-  function atWinch(b, sides) {
-    const reach = B().winchReach ?? 8, out = new Set();
+  // how many units of each side stand in the winch ring (Map clan -> count)
+  function countsAt(b, sides) {
+    const reach = B().winchReach ?? 8, out = new Map();
     for (const e of Object.values(state.entities || {})) {
       if (e.dead || e.downed || e.jailed || e.place !== 'world' || e.ship || e.inShip || e.garrison || e.worker || e.cannon) continue;
       if (!sides.has(e.owner) || Math.hypot(e.x - b.hut.x, e.z - b.hut.z) > reach) continue;
-      out.add(e.owner);
+      out.set(e.owner, (out.get(e.owner) || 0) + 1);
     }
     return out;
   }
+  const atWinch = (b, sides) => new Set(countsAt(b, sides).keys());
   // the war sides that may work a bridge's winch (the sides of every war whose circle holds the hut)
   function sidesAt(b) {
     const s = new Set();
@@ -186,11 +189,11 @@ export function createSwingBridges({ state, data, worldData, war = () => null, a
       if (sides.size) {   // war: the winch
         r.auto = false;
         if (r.want != null && r.want !== r.open) {
-          const here = atWinch(b, sides);
-          if (here.size === 1 && here.has(r.wantBy)) {
+          const n = countsAt(b, sides), mine = n.get(r.wantBy) || 0, most = Math.max(0, ...[...n].filter(([c]) => c !== r.wantBy).map(([, k]) => k));
+          if (mine > most) {   // more of them in the ring than of anyone else: they work it
             r.work = (r.work || 0) + 1;
             if (r.work >= (T.winchSeconds ?? 5) * 20) { r.open = r.want; r.want = null; r.work = 0; }
-          } else if (!here.has(r.wantBy)) r.work = 0;   // contested: it waits; walked away: start again
+          } else if (!mine) r.work = 0;   // even or fewer: it waits; walked away: start again
         } else if (r.want === r.open) { r.want = null; r.work = 0; }
       } else {   // peace: big ships open it by themselves
         const P = T.peace || {}, reach = P.reach ?? 60;
@@ -246,7 +249,7 @@ export function createSwingBridges({ state, data, worldData, war = () => null, a
     const b = byId(id); if (!b) return null;
     const r = f()?.bridges?.[id] || { turn: 0, open: false };
     return { id, x: b.x, z: b.z, hut: { ...b.hut }, turn: r.turn || 0, open: !!r.open, want: r.want ?? null, wantBy: r.wantBy ?? null, hold: r.hold || null, holdBy: r.holdBy ?? null,
-      work: (r.work || 0) / Math.max(1, (B().winchSeconds ?? 5) * 20), inWar: inWar(b), test: !inWar(b) && !!B().peaceTest };
+      work: (r.work || 0) / Math.max(1, (B().winchSeconds ?? 5) * 20), inWar: inWar(b), test: !inWar(b) && !!B().peaceTest, reach: B().winchReach ?? 8 };
   }
   const list = () => bridges().map(b => view(b.id));
   return { bridges, list, view, tick, command, deckBoxes, walkable, syncRoutes, onDeck: (id, x, z, pad) => { const b = byId(id); return !!b && onDeck(b, x, z, pad); }, atWinch: (id, clan) => { const b = byId(id); return !!b && atWinch(b, ctlSides(b, clan)).has(clan); } };

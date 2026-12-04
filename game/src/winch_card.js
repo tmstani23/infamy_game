@@ -71,12 +71,12 @@ export function createWinchCard({ game, view, heroId, send, world = null }) {
 <div class="sub">Swing bridge on the ${river(v)}</div><h1>Winch hut</h1>
 <div class="state"><b>${state}</b><span>${what}</span></div>
 ${v.test ? '<div class="row">Test build, peace control on</div>' : ''}
-${ctl ? `<div class="row">At the winch <b>${mine}</b> of yours and <b>${foes}</b> enemy${mine && foes ? ', contested so it waits' : ''}</div>
+${ctl ? `<div class="row">At the winch <b>${mine}</b> of yours and <b>${foes}</b> enemy${!mine && !foes ? '' : mine > foes ? ', yours work it' : mine < foes ? ', theirs work it' : ', even so it waits'}</div>
 ${turning ? `<div class="row">Winding it ${v.want ? 'open' : 'shut'}, <b>${left} s</b> left</div><div class="bar"><i style="width:${Math.round(v.work * 100)}%"></i></div>` : ''}
 <div class="row">${held}</div>` : '<div class="row">In peace it opens by itself for a passing ship and shuts again after.</div>'}
 <div class="orders">${[['open', 'Open'], ['shut', 'Close'], ['holdOpen', 'Hold open'], ['holdShut', 'Hold shut']].map(([m, l]) => `<button data-mode="${m}" class="${on(m).trim()}"${why ? ` disabled title="${why}"` : ''}>${l}</button>`).join('')}
 <button class="gen" data-mode="auto"${why ? ` disabled title="${why}"` : ' title="Drop your hold: your general opens it for your ships and shuts it against the enemy"'}>Let the general decide</button></div>
-${ctl && !mine ? '<div class="note">A unit of yours must stand at the hut to work the winch.</div>' : ''}`;
+${ctl && !mine ? '<div class="note">A unit of yours must stand at the hut to work the winch. The side with more units there works it.</div>' : ''}`;
     root.hidden = false;
   }
   root.addEventListener('click', ev => {
@@ -101,6 +101,17 @@ ${ctl && !mine ? '<div class="note">A unit of yours must stand at the hut to wor
     const v = hutAt(e.clientX, e.clientY); if (v) open(v.id);
   }, { capture: true });
   setInterval(render, 250);
+  // the winch ring (2026-12-04): the mouse on a winch hut, or its card open, shows the winch reach on the ground, tinted
+  // for who works it now (render/swing_bridge_fx.js)
+  let hover = null;
+  addEventListener('mousemove', e => { hover = e.target?.closest?.('#winchcard, button, #bar, #selpanel, #controls') ? null : hutAt(e.clientX, e.clientY)?.id || null; }, { passive: true });
+  function markFrame() {
+    const bid = hover || id, v = bid && swing()?.view(bid);
+    if (!v || !(v.inWar || v.test)) { view.setWinchMark?.(null); return; }   // (in peace nobody works it)
+    const { mine, foes } = atHut(v);
+    view.setWinchMark?.({ x: v.hut.x, z: v.hut.z, r: v.reach ?? reach(), tone: mine > foes ? 'yours' : foes > mine ? 'theirs' : 'even' });
+  }
+  setInterval(markFrame, 100);
   // 2026-12-03 ("ships shine red but bridge doesnt open"): in a war a shut bridge only opens by the winch, so while a
   // ship of yours waits at one with nobody of yours at its hut, a paper slip hangs over that hut saying what to do
   const cues = new Map();   // bridge id -> slip

@@ -152,10 +152,19 @@ export function createAreas({ world, cfg, seed = 1, city = null, dynamicBlockers
     }
     return null;
   }
+  // 2026-12-04 ("check all the huts to make sure there are no stuck spots"): a straight line that cleared the cells
+  // could still pass a wall corner closer than a body's width (a unit at the end of a swing bridge's side walkway walked
+  // into the stepped end of the grating for good). The line now also holds at navPad to either side of it.
   function clearLine(ax, az, bx, bz) {
-    const n = Math.ceil(Math.hypot(bx - ax, bz - az) / (CELL * 0.5));
+    const L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / (CELL * 0.5));
     for (let k = 0; k <= n; k++) {
       const t = n ? k / n : 0, [i, j] = cellOf(ax + (bx - ax) * t, az + (bz - az) * t);
+      if (!free(i, j)) return false;
+    }
+    const pad = cfg.navPad ?? 0.4; if (!pad || L < 1e-6) return true;
+    const ox = -(bz - az) / L * pad, oz = (bx - ax) / L * pad;
+    for (const s of [1, -1]) for (let k = 0; k <= n; k++) {
+      const t = n ? k / n : 0, [i, j] = cellOf(ax + (bx - ax) * t + ox * s, az + (bz - az) * t + oz * s);
       if (!free(i, j)) return false;
     }
     return true;

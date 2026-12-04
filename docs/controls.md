@@ -462,4 +462,5 @@ War camp (2026-11-10, campaign):
 - Placing a camp building or palisade line closes the build menu; hold Shift to keep placing.
 
 ## Map marks (2026-12-04)
+- Hover a winch hut in a war: a ring shows where troops must stand to work the winch (2026-12-04).
 - Bridges, fords and passes always show on the minimap and World map; bridge marks sit on the middle of the deck. Minimap dots: yours in your clan colour, rivals in theirs, clanless hostiles red (amber if you are Kuroda), hero gold.

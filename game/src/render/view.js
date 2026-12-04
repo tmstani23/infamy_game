@@ -1185,6 +1185,7 @@ export async function createView({ canvas, fxLayer, district, catalog, parts, sc
       return best ? best.building : null;
     },
     setHoverUnit(id) { hoverUnitId = id; },
+    setWinchMark(m) { swingBridges?.setMark(m); },   // P7 2026-12-04: the winch ring round a hovered winch hut (render/swing_bridge_fx.js)
     // a unit's body centre (about 0.9 above its feet) -> page pixel { x, y }; y = another height
     unitToScreen(x, z, y = 0.9) {
       v.set(x, y + groundY(x, z), z).project(camera);   // y above the ground there (castle terraces, src/castle_height.js)

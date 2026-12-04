@@ -2,6 +2,11 @@
 // Same primitive is exercised by the terrain-edge tests and live movement.
 const EPS=1e-4;
 const overlaps=(x,z,r,b)=>x+r>b.minX&&x-r<b.maxX&&z+r>b.minZ&&z-r<b.maxZ;
+// 2026-12-04 ("check all the huts to make sure there are no stuck spots"): a body already overlapping a rectangle (set
+// down, pushed or landed a little into a wall) could never move again, since every step still overlapped it. It may now
+// move in any way that takes it no deeper into that rectangle, so it works its way out; it still cannot pass through.
+const depth=(x,z,r,b)=>Math.min(x+r-b.minX,b.maxX-(x-r),z+r-b.minZ,b.maxZ-(z-r));
+const worse=(x,z,nx,nz,r,b)=>overlaps(nx,nz,r,b)&&(!overlaps(x,z,r,b)||depth(nx,nz,r,b)>depth(x,z,r,b)+EPS);
 export function slideWorld(x,z,r,dx,dz,near,slip=.6){
   if(!dx&&!dz)return [x,z];
   if(dx&&dz){
@@ -25,7 +30,7 @@ export function slideWorld(x,z,r,dx,dz,near,slip=.6){
   const query=near(Math.min(x,x+dx)-r-slip,Math.min(z,z+dz)-r-slip,Math.max(x,x+dx)+r+slip,Math.max(z,z+dz)+r+slip);
   let nx=x+dx,nz=z+dz;const hit=[];
   for(const b of query){
-    if(!overlaps(nx,nz,r,b))continue;hit.push(b);
+    if(!overlaps(nx,nz,r,b)||!worse(x,z,nx,nz,r,b))continue;hit.push(b);
     if(dx>0)nx=Math.min(nx,b.minX-r-EPS);else if(dx<0)nx=Math.max(nx,b.maxX+r+EPS);
     else if(dz>0)nz=Math.min(nz,b.minZ-r-EPS);else nz=Math.max(nz,b.maxZ+r+EPS);
   }
@@ -42,9 +47,9 @@ export function slideWorld(x,z,r,dx,dz,near,slip=.6){
     for(const d of candidates){
       const nudge=Math.sign(d)*Math.min(Math.abs(d),Math.sqrt(Math.max(0,distance*distance-progress*progress)));
       const qx=nx+(dx?0:nudge),qz=nz+(dx?nudge:0);
-      if(!query.some(b=>overlaps(qx,qz,r,b))){nx=qx;nz=qz;break;}
+      if(!query.some(b=>worse(x,z,qx,qz,r,b))){nx=qx;nz=qz;break;}
     }
   }
   // Never enter a second obstacle while sliding around the first.
-  return query.some(b=>overlaps(nx,nz,r,b))?[x,z]:[nx,nz];
+  return query.some(b=>worse(x,z,nx,nz,r,b))?[x,z]:[nx,nz];
 }
