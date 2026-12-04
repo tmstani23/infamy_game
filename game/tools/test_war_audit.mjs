@@ -60,9 +60,9 @@ function scene({ attackerIsPlayer = true, secondTown = true, seconds = 2 } = {})
   r.left = 0.01; g.islandRespawn.tick(1, U.types);
   const back = Object.values(S.entities).filter(e => e.owner === 'player' && e.type === 'swordsman' && !e.dead && Math.hypot(e.x - cx, e.z - cz) < 60);
   assert.ok(back.length >= 1, 'the crew came round at the camp hall');
-  // far from the war: the old rule (nearest town hall, or the city gate)
+  // far from the war (2026-12-04): the nearest of his war camps and own towns; with no town of his own that is still the camp
   Object.assign(hero, { x: s.town.x + 2500, z: s.town.z, dead: true });
-  g.islandRespawn.hero(hero); assert.ok(Math.hypot(hero.x - cx, hero.z - cz) > 200, 'outside the circle he does not go to the camp');
+  g.islandRespawn.hero(hero); assert.ok(Math.hypot(hero.x - cx, hero.z - cz) < 60, 'outside the circle, no town: the camp');
 }
 
 { // the winner gets back at most the unused part of what he brought, into his nearest own town

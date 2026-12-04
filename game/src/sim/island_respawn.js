@@ -29,6 +29,22 @@ export function createIslandRespawn({ state, areas, gate, rules = {}, cellSize =
     return null;
   }
   const campFront = w => { const h = campHall(w); return [h.x, h.z + cellSize * 1.2]; };
+  // 2026-12-04 (the user): a camp's finished field clinic works like a town infirmary: come round there at full health
+  const campClinic = w => (w?.camp?.buildings || []).find(b => b.type === 'field_clinic' && b.stage === 'built' && Number.isFinite(b.x)) || null;
+  const campWake = w => { const c = campClinic(w); return c ? { spot: [c.x, c.z + cellSize * 0.9], share: 1, where: 'war camp field clinic' } : { spot: campFront(w), share: R.hpShare, where: 'war camp hall' }; };
+  const camps = owner => Object.values(state.frontier?.wars?.list || {}).filter(w => w.attacker === owner && campHall(w));
+  // where the hero and his crew come round (2026-12-04, crew come round where the hero does): inside the war circle of
+  // a war he attacks, its camp; else the nearest of his war camps and own towns. { war } or { town }, or null (none)
+  function wakePlace(owner, x, z) {
+    const w = campAt(owner, x, z);
+    if (w) return { war: w };
+    let best = null, bd = Infinity;
+    for (const c of camps(owner)) { const h = campHall(c), d = Math.hypot(h.x - x, h.z - z); if (d < bd) { bd = d; best = { war: c }; } }
+    const s = nearestHall(owner, x, z);
+    if (s && Math.hypot(s.x - x, s.z - z) < bd) best = { town: s };
+    return best;
+  }
+  const wakeOf = p => p?.war ? campWake(p.war) : wakeAt(p?.town);
   // the town's finished infirmary (2026-11-06): come round there at full health; else the hall, at low health
   const infirmaryAt = s => { const I = typeof infirmary === 'function' ? infirmary() : infirmary, b = I?.of(s); return b ? I.centre(s, b) : null; };
   const wakeAt = s => { const inf = s && infirmaryAt(s); return inf ? { spot: [inf[0], inf[1] + cellSize * 0.9], share: 1, where: 'infirmary' } : { spot: s ? hallFront(s) : null, share: R.hpShare, where: 'hall' }; };
@@ -36,17 +52,17 @@ export function createIslandRespawn({ state, areas, gate, rules = {}, cellSize =
   // a knocked-out hero lying on the island: true when he was brought round out there
   function hero(e) {
     if (!areas || e.place !== 'world') return false;
-    const camp = campAt(e.owner, e.x, e.z);
-    if (camp) {
-      const [x, z] = spotNear(...campFront(camp));
-      Object.assign(e, { x, z, place: 'world', hp: Math.max(1, Math.round(e.maxHp * R.hpShare)), dead: false, anim: 'idle' });
+    const p = wakePlace(e.owner, e.x, e.z);
+    if (p?.war) {
+      const w = campWake(p.war), [x, z] = spotNear(...w.spot);
+      Object.assign(e, { x, z, place: 'world', hp: Math.max(1, Math.round(e.maxHp * w.share)), dead: false, anim: 'idle' });
       delete e.diedAt; delete e.downed; delete e.downedAt;
       areas.update(Object.values(state.entities));
       const clan = state.clans?.[e.owner];
-      if (clan) say(clan, 'You came round at your war camp hall');
+      if (clan) say(clan, `You came round at your ${w.where}`);
       return true;
     }
-    const s = nearestHall(e.owner, e.x, e.z);
+    const s = p?.town || null;
     const w = wakeAt(s), [tx, tz] = w.spot || (gate ? gate.island : [e.x, e.z]);
     const [x, z] = spotNear(tx, tz);
     Object.assign(e, { x, z, place: 'world', hp: Math.max(1, Math.round(e.maxHp * (s ? w.share : R.hpShare))), dead: false, anim: 'idle' });
@@ -60,16 +76,11 @@ export function createIslandRespawn({ state, areas, gate, rules = {}, cellSize =
   // downed crew on the island with a town to go to: queued to come round at the nearest hall
   function carry(e, deployment) {
     if (!areas || e.place !== 'world' || e.worker) return false;
-    const clan = state.clans?.[e.owner], camp = clan && campAt(e.owner, e.x, e.z);
-    if (camp) {
-      (clan.respawning ||= []).push({ island: true, camp: camp.id, unit: e.type, model: e.model, deployment, hero: e.deployment?.group === 'hero' || deployment?.savedGroup === 'hero', left: R.crewSeconds });
-      say(clan, `Your ${e.type} will come round at your war camp hall in ${R.crewSeconds} s`);
-      return true;
-    }
-    const s = clan && nearestHall(e.owner, e.x, e.z);
-    if (!s) return false;
-    (clan.respawning ||= []).push({ island: true, town: s.id, unit: e.type, model: e.model, deployment, hero: e.deployment?.group === 'hero' || deployment?.savedGroup === 'hero', left: R.crewSeconds });
-    say(clan, `Your ${e.type} will come round at ${s.name || 'your town'} hall in ${R.crewSeconds} s`);
+    const clan = state.clans?.[e.owner], p = clan && wakePlace(e.owner, e.x, e.z);
+    if (!p) return false;
+    const w = wakeOf(p);
+    (clan.respawning ||= []).push({ island: true, ...(p.war ? { camp: p.war.id } : { town: p.town.id }), unit: e.type, model: e.model, deployment, hero: e.deployment?.group === 'hero' || deployment?.savedGroup === 'hero', left: R.crewSeconds });
+    say(clan, `Your ${e.type} will come round at ${p.war ? 'your' : `${p.town.name || 'your town'}`} ${w.where} in ${R.crewSeconds} s`);
     return true;
   }
 
@@ -83,17 +94,17 @@ export function createIslandRespawn({ state, areas, gate, rules = {}, cellSize =
         if (!s && !atCamp) { delete r.island; r.left = 0; continue; }   // the town was lost: come round at the city HQ instead
         clan.respawning.splice(clan.respawning.indexOf(r), 1);
         const t = types[r.unit] || {}, maxHp = t.hp || 100;
-        const boss = Object.values(state.entities).find(u => u.owner === clan.id && u.type === 'hero');
-        const follow = false;   // 2026-11-30: downed crew wait at the town, they no longer run back to the hero on their own
-        const w = atCamp ? { spot: campFront(cw), share: R.hpShare, where: 'war camp hall' } : wakeAt(s), [hx, hz] = w.spot;
+        const w = atCamp ? campWake(cw) : wakeAt(s), [hx, hz] = w.spot;
         const [ox, oz] = followOffset ? followOffset(clan.respawning.length % 36) : [0, 0];
         const [x, z] = spotNear(hx + ox * 0.8, hz + oz * 0.8);
-        const dep = r.deployment ? { ...r.deployment, group: follow ? 'hero' : 'home', everAssigned: true } : undefined;
-        if (dep && follow) delete dep.savedGroup;
+        // 2026-11-30 / 2026-12-04: they wait at the building, no follow order. They are in the Hero group (selectable with him), so
+        // the city rule that pulls island crew into his group (sim/deployment.js) does not also order them to walk to him.
+        const dep = { ...(r.deployment || {}), group: 'hero', keepAtHQ: false, everAssigned: true };
+        delete dep.savedGroup;
         const id = spawn(r.unit, r.model || t.sprite, x, z, { owner: clan.id, place: 'world', hp: Math.max(1, Math.round(maxHp * w.share)), maxHp, noGearLoot: true, deployment: dep });
         const u = state.entities[id];
-        if (u && follow) { u.order = { kind: 'follow', target: boss.id }; u.order.slot = freeSlot?.(boss.id, u.id); }
-        say(clan, atCamp ? `Your ${r.unit} came round at your war camp hall` : `Your ${r.unit} came round at ${s.name || 'your town'} ${w.where}`);
+        if (u) u.order = { kind: 'stop' };
+        say(clan, `Your ${r.unit} came round at ${atCamp ? 'your' : s.name || 'your town'} ${w.where}`);
       }
     }
   }

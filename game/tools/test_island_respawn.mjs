@@ -53,8 +53,14 @@ const back = Object.values(g.state.entities).find(e => e.owner === 'player' && e
 assert.ok(back, 'back on the island');
 assert.ok(Math.hypot(back.x - near.x, back.z - near.z) < 40, 'at the hall');
 assert.equal(back.hp, Math.round(U.types.thug.hp * R.hpShare), 'low health');
-assert.equal(back.deployment.group, 'home', 'waits at the town (2026-11-30: no auto-follow)');
+assert.equal(back.deployment.group, 'hero', 'in the Hero group, selectable with him (2026-12-04)');
 assert.notEqual(back.order?.kind, 'follow');
+// 2026-12-04 (the user): the city rule that pulls island crew into the Hero group must not send them walking to the hero
+Object.assign(hero, { x: far.x + 30, z: far.z + 30 });
+const [bx, bz] = [back.x, back.z];
+for (let i = 0; i < 60; i++) g.step([]);
+assert.notEqual(back.order?.kind, 'follow', 'still no follow order after the deployment pass');
+assert.ok(Math.hypot(back.x - bx, back.z - bz) < 6, `waits at the hall (${Math.round(Math.hypot(back.x - bx, back.z - bz))} moved)`);
 
 // --- city crew still use the city rules -------------------------------------------------------------
 const cid = g.spawn('thug', 'thug', 0, 0, { owner: 'player', place: 'street', hp: 100 });
@@ -63,6 +69,29 @@ g.clans.carryOff(g.state.entities[cid]);
 assert.equal(clan.respawning.filter(x => x.island).length, before, 'street crew not sent to a town');
 
 console.log('island respawn: ok');
+
+// --- 2026-12-04 (the user): crew come round where the hero does: the nearest war camp, at its field clinic when built ---------
+{
+  const wars = (g.state.frontier.wars ||= {}), list = (wars.list ||= {});
+  const cx = far.x + 300, cz = far.z, camp = { buildings: [{ type: 'camp_hall', stage: 'built', x: cx, z: cz }] };
+  list.wTest = { id: 'wTest', attacker: 'player', defender: 'nobody', town: 'none', camp };
+  const tid = g.spawn('thug', 'thug', cx + 120, cz, { owner: 'player', place: 'world', hp: 100 });
+  assert.ok(g.clans.carryOff(g.state.entities[tid]), 'carried off');
+  delete g.state.entities[tid];
+  const rc = clan.respawning.find(x => x.island);
+  assert.equal(rc?.camp, 'wTest', 'queued at the nearer war camp');
+  for (let t = 0; t < Math.ceil(R.crewSeconds / DT) + 2; t++) g.islandRespawn.tick(DT, U.types);
+  const atCamp = Object.values(g.state.entities).find(e => e.owner === 'player' && e.type === 'thug' && Math.hypot(e.x - cx, e.z - cz) < 40);
+  assert.ok(atCamp && atCamp.hp === Math.round(U.types.thug.hp * R.hpShare), 'up at the camp hall, low health');
+  camp.buildings.push({ type: 'field_clinic', stage: 'built', x: cx + 40, z: cz });
+  Object.assign(hero, { place: 'world', x: cx + 120, z: cz });
+  knockOut();
+  g.islandRespawn.hero(hero);
+  assert.ok(!hero.dead && Math.hypot(hero.x - cx - 40, hero.z - cz) < 25, 'hero up at the field clinic');
+  assert.ok(hero.hp >= hero.maxHp - 1, 'full health at the field clinic');
+  delete list.wTest;
+  console.log('island respawn war camp: ok');
+}
 
 // --- an infirmary in the town: come round there at full health; units near it heal faster (2026-11-06) -------
 {
