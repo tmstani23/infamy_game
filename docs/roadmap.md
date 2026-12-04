@@ -22,6 +22,7 @@ Each layer is playable on its own before the next one starts.
 
 ## Next steps
 
+- Possibilities, not planned (2026-12-04): (a) Sea trade by merchant ships between harbour towns and the capital, like rail by sea (same orders, keep amounts and ledger). In peace they work like trains: unarmed, nobody can target them, and swing bridges open for them by themselves. They become targets only inside a war circle, so peace stays as it is. (b) Smuggling: automatic night runs from a frontier cove into the city warehouse for ryo, with a bonus when the hero makes the run himself; details to be worked out. War smuggling was dropped (enough to do in a war). (c) Ore: real ore would be a large rebalance; a cheaper idea is a rich ore node as a capture prize. Undecided.
 - Planned, not built (2026-12-03): wars on waterways. Swing bridges count as crossings only while walkable; both generals check for a real land way before any order; with no way they hold the winch hut, take it by ship, or land the army by transport; a troop with no land way to its target drops the chase. Built one step at a time on the owner's go. Full plan in the project notes (war_build/world_variety/p7_war_waterways_plan.md). Crossing by strategy build plan: war_build/world_variety/p7_crossing_by_strategy_plan.md (2026-12-04).
 
 1. Art: done for the whole cast (2026-10-17). Status in `cast_tracker.md`.
