@@ -90,7 +90,7 @@ export function createFrontier({ state, data, world: worldData = null, spotData 
   modules.push({ name: 'war', war, econTick: () => war.econTick(), command: (e, c) => war.command(e, c) });
   rail.setRobbery({ war: () => war, shipments: () => shipments, world: () => live });   // train robbery: guards' armory, the loot, cashing chests
   zones.setFrozen(s => !!war.warOn(s.id));   // 7c: zone cells do not grow or grow back while a war is on the town
-  const swing = createSwingBridges({ state, data, worldData, war: () => war });   // P7: road bridges that swing open for big ships
+  const swing = createSwingBridges({ state, data, worldData, war: () => war, areas: () => runtime?.areas });   // P7: road bridges that swing open for big ships
   modules.push({ name: 'swing', swing, command: (e, c) => swing.command(e, c) });
   const structures = createStructures({ state, data, world: live, war, garrison, workers, bridges: swing });   // F6 checkpoint 6: structure health, attacks, ruins
   modules.push({ name: 'hallShelter', command: (e, c) => structures.shelterCommand(e, c) });   // 2026-11-19: workers into the town hall by hand

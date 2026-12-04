@@ -237,3 +237,6 @@ Worker snapshot transport (built 2026-11-01): `sim_worker_runtime.js` publishes 
 - Areas: river blockers carry kind 'river' (chunk_gen); wadeNav for the Ferryman's charm. Stealth: relicMarked (conch), relic smoke cloud and fox mask hiding.
 - sim/frontier/swing_bridges.js (P7, 2026-12-02): swing bridge state (turn, work, holds), bridgeGeometry (two leaves per bridge, fold side, sweep circles via bridgeSweeps), clearing the deck and the water. render/swing_bridge_fx.js draws leaves, landings, lanterns, walkways, end posts and the leaf walls (sorted, in 6-unit pieces; 2026-12-03), and chunk_gen makes the wall blockers; winch_card.js is the winch hut card.
 - sim/frontier/water_nav.js: `bigVia` mask (swing bridge cells open) used only for route finding (shipPath option `via`); ships.js bridgeHold stops a ship outside a sweep until the bridge is open.
+
+## Save file order (2026-12-04)
+- saves_api.mjs writes the header fields before state, and the combat log after it.

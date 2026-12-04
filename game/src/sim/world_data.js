@@ -99,6 +99,19 @@ export function crossingCell(world, x, z) {
   return crossingBands(world).some(f => inBand(f, cx, cz, h * (Math.abs(f.tx) + Math.abs(f.tz))));
 }
 
+// The river cells of one crossing (world.fords[index]), as [i, j] terrain cells: the cells crossingCell() keeps in the
+// island route graph for it (P7 2026-12-04: an open swing bridge takes its cells out of the graph again).
+export function crossingCellsOf(world, index) {
+  const f = crossingBands(world)[index], T = world.terrain.cell, out = [];
+  if (!f) return out;
+  const reach = Math.hypot(f.along, Math.max(Math.abs(f.lo), Math.abs(f.hi))) + T;
+  for (let i = Math.floor((f.z - reach) / T); i <= Math.floor((f.z + reach) / T); i++) for (let j = Math.floor((f.x - reach) / T); j <= Math.floor((f.x + reach) / T); j++) {
+    const x = (j + 0.5) * T, z = (i + 0.5) * T;
+    if (rawCode(world, x, z) === 'r' && inBand(f, x, z, T / 2 * (Math.abs(f.tx) + Math.abs(f.tz)))) out.push([i, j]);
+  }
+  return out;
+}
+
 // Beside a bridge (2026-12-02, "i can still run up on the side here then up onto the bridge"): the drawn shore's
 // rounded corners can paint water over cells the sim keeps as land (shoreline.js visual corners, every corner within
 // rules.fordRadius of a crossing). Within BRIDGE_SIDE units of a bridge, drawn water counts as river; the deck strip

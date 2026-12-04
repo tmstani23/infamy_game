@@ -44,6 +44,15 @@ export function riverDirection(world,f) {
 // spot, flipped so its chain runs toward the bridge). Fords have no prop: world_paint.js paints their gravel bed.
 const ABUT = 8, FIXED_MIN = 4;
 const DECK_MAX = 96;   // the turning deck's longest; a longer crossing (V1-F3 over a lake corner) gets longer fixed parts
+// 2026-12-04 ("the minimap should be exact"): where a crossing's map mark goes. A bridge's world.json point can sit
+// well off the water's middle; its mark goes on the middle of the drawn deck (bridgeGeometry mid). Fords keep their point.
+const crossMarks = new WeakMap();
+export function crossingMark(world, f) {
+  if (f?.kind !== 'bridge' || !world?.terrain) return { x: f.x, z: f.z };
+  let m = crossMarks.get(world);
+  if (!m) { m = new Map(bridgeGeometry(world).map(g => [g.id, g.mid])); crossMarks.set(world, m); }
+  return m.get(f.id) || { x: f.x, z: f.z };
+}
 export function bridgeSpans(world, cfg = {}, wetAt = null) {
   const over = cfg.overhang ?? 6, w = cfg.width ?? 3, end = ABUT;
   const geo = new Map(bridgeGeometry(world).map(g => [g.id, g]));

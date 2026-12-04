@@ -36,6 +36,13 @@ const cellMid = k => [(k % wg.W + 0.5) * wg.cell, (Math.floor(k / wg.W) + 0.5) *
 assert.ok(cells.every(k => !sailable(wg, ...cellMid(k), 'big')), 'shut: big ships stop at the bridge');
 assert.ok(cells.every(k => sailable(wg, ...cellMid(k), 'small')), 'fishing boats pass under');
 
+// P7 step 1 (2026-12-04): the island route map follows the deck; across the river by this bridge while it is shut
+const acrossA = [geo.x + geo.nx * (geo.half + 60), geo.z + geo.nz * (geo.half + 60)], acrossB = [geo.x - geo.nx * (geo.half + 60), geo.z - geo.nz * (geo.half + 60)];
+const viaDeck = r => r && r.points.some(([x, z], k) => { const [px, pz] = k ? r.points[k - 1] : acrossA;
+  for (let t = 0; t <= 1; t += 0.05) { const qx = px + (x - px) * t, qz = pz + (z - pz) * t; if (swing().onDeck(bridge.id, qx, qz, 4)) return true; } return false; });
+const shutRoute = g.areas.route(...acrossA, ...acrossB);
+assert.ok(viaDeck(shutRoute), 'shut: the island route crosses on the deck');
+
 // --- peace: a big ship comes, the bridge opens, a walker on the deck goes to the bank, walkers are stopped ---
 const rec = Object.values(S.frontier.wars.list)[0];
 const hero = Object.values(S.entities).find(e => e.type === 'hero' && e.owner === 'player');
@@ -51,6 +58,7 @@ assert.ok(Math.abs((walker.x - geo.x) * geo.nx + (walker.z - geo.z) * geo.nz) > 
 run(sec(SB.turnSeconds) + 2);
 assert.equal(swing().view(bridge.id).turn, 1, `the deck turns in ${SB.turnSeconds} s`);
 assert.ok(cells.every(k => sailable(wg, ...cellMid(k), 'big')), 'open: big ships sail through');
+{ const r = g.areas.route(...acrossA, ...acrossB); assert.ok(!viaDeck(r), 'open: the island route no longer crosses on the deck' + (r ? ` (round by another crossing, cost ${Math.round(r.cost)} against ${Math.round(shutRoute.cost)})` : '')); }
 { const near = g.frontier.structures.gateBlockers({ place: 'world', owner: 'player' }); assert.ok(near && near(geo.x - 5, geo.z - 5, geo.x + 5, geo.z + 5).length, 'open: the deck stops walkers'); }
 // the ship goes away: openSeconds later it shuts, and the water closes once it is fully shut
 delete S.entities[ship.id];
@@ -58,6 +66,7 @@ run(sec(SB.peace.openSeconds) - 5);
 assert.ok(S.frontier.bridges[bridge.id].open, 'it waits openSeconds after the last ship');
 run(10 + sec(SB.turnSeconds) + 2);
 assert.equal(swing().view(bridge.id).turn, 0, 'then shuts');
+assert.ok(viaDeck(g.areas.route(...acrossA, ...acrossB)), 'shut again: the island route crosses on the deck again');
 assert.ok(cells.every(k => !sailable(wg, ...cellMid(k), 'big')), 'shut again: big ships stop');
 assert.ok(!g.frontier.structures.gateBlockers({ place: 'world', owner: 'player' }), 'shut: walkers cross');
 

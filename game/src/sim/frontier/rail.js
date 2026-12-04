@@ -237,10 +237,16 @@ export function createRail({ state, data, world, worldData, stable, dayTicks = 1
     for (const w of Object.values(state.frontier.wars?.list || {})) {
       const c = w.camp, b = campStation(w), node = `camp:${w.id}`;
       if (!c || !b) continue;
+      // a spur laid to the castle under its own id (a few hours of 2026-12-04): renamed to the hub's node, same track
+      for (const l of Object.values(rec().links)) if (l.from === node && l.to !== 'capital' && town(l.to)?.castle && hub(l.owner)?.id === l.to) { l.to = 'capital'; if (c?.station?.to) c.station.to = 'capital'; }
       if (Object.values(rec().links).some(l => l.from === node || l.to === node)) continue;
       if (c.station?.retry > (state.tick ?? 0)) continue;
-      const towns = Object.values(state.frontier.settlements || {}).filter(t => t.owner === w.attacker && !t.capital && endpoint(w.attacker, t.id))
-        .sort((p, q) => Math.hypot(p.x - b.x, p.z - b.z) - Math.hypot(q.x - b.x, q.z - b.z));
+      // 2026-12-04 (the shipTest camp had no town to link to): the clan's castle hub counts too. Its node is
+      // 'capital' like every line to the hub (shipments and the treasury route by that name), never the castle's own id.
+      const H = hub(w.attacker);
+      const towns = Object.values(state.frontier.settlements || {}).filter(t => t.owner === w.attacker && !t.capital && endpoint(w.attacker, t.id)).map(t => ({ id: t.id, name: t.name, x: t.x, z: t.z }));
+      if (H && endpoint(w.attacker, 'capital')) towns.push({ id: 'capital', name: H.name || 'the capital', x: H.x, z: H.z });
+      towns.sort((p, q) => Math.hypot(p.x - b.x, p.z - b.z) - Math.hypot(q.x - b.x, q.z - b.z) || (p.id < q.id ? -1 : 1));
       let why = towns.length ? null : 'Needs one of your towns with a railway station';
       for (const t of towns) {
         const p = preview(w.attacker, node, t.id);

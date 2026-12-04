@@ -5,6 +5,7 @@ import { terrainAt } from './sim/world_data.js';
 import { RICH_NAME } from './sim/resource_spots.js';
 import { mapTint } from './rail_map.js';
 import { drawMapSymbol, mapSymbolImg } from './map_symbols.js';
+import { crossingMark } from './world_features.js';
 
 export const ATLAS_LAYERS = [
   { id: 'routes', label: 'Routes', on: true },
@@ -159,7 +160,7 @@ export function atlasItems(world, st, layers, known) {
   // Keep them in this shared list so the symbols, key and hover all agree.
   if (layers.crossings) {
     for (const it of world.passes || []) records.push({ ...it, kind: 'pass' });
-    for (const it of world.fords || []) records.push({ ...it, kind: it.kind === 'bridge' ? 'bridge' : 'ford' });
+    for (const it of world.fords || []) records.push({ ...it, ...crossingMark(world, it), kind: it.kind === 'bridge' ? 'bridge' : 'ford' });   // a bridge's mark on its deck (2026-12-04)
   }
   // Settlements have already been filtered by the authoritative snapshot; they win over their site.
   if (layers.sites) for (const t of st.towns || []) records.push({ ...t, kind: 'town' });

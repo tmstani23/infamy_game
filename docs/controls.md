@@ -458,3 +458,6 @@ War camp (2026-11-10, campaign):
 - Town panel, Overview, Ox carts: Recall and Send out for the town's carts.
 - Camp menu, Workers tab: task coins (timber, stone, building, repair) and Spots listing every timber and stone spot in reach, paged. Click anywhere on a worker card to select that worker; double-click follows them with the camera (same as the town Workers tab). The group box keeps its own click.
 - Placing a camp building or palisade line closes the build menu; hold Shift to keep placing.
+
+## Map marks (2026-12-04)
+- Bridges, fords and passes always show on the minimap and World map; bridge marks sit on the middle of the deck. Minimap dots: yours in your clan colour, rivals in theirs, clanless hostiles red (amber if you are Kuroda), hero gold.

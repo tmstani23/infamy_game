@@ -2690,6 +2690,7 @@ Mockups before each new panel (camp panel, war chest, queues, action bar ability
        - Daily cap: auto orders take at most `autoShare` (data, e.g. 25%) of the treasury above the keep line per game day.
        - Manual player orders ignore both; the box shows what the treasury keeps, red below the keep line.
    - **8e-2 Camp station and spur**
+     - 2026-12-04: a clan with a castle hub can link its camp spur to the hub.
      - Camp station: a camp building placed where a line from the clan's rail network can end. Optional; a war runs on what the hero brought.
      - Spur: lays like any rail line (rail gang look, normal link time, normal rail cost from camp stock by stretches); no camp workers needed. It runs from the camp station to the station of the nearest own town (no length limit). If the nearest own town has no station, the spur goes to the nearest own town that has one; with no station at all, no spur. Treasury ryo and other towns' cargo reach the camp through that town (station transfer), passing through as many own towns as needed.
      - Once linked it carries ryo (8e-1) and timber and stone from the clan's towns (normal shipment orders into the camp).

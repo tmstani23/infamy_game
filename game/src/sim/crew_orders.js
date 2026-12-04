@@ -68,7 +68,7 @@ export function createCrewOrders({ generalOrder = () => false, gateNav = () => n
   // long trips are walked a part at a time (replanAt): the first of a group to need the next part searches, the
   // others near that spot take a lane copy of it
   const groupLegs = new Map();
-  function groupLeg(e, grid, gx, gz) {
+  function groupLeg(e, grid, gx, gz, mayOwn = () => true) {
     const id = e.order?.group;
     if (!id || !grid?.findPath) return null;
     const G = GM(), wide = e.mounted ? 1.8 : 1;
@@ -78,7 +78,8 @@ export function createCrewOrders({ generalOrder = () => false, gateNav = () => n
       const pts = laneCopy(e, grid, leg.pts, [gx, gz], wide);
       if (pts) return pts;
     }
-    const pts = grid.findPath(e.x, e.z, gx, gz) || [];
+    if (!mayOwn()) return WAIT;
+    const pts = search(grid, e.x, e.z, gx, gz) || [];
     if (pts.length) {
       if (!legs) { groupLegs.set(id, legs = []); if (groupLegs.size > 64) groupLegs.delete(groupLegs.keys().next().value); }
       legs.push({ tick: state.tick, from: [e.x, e.z], pts }); if (legs.length > 8) legs.shift();
@@ -260,6 +261,26 @@ export function createCrewOrders({ generalOrder = () => false, gateNav = () => n
   }
 
   const stalls = new Map();   // unit id -> ticks in a row it moved (almost) nowhere
+  // smoothness (2026-12-04, "we want smoothness of play it is so important"): a wave of troops given new orders on
+  // one step each searched its own way (34 troops, about half a second in one step). Path searches now share a budget of
+  // search steps per game step (units.json rules.pathBudget, counted in search steps so every run plays the same): the
+  // first search of a step always runs, later ones only while the budget lasts; a unit over budget stands one step and
+  // asks again on the next. Heroes never wait. A unit that can copy its group's way (no search) never waits either.
+  const WAIT = [];
+  let budgetTick = -1, budgetUsed = 0, budgetRuns = 0;
+  const budgetOf = () => rules?.pathBudget ?? 6000;
+  function spend(n) { if (budgetTick !== state.tick) { budgetTick = state.tick; budgetUsed = 0; budgetRuns = 0; } budgetUsed += n; budgetRuns++; }
+  function mayRun(e) {
+    if (budgetTick !== state.tick) { budgetTick = state.tick; budgetUsed = 0; budgetRuns = 0; }
+    return e.type === 'hero' || !budgetRuns || budgetUsed < budgetOf();
+  }
+  function search(grid, ax, az, bx, bz) {
+    if (!grid.beginPath) { spend(0); return grid.findPath(ax, az, bx, bz); }
+    const job = grid.beginPath(ax, az, bx, bz);
+    while (!job.advance(65536)) {}
+    spend(job.steps || 0);
+    return job.path;
+  }
   const noWay = new WeakMap(), NOWAY_CELL = 8;   // per walk grid: 'from near here to near there' -> the tick until which no search is run (see moveTo)
   // Walk one tick toward (gx, gz) along a street path; false when there is no way
   function moveTo(e, unit, gx, gz, walk) {
@@ -292,7 +313,9 @@ export function createCrewOrders({ generalOrder = () => false, gateNav = () => n
       const memo = grid && typeof grid === 'object' ? (noWay.get(grid) || (noWay.set(grid, new Map()), noWay.get(grid))) : null;
       const key = memo ? `${Math.round(e.x / NOWAY_CELL)},${Math.round(e.z / NOWAY_CELL)}>${Math.round(gx / NOWAY_CELL)},${Math.round(gz / NOWAY_CELL)}` : null;
       if (memo && (memo.get(key) ?? -1) > state.tick) { paths[e.id] = { pts: [], gx, gz, at: state.tick, failed: true }; return false; }
-      const pts = groupLeg(e, grid, gx, gz) || grid.findPath(e.x, e.z, gx, gz) || [];
+      const lane = groupLeg(e, grid, gx, gz, () => mayRun(e));
+      if (lane === WAIT || (!lane && !mayRun(e))) { e.anim = 'idle'; return true; }   // over this step's search budget: next step
+      const pts = lane || search(grid, e.x, e.z, gx, gz) || [];
       p = paths[e.id] = pts.replanAt ? { pts, gx, gz, replanAt: pts.replanAt, at: state.tick } : { pts, gx, gz, at: state.tick };
       if (!p.pts.length) { p.failed = true; if (memo) { if (memo.size > 400) memo.clear(); memo.set(key, state.tick + 100); } return false; }
     }

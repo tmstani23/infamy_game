@@ -29,7 +29,9 @@ export async function handleSaves(req, res, dir) {
         try {
           const buf = Buffer.alloc(4096);
           const { bytesRead } = await fh.read(buf, 0, 4096, 0);
-          const h = headerFromText(buf.toString('utf8', 0, bytesRead));
+          let h = headerFromText(buf.toString('utf8', 0, bytesRead));
+          // saves written before 2026-12-04 can carry the combat log ahead of "state": read further for those
+          if (!h) { const big = Buffer.alloc(1 << 20), r = await fh.read(big, 0, big.length, 0); h = headerFromText(big.toString('utf8', 0, r.bytesRead)); if (h) delete h.combatLog; }
           if (h) out.push({ name: f.slice(0, -5), ...h });
         } finally { await fh.close(); }
       }
@@ -47,8 +49,10 @@ export async function handleSaves(req, res, dir) {
       if (parsed?.format !== 'infamy-save') { send(res, 400, { error: 'Not a save file' }); return true; }
       await mkdir(dir, { recursive: true });
       // header fields first, state last, so list() can read just the start
-      const { state, private: priv, ...head } = parsed;
-      const text = JSON.stringify({ ...head, state, private: priv });
+      // 2026-12-04 (a save went missing from the Load list): the combat log is long, so it goes after the state too;
+      // the list reads only the first 4096 bytes and needs every header field before "state"
+      const { state, private: priv, combatLog, ...head } = parsed;
+      const text = JSON.stringify({ ...head, state, ...(combatLog !== undefined ? { combatLog } : {}), private: priv });
       await writeFile(`${file}.tmp`, text);
       await rename(`${file}.tmp`, file);
       send(res, 204);

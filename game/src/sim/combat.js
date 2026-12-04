@@ -55,7 +55,7 @@ export function createCombat({ knockouts = null, options, decide=(k,e,search)=>s
     }
     if (!first) return null;
     // (ships S4: a ship on the water is a target only for units that reach it from where they stand: no melee chases it)
-    const ok = t => state.entities[t.id] === t && (!only || only(t)) && hostile(e, t) && sees(e, t) && !(cop(t) && !cop(e) && !t.wave) && !(t.ship && reachOf(e, t) < 8);
+    const ok = t => state.entities[t.id] === t && (!only || only(t)) && !unreach(e, t) && hostile(e, t) && sees(e, t) && !(cop(t) && !cop(e) && !t.wave) && !(t.ship && reachOf(e, t) < 8);
     if (ok(first)) return first;
     const near = [];
     for (let n = 0; n < count; n++) {
@@ -139,6 +139,10 @@ export function createCombat({ knockouts = null, options, decide=(k,e,search)=>s
     }
   }
 
+  // P7 step 4 (2026-12-04, troops "run back ... if they chase you to an impassable area"): an enemy this unit found
+  // no walking way to (across a river, out on the water, behind an open swing bridge) is left alone for 5 seconds; the
+  // unit goes back to its order (its post, its attack-move point) instead of standing at the bank searching
+  const unreach = (e, t) => { const n = fight[e.id]?.noReach; return !!n && !!t && (n[t.id] ?? -1) > state.tick; };
   // Who this crew member should be fighting right now, if anyone
   function crewTarget(e) {
     const o = e.order || {};
@@ -158,7 +162,8 @@ export function createCombat({ knockouts = null, options, decide=(k,e,search)=>s
     if (o.kind === 'move' && !o.arrived) return null;
     if ((o.kind === 'heal' || o.kind === 'enter') && Math.hypot(o.x - e.x, o.z - e.z) > 0.6) return null;
     // the search itself runs at a lower rate while no player is in the city (game.js decide)
-    return decide('crewTarget', e, () => searchTarget(e, o), t => t.place === e.place && hostile(e, t) && sees(e, t));
+    const t = decide('crewTarget', e, () => searchTarget(e, o), t => t.place === e.place && !unreach(e, t) && hostile(e, t) && sees(e, t));
+    return t && unreach(e, t) ? null : t;
   }
   function searchTarget(e, o) {
     // first stop anyone finishing off one of our downed crew nearby
@@ -256,6 +261,14 @@ export function createCombat({ knockouts = null, options, decide=(k,e,search)=>s
         // close in on a spot round the target so several attackers surround it instead of queueing
         const [sx, sz] = running || (unit.projectile&&!clearShot(e,t)) ? [t.x, t.z] : surroundSpot(e, t, unit);
         if (moveTo(e, unit, sx, sz, false)) return;
+        // no walking way to it (step 4 above): drop it, unless it was an order to attack that one
+        if (paths[e.id]?.failed && e.place === 'world' && e.order?.kind !== 'attack') {
+          const n = f.noReach ||= {};
+          for (const k in n) if (n[k] <= state.tick) delete n[k];
+          n[t.id] = state.tick + 100; delete f.target; delete paths[e.id];
+          if (!e.swing) e.anim = 'idle';
+          return;
+        }
       }
       e.anim = 'idle';
       return;

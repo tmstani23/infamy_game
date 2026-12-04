@@ -12,7 +12,7 @@
 // State: state.frontier.bridges[id] = { turn (0 shut .. 1 open), open (where it is turning to), want, wantBy,
 // hold, holdBy, work, peaceUntil, auto }. Plain data, saved with the frontier.
 import { waterGrid, setCrossingOpen, crossingCells, nearestSailable } from './water_nav.js';
-import { passable, terrainAt, drawnWet } from '../world_data.js';
+import { passable, terrainAt, drawnWet, crossingCellsOf } from '../world_data.js';
 
 // The bridges' shapes from the world data (pure, shared with the drawing: src/world_features.js): middle, flow
 // direction (t), across (n), deck half length, deck half width, and the winch hut (past one deck end, beside the road,
@@ -43,14 +43,15 @@ export function bridgeGeometry(worldData, SB = {}, rules = worldData?.rules || {
     // river opens for ships at any angle. As render/swing_bridge_fx.js draws them from world_features bridgeSpans: middle
     // = the middle of the drawn water, shore = how far each end must reach before the whole width is on land; fold = the
     // way along the flow it folds (+1 = along t), the side with more open ground and never onto the winch hut.
-    let leaves = null;
+    let leaves = null, mid = { x: c.x, z: c.z };   // mid: the middle of the drawn deck (the ford point can sit off the water's middle)
     const HUT_CLEAR = 16;   // 2026-12-03 ("the winch hut needs to be clear of the bridge ... where its end rotation state is"): a leaf never folds within this of the hut
     if (worldData.terrain) {
       const wet = (x, z) => drawnWet(worldData, x, z), onto = SB.leafOnto ?? w / 2;
       const edge = sign => { let last = 0, dry = 0; for (let s = 0; s <= 200; s += 2) { if (wet(c.x + nx * s * sign, c.z + nz * s * sign)) { last = s; dry = 0; } else if ((dry += 2) > 12 && s > 12) break; } return last * sign; };
-      const lo = edge(-1), hi = edge(1), mid = (lo + hi) / 2, mx = c.x + nx * mid, mz = c.z + nz * mid;
+      const lo = edge(-1), hi = edge(1), m = (lo + hi) / 2, mx = c.x + nx * m, mz = c.z + nz * m;
+      mid = { x: mx, z: mz };
       const shore = sign => Math.max(...[-w, 0, w].map(e => { let last = 0, dry = 0;
-        for (let s = 0; s <= 260; s += 1) { if (wet(mx + nx * s * sign + tx * e, mz + nz * s * sign + tz * e)) { last = s; dry = 0; } else if ((dry += 1) > 10 && s > (hi - mid)) break; }
+        for (let s = 0; s <= 260; s += 1) { if (wet(mx + nx * s * sign + tx * e, mz + nz * s * sign + tz * e)) { last = s; dry = 0; } else if ((dry += 1) > 10 && s > (hi - m)) break; }
         return last; }));
       leaves = [-1, 1].map(k => {
         const len = shore(k) + onto, x = mx + nx * len * k, z = mz + nz * len * k;
@@ -60,7 +61,7 @@ export function bridgeGeometry(worldData, SB = {}, rules = worldData?.rules || {
         return { k, x, z, len, fold: room(1) >= room(-1) ? 1 : -1 };
       });
     }
-    out.push({ id: c.id, index, x: c.x, z: c.z, tx, tz, nx, nz, half, w, hut, leaves });
+    out.push({ id: c.id, index, x: c.x, z: c.z, mid, tx, tz, nx, nz, half, w, hut, leaves });
   });
   return out;
 }
@@ -74,7 +75,7 @@ export const inLeaf = (b, x, z, m = 0) => (b.leaves || []).find(l => { const dx 
   return a >= -b.w - m && a <= l.len + m && n <= b.w + m; }) || null;
 export const bridgeSweeps = b => b.leaves ? b.leaves.map(l => ({ x: l.x, z: l.z, r: Math.hypot(l.len, b.w) })) : [{ x: b.x, z: b.z, r: b.half }];
 
-export function createSwingBridges({ state, data, worldData, war = () => null }) {
+export function createSwingBridges({ state, data, worldData, war = () => null, areas = () => null }) {
   const B = () => data?.war?.swingBridge || {}, R = () => worldData?.rules || {};
   const f = () => state.frontier;
   let geo = null;
@@ -162,6 +163,21 @@ export function createSwingBridges({ state, data, worldData, war = () => null })
     for (const b of bridges()) setCrossingOpen(g, b.index, turnOf(b.id) >= 1);
   }
 
+  // the island route graph follows the decks too (2026-12-04, armies ordered across a river with the bridge open
+  // froze the game; "the fix should apply for all such scenarios"): only a fully shut deck is a way over in route()
+  const routeSeen = new WeakMap();   // areas object -> Map(bridge id -> walkable as last told)
+  function syncRoutes() {
+    const A = areas?.(); if (!A?.setCrossing || !worldData?.terrain) return;
+    const seen = routeSeen.get(A) || (routeSeen.set(A, new Map()), routeSeen.get(A));
+    for (const b of bridges()) {
+      const walk = turnOf(b.id) === 0;
+      if ((seen.get(b.id) ?? true) === walk) continue;
+      seen.set(b.id, walk);
+      A.setCrossing(crossingCellsOf(worldData, b.index), walk);
+    }
+  }
+  const walkable = id => turnOf(id) === 0;
+
   function tick() {
     if (!f() || !bridges().length) return;
     const now = state.tick ?? 0, T = B(), turnStep = 1 / Math.max(1, (T.turnSeconds ?? 3) * 20);
@@ -193,6 +209,7 @@ export function createSwingBridges({ state, data, worldData, war = () => null })
       else if (!r.open && was > 0) { if (was === 1) clearWater(b); r.turn = Math.max(0, was - turnStep); }
     }
     syncWater();
+    syncRoutes();
   }
 
   function receipt(e, c, ok, reason = '') {
@@ -207,7 +224,7 @@ export function createSwingBridges({ state, data, worldData, war = () => null })
     const b = byId(c.bridge); if (!b) return receipt(e, c, false, 'No such bridge');
     const clan = e.owner, sides = ctlSides(b, clan);
     if (!sides.has(clan)) return receipt(e, c, false, 'Only the sides of a war work this winch');
-    if (c.by !== 'general' && !atWinch(b, sides).has(clan)) return receipt(e, c, false, 'Send someone to the winch hut first');
+    if (!atWinch(b, sides).has(clan)) return receipt(e, c, false, 'Send someone to the winch hut first');   // 2026-12-04: the general too
     const r = rec(b.id), m = c.mode;
     if (!['open', 'shut', 'holdOpen', 'holdShut', 'auto'].includes(m)) return receipt(e, c, false, 'Unknown winch order');
     if (c.by === 'general' && r.hold && r.holdBy === clan) return receipt(e, c, false, 'The bridge is held by hand');
@@ -215,6 +232,11 @@ export function createSwingBridges({ state, data, worldData, war = () => null })
     const open = m === 'open' || m === 'holdOpen';
     if (m === 'holdOpen' || m === 'holdShut') { r.hold = open ? 'open' : 'shut'; r.holdBy = clan; }
     else if (c.by !== 'general' && r.holdBy === clan) { r.hold = null; r.holdBy = null; }
+    // 2026-12-04 ("bridge wont close", 0 enemies at the hut): a general asking for what is already being wound
+    // (by anyone) leaves it alone; it used to take the winch over each review and restart the hand at the hut
+    // (bug check the same night: only while that side still stands at the winch. It asked and walked off: the general,
+    // whose own man is there, takes the winch over, else the deck would wait for ever on a hand that is gone)
+    if (c.by === 'general' && r.want === open && (r.wantBy === clan || atWinch(b, sides).has(r.wantBy))) return receipt(e, c, true);
     if (r.want !== open || r.wantBy !== clan) r.work = 0;
     r.want = open; r.wantBy = clan;
     return receipt(e, c, true);
@@ -227,5 +249,5 @@ export function createSwingBridges({ state, data, worldData, war = () => null })
       work: (r.work || 0) / Math.max(1, (B().winchSeconds ?? 5) * 20), inWar: inWar(b), test: !inWar(b) && !!B().peaceTest };
   }
   const list = () => bridges().map(b => view(b.id));
-  return { bridges, list, view, tick, command, deckBoxes, onDeck: (id, x, z, pad) => { const b = byId(id); return !!b && onDeck(b, x, z, pad); }, atWinch: (id, clan) => { const b = byId(id); return !!b && atWinch(b, ctlSides(b, clan)).has(clan); } };
+  return { bridges, list, view, tick, command, deckBoxes, walkable, syncRoutes, onDeck: (id, x, z, pad) => { const b = byId(id); return !!b && onDeck(b, x, z, pad); }, atWinch: (id, clan) => { const b = byId(id); return !!b && atWinch(b, ctlSides(b, clan)).has(clan); } };
 }

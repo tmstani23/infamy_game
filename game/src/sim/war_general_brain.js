@@ -1349,7 +1349,29 @@ export function createGeneralBrain(game, { clan }) {
       if (MZ) for (const s of townsDue(every, slow, s => s.owner === clan && s.autoBuild && s.grid?.zone && !F().war.warOn?.(s.id))) prepare(out, cmd, s, true);   // with no military zone it only hands the fund back
     }
     walk(out, h);
-    return out;
+    return landWayOnly(out);
+  }
+  // P7 step 2 (2026-12-04, "my own general and their general ordering people across rivers ... the fix should apply
+  // for all such scenarios"): an order to walk somewhere (attack-move, attack, raze, post) goes only to the troops with a
+  // land way there on the island route map, which follows the swing bridges (only a shut deck is a way over). Troops
+  // aboard a ship keep theirs (the ship carries them). An order left with no troops is dropped.
+  const WALK_KINDS = new Set(['attackmove', 'attack', 'raze', 'station', 'move']);
+  function landWayOnly(out) {
+    const A = game.areas; if (!A?.route) return out;
+    const memo = new Map(), C = 50, way = (x0, z0, x1, z1) => {
+      const k = `${Math.floor(x0 / C)},${Math.floor(z0 / C)}>${Math.floor(x1 / C)},${Math.floor(z1 / C)}`;
+      if (!memo.has(k)) memo.set(k, !!A.route(x0, z0, x1, z1));
+      return memo.get(k);
+    };
+    for (const c of out) {
+      if (c.type !== 'order' || !WALK_KINDS.has(c.kind) || !Array.isArray(c.units)) continue;
+      let x = c.x, z = c.z;
+      if (c.kind === 'attack' && c.target) { const t = state.entities[c.target]; if (t) { x = t.x; z = t.z; } }
+      if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
+      c.units = c.units.filter(id => { const e = state.entities[id];
+        return !e || e.place !== 'world' || e.inShip || e.aboard || e.ship || way(e.x, e.z, x, z); });
+    }
+    return out.filter(c => c.type !== 'order' || !Array.isArray(c.units) || c.units.length);
   }
   return { tick, saveState: () => JSON.parse(JSON.stringify(mem)), loadState: d => { if (d && typeof d === 'object') mem = { wars: d.wars || {}, plan: d.plan || null, walls: d.walls || {}, rob: d.rob || null, guard: d.guard || {}, robLast: d.robLast, robMode: d.robMode }; }, view: () => ({ ...mem, goal }), fleet };
 

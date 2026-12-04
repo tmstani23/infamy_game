@@ -11,7 +11,7 @@ import { modeRules } from './sim/modes/index.js';
 import { mapTerrain, createMapRaster } from './map_raster.js';
 import { drawWatchMarkers } from './watch_markers.js';
 import { contractMapLocation } from './contract_map_marker.js';
-import { featureTip } from './world_features.js';
+import { featureTip, crossingMark } from './world_features.js';
 import { drawRailLines } from './rail_map.js';
 import { worldTerrainCache, worldToCanvas, gridLabel, isDiscovered, drawSpotMarker } from './world_map.js';
 import { drawMapSymbol } from './map_symbols.js';
@@ -115,15 +115,32 @@ export function createMinimap({ canvas, game, district, view, fog, heroId, clan 
     ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.stroke();
   }
 
+  // clan colours on the map (2026-12-04): everything of yours (troops, mounts, carts, ships, workers) in your clan colour,
+  // rivals in theirs; colours are lifted to full brightness so a dark clan red reads on the painted map
+  const tintMemo = new Map();
+  function bright(hex) {
+    if (!/^#[0-9a-f]{6}$/i.test(String(hex))) return hex;   // not a plain #rrggbb: as it is
+    if (!tintMemo.has(hex)) { const n = parseInt(String(hex).slice(1), 16), c = [n >> 16 & 255, n >> 8 & 255, n & 255], k = 255 / Math.max(1, ...c);
+      tintMemo.set(hex, '#' + c.map(v => Math.min(255, Math.round(v * k)).toString(16).padStart(2, '0')).join('')); }
+    return tintMemo.get(hex);
+  }
+  const clanTint = id => { const c = game.state.clans?.[id]?.color; return c ? bright(c) : null; };
+  const ownerOf = e => e.owner ?? e.workerOwner ?? e.horseOwner ?? e.omnibusOwner ?? e.cartOwner;
+  const reddish = hex => { if (!/^#[0-9a-f]{6}$/i.test(String(hex))) return false; const n = parseInt(String(hex).slice(1), 16), r = n >> 16 & 255, g = n >> 8 & 255, b = n & 255; return r > 150 && g < 110 && b < 110; };
+  // hostiles with no clan (bandits, enemy-less fallbacks): red, or amber when your own clan is red (Kuroda)
+  const hostile = me => reddish(clanTint(me) || '#50d2c8') ? '#ffb020' : '#ff4632';
   function colorOf(e, me) {
     if (e.id === heroId) return ['#ffcd50', 3.4];
-    if (e.owner === me) return ['#50d2c8', 2.4];
+    const o = ownerOf(e);
+    if (o === me) return [clanTint(me) || '#50d2c8', 2.4];
+    if (e.worker && o && game.state.clans?.[o]?.color) return [clanTint(o), 2.2];   // a rival's worker (a civilian by type): its clan colour, not a townsman's white
     if (e.type === 'civilian' && e.folk) return ['#ffe9b0', 2.6];   // wandering folk (sim/wandering_folk.js): bigger warm paper dots, so a scene near you is noticed (2026-11-26)
     if (e.type === 'civilian') return ['#ebe8dc', 1.5];
-    if (e.cop || e.owner === 'police') return [policeMapColor(e, me, game.state), 2.4];
-    if (e.wildlife) return (e.angry?.[me] ?? -1) > game.state.tick ? ['#ff4632', 2.2] : ['#c9b48a', 1.3];   // wild animals: small tan dots, red while a boar charges you
-    if (e.wild) return (e.angry?.[me] ?? -1) > game.state.tick ? ['#ff4632', 2.4] : ['#ff9a46', 2.2];
-    return ['#ff4632', 2.6];
+    if (e.cop || e.owner === 'police') { const c = policeMapColor(e, me, game.state); return [c === '#ff4632' ? hostile(me) : c, 2.4]; }   // after you: the hostile colour
+    if (o && o !== 'police' && o !== me && game.state.clans?.[o]?.color && !e.cop) return [clanTint(o), e.worker ? 2.2 : 2.6];   // a rival clan's units, workers and mounts
+    if (e.wildlife) return (e.angry?.[me] ?? -1) > game.state.tick ? [hostile(me), 2.2] : ['#c9b48a', 1.3];   // wild animals: small tan dots, red while a boar charges you
+    if (e.wild) return (e.angry?.[me] ?? -1) > game.state.tick ? [hostile(me), 2.4] : ['#ff9a46', 2.2];
+    return [hostile(me), 2.6];
   }
 
   // Island: turned to match the camera like the city map (2026-11-19); the World map (M) stays north up.
@@ -284,11 +301,13 @@ export function createMinimap({ canvas, game, district, view, fog, heroId, clan 
     }
     for (const n of nearAll(world.nodes || [])) { const [u, v] = at(n.x, n.z); islandHits.push([u, v, 8, 'node', n, tipCtx]); drawSpotMarker(ctx, u, v, n.kind, true); }
     for (const t of near(world.sites || [])) { const [u, v] = at(t.x, t.z); islandHits.push([u, v, 8, 'site', t, tipCtx]); drawMapSymbol(ctx, 'site', u, v, { scale: 0.9, faded: !tipCtx.scouted.includes(t.id) }); }
-    for (const f of near(world.fords || [])) {   // bridges and fords
+    // 2026-12-04 (workers found a bridge with no mark): bridges and fords always show, as on the World map (geography,
+    // not something to discover); a bridge's mark on the middle of its deck
+    for (const f of nearAll((world.fords || []).map(f => ({ ...f, ...crossingMark(world, f) })))) {
       const [u, v] = at(f.x, f.z); islandHits.push([u, v, 8, f.kind === 'bridge' ? 'bridge' : 'ford', f, tipCtx]);
       drawMapSymbol(ctx, f.kind === 'bridge' ? 'bridge' : 'ford', u, v, { scale: 0.9 });   // ink chart symbols (2026-11-23)
     }
-    for (const p of near(world.passes || [])) {   // mountain passes (the chart sign for a pass)
+    for (const p of nearAll(world.passes || [])) {   // mountain passes (the chart sign for a pass)
       const [u, v] = at(p.x, p.z); islandHits.push([u, v, 8, 'pass', p, tipCtx]);
       drawMapSymbol(ctx, 'pass', u, v, { scale: 0.9 });
     }
@@ -306,7 +325,7 @@ export function createMinimap({ canvas, game, district, view, fog, heroId, clan 
     for (const e of Object.values(state.entities)) {
       if (e.place !== 'world' || e.dead) continue;
       if(e.worker && e.workerOwner === me.owner)continue;   // yours are drawn below from the worker records
-      const [col, r] = e.worker ? ['#ff4632', 2.2] : colorOf(e, me.owner), [u, v] = at(e.x, e.z);   // an enemy worker in sight: a red dot (2026-11-12)
+      const [col, r] = colorOf(e, me.owner), [u, v] = at(e.x, e.z);   // an enemy worker in sight: a dot in its clan colour (2026-12-04, was red since 2026-11-12)
       if (e.folk && e.type === 'civilian') {   // wandering folk: a soft halo that breathes about once a second, so the scene catches the eye (2026-11-26)
         const k = 0.5 + 0.5 * Math.sin(performance.now() / 180);
         ctx.beginPath(); ctx.arc(u, v, (r + 3 + 5 * k) * Math.sqrt(zoom), 0, Math.PI * 2); ctx.fillStyle = `rgba(255,233,176,${(0.22 + 0.4 * k).toFixed(3)})`; ctx.fill();   // 2026-11-27: bigger and brighter ()
@@ -320,7 +339,7 @@ export function createMinimap({ canvas, game, district, view, fog, heroId, clan 
     for(const s of workerSites)for(const w of s.workers || []) {
       const p=workerLocation(w,game.state.entities);if(!p)continue;
       const [u,v]=at(...p);if(u<0 || v<0 || u>size || v>size)continue;
-      ctx.beginPath();ctx.arc(u,v,2.5,0,Math.PI*2);ctx.fillStyle='#60ddd0';ctx.fill();ctx.stroke();
+      ctx.beginPath();ctx.arc(u,v,2.5,0,Math.PI*2);ctx.fillStyle=clanTint(clan)||'#60ddd0';ctx.fill();ctx.stroke();
       islandHits.push([u,v,6,'worker',w]);
     }
     // train robbery: your last down spot and your dropped chest, always shown (hover names them)

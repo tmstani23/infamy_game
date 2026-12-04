@@ -280,7 +280,11 @@ export function createAreas({ world, cfg, seed = 1, city = null, dynamicBlockers
   }
   function beginPath(...args) {
     const iterator = searchPath(...args); let result = { done: false }, work = 0, steps = 0;
-    return { advance(budget = 256) { work = 0; for (let i = 0; i < budget && !result.done; i++) { work++; steps++; result = iterator.next(); } return result.done; },
+    // smoothness 2026-12-04: one search asks free() of the same cell many times (every neighbour of every cell it
+    // opens); within one advance nothing changes, so the answers are kept for that advance (same result, about 2x faster)
+    const memo = new Map();
+    return { advance(budget = 256) { work = 0; const fm = freeMemo; if (!fm) { memo.clear(); freeMemo = memo; }
+      try { for (let i = 0; i < budget && !result.done; i++) { work++; steps++; result = iterator.next(); } } finally { if (!fm) freeMemo = null; } return result.done; },
       get work() { return work; }, get steps() { return steps; }, get done() { return result.done; }, get path() { return result.done ? result.value : undefined; } };
   }
   function findPath(...args) { const job = beginPath(...args); while (!job.advance(65536)) {} return job.path; }
@@ -480,6 +484,31 @@ export function createAreas({ world, cfg, seed = 1, city = null, dynamicBlockers
     const c = cache.get(keyOf(cx, cz));
     if (c) { cache.delete(c.key); if (active.has(c.key)) active.set(c.key, ensure(cx, cz)); }
   }
+  // P7 (2026-12-04, "generals ordering people across rivers"): a swing bridge that is not fully shut takes its river
+  // cells out of the island route graph, so route() finds no way over it (or the way round by another crossing).
+  // cells: [[i, j], ...] terrain cells (crossingCellsOf); walkable: true puts them back. Rebuilds only the chunks touched.
+  const closedCells = new Set();
+  function setCrossing(cells, walkable) {
+    const g = ensureGraph(), byChunk = new Map();
+    for (const [i, j] of cells) {
+      if (i < 0 || j < 0 || i >= NZ || j >= NX) continue;
+      const t = tIdx(i, j);
+      if (walkable ? !closedCells.has(t) : closedCells.has(t) || !g.pass[t]) continue;
+      walkable ? closedCells.delete(t) : closedCells.add(t);
+      const k = keyOf(Math.floor(j / K), Math.floor(i / K));
+      (byChunk.get(k) || byChunk.set(k, { cx: Math.floor(j / K), cz: Math.floor(i / K), list: [] }).get(k)).list.push([i, j]);
+    }
+    // the route graph only: the fine walk grid keeps the river cells as before (the deck's own blockers stop walkers)
+    if (byChunk.size) recent.clear();
+    for (const { cx, cz, list } of byChunk.values()) {
+      for (const [i, j] of list) g.pass[tIdx(i, j)] = walkable ? 1 : 0;
+      setBorder('E', cx, cz); setBorder('S', cx, cz); setBorder('E', cx - 1, cz); setBorder('S', cx, cz - 1);
+    }
+    const intra = new Set();
+    for (const { cx, cz } of byChunk.values()) for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) intra.add(keyOf(cx + dx, cz + dz) + ':' + (cx + dx) + ',' + (cz + dz));
+    for (const k of intra) { const [x, z] = k.split(':')[1].split(',').map(Number); setIntra(x, z); }
+    return byChunk.size;
+  }
   // the portals on a chunk's four borders, for tests and the design note
   const portalsOf = (cx, cz) => { ensureGraph(); return ['E' + cx + ',' + cz, 'E' + (cx - 1) + ',' + cz, 'S' + cx + ',' + cz, 'S' + cx + ',' + (cz - 1)].map(k => graph.borders.get(k) || []); };
 
@@ -562,7 +591,7 @@ export function createAreas({ world, cfg, seed = 1, city = null, dynamicBlockers
   }
   return {
     blockedNav, wadeNav,
-    nav, update, route, editChunk, portalsOf, blockersNear, lightsNear, ensureGraph,
+    nav, update, route, editChunk, setCrossing, portalsOf, blockersNear, lightsNear, ensureGraph,
     chunkSize: S, chunkOf: (x, z) => [Math.floor(x / S), Math.floor(z / S)], chunkId,
     activeIds: () => [...active.values()].map(c => c.id).sort(),
     active: () => [...active.values()],
