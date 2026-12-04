@@ -29,7 +29,8 @@ ok(row('bomb').cells.wood.fire && !row('bomb').cells.stone.fire, 'fire-bombs lig
 ok(row('gatling').cells.ships.pct === pct(H.gatling) && row('gatling').cells.wood.pct === pct(D.ranged), 'gatling vs ships and wood (counts as ranged on buildings)');
 const shares = [W.buildings.cannon_tower.fire.unitShare, W.ships.guns.broadside.unitShare, units.types.field_cannon.unitShare];
 const t = row('siege').cells.troops;
-ok(t.pct === pct(Math.min(...shares)) && (t.to ?? t.pct) === pct(Math.max(...shares)), `cannons vs troops ${t.pct}%${t.to ? ` to ${t.to}%` : ''} (unitShare)`);
+if (W.cannonBall) ok(t.pct === pct(W.cannonBall.troopShare) && !t.to && g.notes.cannon.includes(`${pct(W.cannonBall.splashShare)}%`), `cannons vs troops ${t.pct}% direct, splash note: ${g.notes.cannon}`);   // 2026-12-04 war.cannonBall
+else ok(t.pct === pct(Math.min(...shares)) && (t.to ?? t.pct) === pct(Math.max(...shares)), `cannons vs troops ${t.pct}%${t.to ? ` to ${t.to}%` : ''} (unitShare)`);
 ok(row('torch').cells.troops.none && row('torch').cells.wood.fire && row('torch').cells.ships.none, 'torch: fire on buildings, nothing else');
 ok(g.notes.fireDamage === W.structures.fire.damage, `fire ${g.notes.fireDamage} a second`);
 ok(g.notes.armory.startsWith(`${pct(W.armory.step)}% less per level against Troops`), `armory note: ${g.notes.armory}`);

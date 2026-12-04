@@ -5,20 +5,30 @@ import { dirIndex } from './geometry.js';
 import { stunned } from './kuroda.js';
 import { DT } from './game.js';
 import { ownerIndex, spatialIndex } from './util.js';
-import { castWanted, autoOn } from './special_cast.js';   // war checkpoint 7-1: auto switch and a cast the player asked for
-export function createCombat({ knockouts = null, options, decide=(k,e,search)=>search(), BACKUP_RANGE, LOCK_RANGE, RETALIATE_SECONDS, AGGRO, LEASH, atHome, attackAllowed, bandits, civ, clans, contracts, cop, diversion, fair, fight, freeSlot, heatFor, hostile, intents, kuroda, leader, moveTo, nav, paths, police, reachOf, rewards, rifleman, secs, sees, state, stats, stealth, territory, units, wild, clearShot=()=>true, onDefeat=()=>{}, shelter=()=>false }) {
+import { castWanted, autoOn } from './special_cast.js';
+import { scatterSpot, landBall } from './cannon_ball.js';   // 2026-12-04: cannonballs on troops scatter and splash   // war checkpoint 7-1: auto switch and a cast the player asked for
+export function createCombat({ knockouts = null, options, decide=(k,e,search)=>search(), BACKUP_RANGE, LOCK_RANGE, RETALIATE_SECONDS, AGGRO, LEASH, atHome, attackAllowed, bandits, civ, clans, contracts, cop, diversion, fair, fight, freeSlot, heatFor, hostile, intents, kuroda, leader, moveTo, nav, paths, police, reachOf, rewards, rifleman, secs, sees, state, stats, stealth, territory, units, wild, clearShot=()=>true, onDefeat=()=>{}, shelter=()=>false, cannonBall=()=>null }) {
   state.projectiles||=[];
   function launch(e,t,unit){
     const r=unit.projectile,hamstring=!!r.hamstring&&(e.hamstringReadyAt||0)<=state.tick&&!t.cop&&t.type!=='civilian'&&(autoOn(e)||!!castWanted(state,e));
     if(hamstring){e.hamstringReadyAt=state.tick+r.hamstring.cooldownTicks;delete e.castReq;}
     const duration=Math.max(2,Math.ceil(Math.hypot(t.x-e.x,t.z-e.z)/r.speed*20)),crit=rng()<stats.criticalChance(e);
-    const p={kind:r.kind,a:e.id,t:t.id,x:e.x,z:e.z,tx:t.x,tz:t.z,place:e.place,at:state.tick,until:state.tick+duration,damage:Math.round(stats.damage(e)*(crit?unit.critMultiplier||2:1)*(unit.siege?unit.unitShare??1:1)),crit,hamstring};   // a cannonball on a unit: unitShare of its damage (2026-11-14: half), buildings take it whole (frontier/structures.js)
+    // 2026-12-04: a cannonball at a troop (not a ship or siege gun) flies to a scattered spot and hits whoever is there
+    // (sim/cannon_ball.js, war.cannonBall); at a siege gun it still homes in for unitShare of its damage (2026-11-14:
+    // half); buildings take it whole (frontier/structures.js)
+    const CB=unit.siege&&!t.ship&&!units?.types?.[t.type]?.siege?cannonBall():null,spot=CB?scatterSpot(CB,e,t,unit.attackRange??30,rng):null;
+    const p={kind:r.kind,a:e.id,t:t.id,x:e.x,z:e.z,tx:spot?spot.x:t.x,tz:spot?spot.z:t.z,place:e.place,at:state.tick,until:state.tick+duration,damage:Math.round(stats.damage(e)*(crit?unit.critMultiplier||2:1)*(unit.siege&&!spot?unit.unitShare??1:1)),crit,hamstring,...(spot?{ball:true}:{})};
     state.projectiles.push(p);state.casts.push({...p,kind:r.kind,flightTicks:duration});stealth.reveal(e,true);
     if(unit.siege)state.casts.push({kind:'cannonFire',a:e.id,x:e.x,z:e.z,place:e.place,dir:e.dir||0,brass:!!unit.brass});   // war cannon (7-2): the salute's flash and boom
   }
   function projectileTick(){
     const due=state.projectiles.filter(p=>p.until<=state.tick);state.projectiles=state.projectiles.filter(p=>p.until>state.tick);
     for(const p of due){const a=state.entities[p.a],t=state.entities[p.t];
+      if(p.ball){if(!a||a.place!==p.place)continue;   // a scattered cannonball (2026-12-04): lands on its spot whatever became of its target
+        landBall({state,cfg:cannonBall(),x:p.tx,z:p.tz,place:p.place,damage:p.damage,radiusOf:o=>units?.types?.[o.type]?.radius,
+          foe:o=>o.owner!==a.owner&&!o.ship&&!o.garrison&&!o.aboard&&!o.jailed&&o.type!=='horse'&&o.type!=='civilian'&&attackAllowed(a,o),
+          hit:(o,d)=>hit(a,o,d,p.crit&&o.id===p.t,p.kind)});
+        continue;}
       if(!a||a.dead||a.downed||a.jailed||!t||a.place!==p.place||t.place!==p.place||!attackAllowed(a,t)||!sees(a,t)||!clearShot(a,t))continue;
       if(rng()<(stats.evade?stats.evade(a,t):stats.dodgeChance(t))){state.dodges.push({a:a.id,t:t.id,x:t.x,z:t.z});continue;}
       const hp=t.hp;hit(a,t,p.damage,p.crit,p.kind);

@@ -106,6 +106,18 @@ g.state.entities[bomber].order = { kind: 'stop' };
   assert.equal(far.hp, farHp, 'not the one far off');
   for (const e of [...foes, far]) e.dead = true; b.order = { kind: 'stop' }; }
 
+// ---- a cannonball at troops scatters, hits the one it lands on and splashes those beside it (2026-12-04) ----
+{ const CB = options().frontier.war.cannonBall, b = g.state.entities[bomber];
+  const gun = g.state.entities[war.spawnTroop(rec, 'cannon', b.x, b.z - 6)], foes = [0, 1, 2, 3].map(k => g.state.entities[war.spawnTroop(rec, 'grunt', b.x + 14 + (k % 2) * 0.9, b.z - 6 + (k >> 1) * 0.9, rival)]);
+  for (const e of foes) { e.holdFire = true; e.order = { kind: 'station', x: e.x, z: e.z }; }
+  const hp0 = foes.map(e => e.hp), full = U.field_cannon.damage, legal = new Set([Math.round(full * CB.troopShare), Math.round(full * CB.splashShare)]);
+  let balls = 0; const seen = new Set();
+  g.step([{ id: hero.id, type: 'order', kind: 'attack', target: foes[0].id, units: [gun.id] }]);
+  run(2400, () => { for (const p of g.state.projectiles || []) if (p.ball && p.a === gun.id) seen.add(p.at); for (const h of g.state.hits || []) if (h.a === gun.id) assert.ok(legal.has(h.damage), `a cannon hit is a direct hit or splash (${h.damage})`); balls = seen.size; return foes.filter(e => e.hp < hp0[foes.indexOf(e)]).length >= 2; });
+  assert.ok(balls > 0, 'balls at troops fly to a spot');
+  assert.ok(foes.filter((e, i) => e.hp < hp0[i]).length >= 2, 'one ball hurts more than one packed troop');
+  for (const e of foes) e.dead = true; gun.dead = true; }
+
 // ---- ranged troops' shots at a structure are drawn too ---------------------------------------------------
 { const archer = war.spawnTroop(rec, 'archer', sWall.x + 5, sWall.z + 5); order([archer], sWall);
   let arrow = false; run(300, () => (arrow ||= g.state.projectiles.some(p => p.kind === 'arrow' && p.structure === sWall.key)));

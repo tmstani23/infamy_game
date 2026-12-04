@@ -88,9 +88,11 @@ assert.ok(secs >= 75 && secs <= 115, `one tower sinks a warship in about 95 s ($
 // --- troops next, for a share of the ball ---
 ship.dead = true; ship.hp = 0;
 grunt.hp = grunt.maxHp; const gh2 = grunt.hp;
-for (let i = 0; i < 260 && grunt.hp === gh2; i++) g.step([]);
+for (let i = 0; i < 1200 && grunt.hp === gh2; i++) g.step([]);   // scattered balls can miss (2026-12-04)
 assert.ok(grunt.hp < gh2, 'with no ship or siege gun near, a troop');
-assert.ok(gh2 - grunt.hp <= CT.fire.damage * CT.fire.unitShare + 1, `troops take the unit share: ${gh2 - grunt.hp}`);
+{ const CB = data('data/frontier.json').war.cannonBall;   // 2026-12-04: a ball at a troop scatters; a direct hit does troopShare, splash splashShare
+  const most = CB ? CT.fire.damage * Math.max(CB.troopShare, CB.splashShare) : CT.fire.damage * CT.fire.unitShare;
+  assert.ok(gh2 - grunt.hp <= most + 1, `troops take a direct hit or splash at most: ${gh2 - grunt.hp}`); }
 
 // --- at most menders workers on one cannon tower; the town and camp halls unlimited ---
 { const src = readFileSync(new URL('../src/sim/frontier/structures.js', import.meta.url), 'utf8');

@@ -20,7 +20,8 @@ export function fieldGuideData(frontierData, unitsFile) {
   const shares = [...Object.values(types).filter(u => u?.siege).map(u => num(u.unitShare, 1)),
     ...Object.values(W.buildings || {}).filter(b => b?.fire).map(b => num(b.fire.unitShare, 1)),
     ...Object.values(W.ships?.guns || {}).filter(g => typeof g?.unitShare === 'number').map(g => g.unitShare)];
-  const lo = shares.length ? Math.min(...shares) : 1, hi = shares.length ? Math.max(...shares) : 1;
+  // 2026-12-04: with war.cannonBall a ball at a troop does troopShare on a direct hit (unitShare stays for siege guns)
+  const CB = W.cannonBall, lo = CB ? num(CB.troopShare, 1) : shares.length ? Math.min(...shares) : 1, hi = CB ? lo : shares.length ? Math.max(...shares) : 1;
   const cell = f => ({ pct: pct(num(f, 1)) });
   const ranged = num(D.gatling, num(D.ranged, 1));   // buildings: a Gatling hit counts as ranged
   const rows = [
@@ -42,6 +43,7 @@ export function fieldGuideData(frontierData, unitsFile) {
     armory: step > 0 ? `${pct(step)}% less per level against Troops` : '',
     hero: heroX === 1 ? '' : `hit ${heroX === 2 ? 'twice' : `${heroX} times`} as hard on the island`,
     camp: campLine(unitsFile?.rules?.campfire),
+    cannon: CB ? `a ball at troops lands up to ${num(CB.scatterFar, 0)} off at full range; a direct hit does ${pct(num(CB.troopShare, 1))}%, others within ${num(CB.splashRadius, 0)} take ${pct(num(CB.splashShare, 0))}%` : '',
   };
   return { cols: COLS, rows, notes };
 }
@@ -108,7 +110,7 @@ export function fieldGuideHtml(data) {
     }).join('');
     return `<tr data-k="${r.k}"><th><img src="../assets/ui/abilities/${r.icon}.png" alt="" draggable="false"><div><span>${r.name}</span><small>${r.sub}</small></div></th>${html}</tr>`;
   };
-  const foot = [notes.armory && `<div><b>Armory armor</b> ${notes.armory}</div>`, notes.hero && `<div><b>Heroes</b> ${notes.hero}</div>`, notes.camp && `<div><b>Your campfire</b> ${notes.camp}</div>`].filter(Boolean).join('');
+  const foot = [notes.cannon && `<div><b>Cannonballs</b> ${notes.cannon}</div>`, notes.armory && `<div><b>Armory armor</b> ${notes.armory}</div>`, notes.hero && `<div><b>Heroes</b> ${notes.hero}</div>`, notes.camp && `<div><b>Your campfire</b> ${notes.camp}</div>`].filter(Boolean).join('');
   return `<div class="fg-head"><h2>Field guide</h2>${data.bosses?.length ? '<button type="button" class="fg-tab on" data-tab="weapons">Weapons</button><button type="button" class="fg-tab" data-tab="bosses">Bosses</button>' : ''}<button type="button" class="fg-x">Esc</button></div>
 <div class="fg-page"><div class="fg-spine">${STITCH}</div>${data.bosses?.length ? `<div class="fg-tabpage" data-page="bosses" hidden>${bossGuideHtml(data.bosses, data.repeatRyo)}</div>` : ''}<div class="fg-tabpage" data-page="weapons">
 <div class="fg-sub">How much of each blow a target takes. 100% is a normal hit.</div>

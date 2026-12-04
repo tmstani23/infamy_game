@@ -17,6 +17,7 @@
 // createShips({ state, data, types, world, war, navOf, followOffset, forget, dismount, say, down, structures, hit })
 //   -> { isShip, of, riders, order, command, use, prompt, spawn, tick, shelter, holdOf, sink }
 import { steer } from '../vehicle_steer.js';
+import { scatterSpot, landBall } from '../cannon_ball.js';   // 2026-12-04: aimed cannon balls on troops scatter and splash
 import { waterGrid, sailable, landingFor, shipPath, nearestSailable } from './water_nav.js';
 import { yardBerth } from './shipyard.js';
 import { terrainAt } from '../world_data.js';
@@ -27,7 +28,7 @@ import { createBoarding } from './boarding.js';
 import { bridgeGeometry, bridgeSweeps, inLeaf } from './swing_bridges.js';
 import { gunWanted, gunAuto, gunDone } from '../special_cast.js';
 
-export function createShips({ state, data, types, world, war, navOf, followOffset, forget, dismount, say, down, structures = () => null, hit = null }) {
+export function createShips({ state, data, types, world, war, navOf, followOffset, forget, dismount, say, down, structures = () => null, hit = null, rng = null }) {
   const S = () => data?.war?.ships || {}, U = () => data?.war?.units || {};
   const grid = () => waterGrid(world);
   const isShip = e => !!e?.ship && !e.dead;
@@ -549,10 +550,17 @@ export function createShips({ state, data, types, world, war, navOf, followOffse
       if (s.runOut?.key === key && now < s.runOut.at) continue;
       delete s.runOut;
       const d = Math.sqrt(dist2(s, tg)), flight = Math.max(2, Math.ceil(d / (g.speed ?? 52) * 20));
-      (state.frontier.shipShots ||= []).push({ a: s.id, by: s.owner, unit: s.warUnit, ...(a.t ? { t: a.t.id } : a.st ? { key: a.st.key } : { area: true, x: tg.x, z: tg.z }), damage: (g.balls ?? 1) * (g.ballDamage ?? 0), unitShare: g.unitShare ?? 0.5, at: now + flight });
+      // 2026-12-04: at a troop or a bare spot each ball lands on its own scattered spot and hits whoever is there
+      // (sim/cannon_ball.js, war.cannonBall); ships, siege guns and buildings keep the old whole-volley hit
+      const CB = (a.t && !a.t.ship && !isSiege(a.t)) || a.spot ? data.war?.cannonBall : null;
+      const spots = CB ? Array.from({ length: g.balls ?? 1 }, () => scatterSpot(CB, s, tg, g.range ?? 30, rng)) : null;
+      (state.frontier.shipShots ||= []).push({ a: s.id, by: s.owner, unit: s.warUnit, ...(a.t ? { t: a.t.id } : a.st ? { key: a.st.key } : { area: true, x: tg.x, z: tg.z }), damage: (g.balls ?? 1) * (g.ballDamage ?? 0), unitShare: g.unitShare ?? 0.5, at: now + flight,
+        ...(spots ? { balls: spots, ballDamage: g.ballDamage ?? 0, foe } : {}) });
       (s.gunAt ||= {})[key] = now + (g.reloadTicks ?? 300); s.firedAt = now; (s.gunFired ||= {})[key] = now;   // gunFired: for the slot's flash (ability_rows)
       if (slot) gunDone(s, slot);
-      const n = g.balls ?? 1, spread = n > 1 ? SPREAD.slice(0, n) : [[0, 0]], hitR = a.t ? types?.[a.t.type]?.radius ?? 1 : tg.r ?? 3;
+      const n = g.balls ?? 1, hitR = spots ? (CB.scatterFar ?? 4) + 1 : a.t ? types?.[a.t.type]?.radius ?? 1 : tg.r ?? 3;   // scattered balls on land all show as ground hits (render/ship_fx.js), not water splashes
+      const fx = tg.x - s.x, fz = tg.z - s.z, FL = Math.hypot(fx, fz) || 1, fu = fx / FL, fw = fz / FL;   // scattered balls drawn where they land: [across, along]
+      const spread = spots ? spots.map(o => [-fw * (o.x - tg.x) + fu * (o.z - tg.z), fu * (o.x - tg.x) + fw * (o.z - tg.z)]) : n > 1 ? SPREAD.slice(0, n) : [[0, 0]];
       state.casts?.push({ kind: key === 'broadside' ? 'shipBroadside' : 'shipCannon', gun: key, a: s.id, t: a.t?.id ?? null, key: a.st?.key ?? null, x: s.x, z: s.z, tx: tg.x, tz: tg.z, heading: s.heading ?? 0, balls: n, spread, hitR, flightTicks: flight, place: 'world' });
       { const dx = tg.x - s.x, dz = tg.z - s.z, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;   // the balls in flight (drawing only: an 'a' that is no unit never hits, combat.js)
         spread.forEach(([p, q], k) => (state.projectiles ||= []).push({ kind: 'cannonball', a: `ship:${s.id}:${k}`, t: null, tower: true, ship: true, x: s.x, z: s.z, tx: tg.x - uz * p + ux * q, tz: tg.z + ux * p + uz * q, place: 'world', at: now, until: now + flight + k, damage: 0 })); }
@@ -565,6 +573,14 @@ export function createShips({ state, data, types, world, war, navOf, followOffse
     state.frontier.shipShots = list.filter(o => o.at > now); if (!state.frontier.shipShots.length) delete state.frontier.shipShots;
     for (const o of due) {
       const src = state.entities[o.a], by = { id: `ship:${o.a}`, type: types?.[src?.type] ? src.type : 'warship', owner: o.by, x: src?.x ?? 0, z: src?.z ?? 0, place: 'world', dir: src?.dir ?? 0, model: src?.model || 'ship_war', shipGun: true };
+      if (o.balls) {   // 2026-12-04: scattered balls, each on its own spot (sim/cannon_ball.js); a bare-spot volley that hits nobody falls on a building there
+        let n = 0;
+        for (const b of o.balls) n += landBall({ state, cfg: data.war?.cannonBall, x: b.x, z: b.z, damage: o.ballDamage, radiusOf: t => types?.[t.type]?.radius,
+          foe: t => t.owner === o.foe && alive(t) && !t.ship && t.type !== 'horse' && t.type !== 'civilian' && !spared(o.by, t), hit: (t, d) => hit?.(by, t, d, false, 'cannon') });
+        if (n || !o.area) continue;
+        const st = structures?.()?.at?.(o.by, o.x, o.z, 3); if (st && structures().damage(o.by, st, o.damage, 'siege')) (state.structureHits ||= []).push({ a: by.id, key: st.key, x: st.x, z: st.z, kind: 'siege', ship: true });
+        continue;
+      }
       if (o.area) {   // an area shot: the enemy nearest the spot (within 6) takes it, else an enemy building on it
         const foe = src ? foeOf(src) : null; let b = null, bd = 6;
         if (foe) for (const t of Object.values(state.entities)) { if (t.owner !== foe || !alive(t) || t.type === 'horse' || t.type === 'civilian' || spared(o.by, t)) continue;

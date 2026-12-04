@@ -27,6 +27,7 @@
 //   units: [crew ids], hero: true|false, fallback: 'move' | 'station' (the crew order when nothing is there) }.
 // createStructures({ state, data, world, war, garrison }) -> { list, find, at, near, pick, canDamage, damage, order, step, tick, viewFor, hpOf, gap, attach }
 import { cellToWorld, setUse, zoneStructureAt, townCellBoxes, campBuildingBoxes, ringRadius } from './town_grid.js';
+import { scatterSpot, landBall } from '../cannon_ball.js';   // 2026-12-04: tower balls on troops scatter and splash
 import { addCampStock } from './camp_stock.js';
 import { stockadeHp } from './garrison.js';
 import { campTier } from './art_blocks.js';
@@ -675,10 +676,16 @@ export function createStructures({ state, data, world, war, garrison = null, wor
     if (!C || !rt?.hit) return;
     for (const shot of fr.cannonShots || []) {
       if (shot.until > now) continue;
-      const t = state.entities[shot.t];
+      const t = state.entities[shot.t], by = { id: `ctower:${shot.key}`, type: 'cannon_field', owner: shot.by, x: shot.x, z: shot.z, place: 'world', dir: 0, model: 'cannon_field', tower: true, siegeTower: true };
+      if (shot.ball) {   // 2026-12-04: a ball at a troop lands on its scattered spot (sim/cannon_ball.js)
+        landBall({ state, cfg: data.war?.cannonBall, x: shot.sx, z: shot.sz, damage: shot.damage, radiusOf: e => rt.unitOf?.(e)?.radius,
+          foe: e => e.owner === shot.foe && !e.ship && !e.garrison && !e.aboard && !e.jailed && e.type !== 'horse' && e.type !== 'civilian' && !e.guide,
+          hit: (e, d) => rt.hit(by, e, d, false, 'cannon') });
+        continue;
+      }
       if (!t || t.dead || t.downed || t.jailed || t.garrison || t.aboard || t.place !== 'world') continue;
       const big = t.ship || rt.unitOf?.(t)?.siege;
-      rt.hit({ id: `ctower:${shot.key}`, type: 'cannon_field', owner: shot.by, x: shot.x, z: shot.z, place: 'world', dir: 0, model: 'cannon_field', tower: true, siegeTower: true }, t, big ? shot.damage : shot.damage * (C.unitShare ?? 0.5), false, 'cannon');
+      rt.hit(by, t, big ? shot.damage : shot.damage * (C.unitShare ?? 0.5), false, 'cannon');
     }
     if (fr.cannonShots) { fr.cannonShots = fr.cannonShots.filter(s => s.until > now); if (!fr.cannonShots.length) delete fr.cannonShots; }
     if (now % 5 !== 2) return;
@@ -700,8 +707,9 @@ export function createStructures({ state, data, world, war, garrison = null, wor
         if (!best) continue;
         st.b.shotAt = now;
         const dist = Math.sqrt(bd), ux = (best.x - st.x) / (dist || 1), uz = (best.z - st.z) / (dist || 1), flight = Math.max(2, Math.ceil(dist / (C.speed ?? 52) * 20));
-        (fr.cannonShots ||= []).push({ key: st.key, by: mine, t: best.id, x: st.x, z: st.z, until: now + flight, damage: C.damage ?? 40 });
-        (state.projectiles ||= []).push({ kind: 'cannonball', tower: true, a: `ctower:${st.key}`, t: best.id, x: st.x + ux * 2, z: st.z + uz * 2, tx: best.x, tz: best.z, place: 'world', at: now, until: now + flight, damage: 0 });
+        const CB = kindOf(best) === 'troop' ? data.war?.cannonBall : null, spot = CB ? scatterSpot(CB, st, best, range, rt.rng) : null;   // 2026-12-04
+        (fr.cannonShots ||= []).push({ key: st.key, by: mine, t: best.id, x: st.x, z: st.z, until: now + flight, damage: C.damage ?? 40, ...(spot ? { ball: true, foe, sx: spot.x, sz: spot.z } : {}) });
+        (state.projectiles ||= []).push({ kind: 'cannonball', tower: true, a: `ctower:${st.key}`, t: best.id, x: st.x + ux * 2, z: st.z + uz * 2, tx: spot ? spot.x : best.x, tz: spot ? spot.z : best.z, place: 'world', at: now, until: now + flight, damage: 0 });
         (state.casts ||= []).push({ kind: 'cannonFire', tower: true, a: `ctower:${st.key}`, x: st.x + ux * 0.6, z: st.z + uz * 0.6, place: 'world', dir: rt.dirIndex ? rt.dirIndex(ux, uz) : 0 });
       }
     }
