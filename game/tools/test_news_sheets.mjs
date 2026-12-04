@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import { sheetFor, savedAgo, pageCount, pageOf, NEWS_SCENES } from '../src/news_sheets.js';
+
+const a = sheetFor({ name: 'wartest1camp', clan: 'yakuza', day: 24, mode: 'campaign' });
+assert.equal(a, a); assert.deepEqual(a, sheetFor({ name: 'wartest1camp', clan: 'yakuza', day: 24, mode: 'campaign' }), 'a save always gets the same sheet');
+assert.ok([3, 4, 5, 6, 7, 12].includes(a.scene), 'a late campaign save shows a war picture');
+assert.ok(!a.headline.includes('{clan}'), 'clan name filled in');
+const n = sheetFor({ name: 'rail_rob_shinobi', clan: 'ninja', day: 1, mode: 'campaign' });
+assert.equal(n.clan, 'shinobi', 'old ninja saves map to the Shinobi crest');
+assert.ok([11, 1, 2, 9, 10, 12].includes(n.scene), 'day 1 shows an early picture');
+const taken = new Set(), page = ['a', 'b', 'c', 'd', 'e', 'f'].map(name => sheetFor({ name, day: 1 }, taken).scene);
+assert.equal(new Set(page).size, 6, 'six early saves on one page get six different pictures');
+assert.match(sheetFor({ name: 'x', day: 30, mode: 'classic' }).image, /scene_(01|02|10|11|12)\.jpg$/, 'classic stays in the city');
+assert.equal(sheetFor({ name: 'autosave_1', label: 'Dawn, day 2', day: 2 }).title, 'Autosave, Dawn, day 2');
+assert.equal(NEWS_SCENES.length, 12);
+const now = Date.parse('2026-12-04T12:00:00Z');
+assert.equal(savedAgo('2026-12-04T11:59:30Z', now), 'saved just now');
+assert.equal(savedAgo('2026-12-04T11:30:00Z', now), 'saved 30 minutes ago');
+assert.equal(savedAgo('2026-12-04T09:00:00Z', now), 'saved 3 hours ago');
+assert.equal(savedAgo('2026-12-03T10:00:00Z', now), 'saved yesterday');
+assert.equal(savedAgo('2026-12-01T12:00:00Z', now), 'saved 3 days ago');
+assert.equal(savedAgo(undefined, now), '');
+assert.equal(pageCount(0), 1); assert.equal(pageCount(6), 1); assert.equal(pageCount(11), 2);
+assert.deepEqual(pageOf([1, 2, 3, 4, 5, 6, 7, 8], 1), [7, 8]);
+console.log('News sheets: stable pictures, stage pools, clan names, saved-ago text and paging passed');

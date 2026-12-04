@@ -1,0 +1,172 @@
+/* Painted start screen and news-sheet Load menu (2026-12-04). Art in art/ui/start/ (cut from Gemini/ChatGPT
+   sheets, raws in assets/environment). Loaded after lantern.css; every rule is scoped to #startscreen.sp. */
+body #startscreen.sp { overflow: hidden; }
+body #startscreen.sp .start-art::after { display: none; }                       /* the leader now stands on the stage */
+body #startscreen.sp .start-light { background: radial-gradient(ellipse at 64% 54%, rgba(211,123,43,.12), transparent 20%); }
+body #startscreen.sp .start-light::after { display: none; }                      /* no extra lantern glow */
+body #startscreen.sp .sp-dim { position: fixed; inset: 0; z-index: 2; pointer-events: none;   /* calm the red street lantern */
+  background: radial-gradient(circle at 90% 20%, rgba(5,3,2,.8) 0, rgba(5,3,2,.55) 4%, transparent 10%); }
+body #startscreen.sp .sp-stage { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; margin: -540px 0 0 -960px;
+  transform: scale(var(--s, 1)); z-index: 3; font-family: var(--ln-font); color: #e4dbcc; }
+body #startscreen.sp .sp-page { position: absolute; inset: 0; margin: 0; }
+body #startscreen.sp .sp-page[hidden] { display: none; }
+body #startscreen.sp .sp-page > *, body #startscreen.sp .sp-paging > * { position: absolute; }
+body #startscreen.sp :where(button), body #startscreen.sp :where(button):hover, body #startscreen.sp :where(button):focus-visible {
+  background: none; border: none; box-shadow: none; padding: 0; margin: 0; border-radius: 0; font: inherit; color: inherit; text-shadow: none; cursor: pointer; }
+body #startscreen.sp input[type="radio"] { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+body #startscreen.sp .sp-ink { color: #2a1a10; }
+
+/* title and tagline */
+body #startscreen.sp h1.sp-title { left: 120px; top: 4px; width: 400px; height: 239px; margin: 0; padding: 0; aspect-ratio: auto; font-size: 0 !important; color: transparent; text-shadow: none;
+  background: url(../../assets/ui/title/infamy_title.png) center / contain no-repeat; filter: brightness(1.45); }
+body #startscreen.sp h1.sp-title-small { left: 60px; top: 0; width: 270px; height: 162px; }
+body #startscreen.sp .sp-tagline { left: 540px; top: 120px; width: 520px; margin: 0; font: italic 500 21px/1.4 var(--ln-font); color: #d9c39a; text-shadow: 0 2px 3px #000; }
+
+/* the chosen clan's leader stands in the street, clear of the signboards */
+body #startscreen.sp .sp-leader { right: 134px; bottom: 54px; height: 605px; width: auto; pointer-events: none;
+  filter: brightness(.62) contrast(1.08) saturate(.8) sepia(.18) drop-shadow(5px 0 7px rgba(255,110,40,.28)) drop-shadow(0 0 22px rgba(0,0,0,.55));
+  -webkit-mask-image: linear-gradient(0deg, transparent 0, #000 9%); mask-image: linear-gradient(0deg, transparent 0, #000 9%); }
+
+/* clan war banners on a pole */
+body #startscreen.sp .sp-pole-banners { left: 118px; top: 258px; width: 972px; height: 77px; background: url(../art/ui/start/pole_banners.png) 0 0 / 100% 100%;
+  filter: drop-shadow(0 8px 8px rgba(0,0,0,.7)); z-index: 1; }
+body #startscreen.sp .sp-banners { left: 0; top: 0; }
+body #startscreen.sp .sp-banner { position: absolute; top: 268px; width: 270px; height: 542px; cursor: pointer; transform: rotate(var(--tilt)); transform-origin: 50% 0; z-index: 2; }
+body #startscreen.sp .sp-cloth { position: absolute; inset: 0; background: 0 0 / 100% 100% no-repeat; transition: filter .25s;
+  filter: brightness(.55) saturate(.75) drop-shadow(0 10px 10px rgba(0,0,0,.75)); }
+body #startscreen.sp .sp-banner-yakuza .sp-cloth { background-image: url(../art/ui/start/banner_yakuza.png); }
+body #startscreen.sp .sp-banner-kuroda .sp-cloth { background-image: url(../art/ui/start/banner_kuroda.png); }
+body #startscreen.sp .sp-banner-shinobi .sp-cloth { background-image: url(../art/ui/start/banner_shinobi.png); }
+body #startscreen.sp .sp-banner:hover .sp-cloth { filter: brightness(.78) saturate(.85) drop-shadow(0 10px 10px rgba(0,0,0,.75)); }
+body #startscreen.sp .sp-banner:has(input:checked) .sp-cloth { filter: drop-shadow(0 10px 10px rgba(0,0,0,.75)) drop-shadow(0 0 16px rgba(255,190,110,.18)); }
+body #startscreen.sp .sp-banner:has(input:focus-visible) .sp-cloth { outline: 2px solid #efcf95; outline-offset: 4px; }
+body #startscreen.sp .sp-crest { position: absolute; left: 86px; top: 125px; width: 98px; height: 98px; opacity: .82; mix-blend-mode: screen; filter: sepia(.35) brightness(.85); }
+body #startscreen.sp .sp-cloth strong { position: absolute; left: 0; right: 0; top: 271px; text-align: center; font: 800 38px var(--ln-font); letter-spacing: .04em; color: #ecdcb8;
+  text-shadow: 0 2px 0 rgba(0,0,0,.7), 0 0 12px rgba(0,0,0,.6); }
+
+/* torn paper slip: the chosen clan's hideout, story and start */
+body #startscreen.sp .sp-slip { left: 140px; top: 866px; width: 640px; height: 200px; padding: 36px 50px 0 45px; box-sizing: border-box; transform: rotate(-1deg);
+  background: url(../art/ui/start/slip.png) 0 0 / 100% 100%; filter: drop-shadow(0 10px 10px rgba(0,0,0,.75)); color: #2a1a10; display: flex; flex-direction: column; }
+body #startscreen.sp .sp-home { font: italic 800 21px var(--ln-font); color: #7a1f16; }
+body #startscreen.sp .sp-about { font: 500 19px/1.35 var(--ln-font); max-width: 500px; }
+body #startscreen.sp .sp-loadout { font: 500 16px var(--ln-font); color: #4a3525; margin-top: 6px; }
+
+/* Mode: two wooden plaques on a short pole */
+body #startscreen.sp .sp-modes { left: 830px; top: 850px; width: 300px; height: 210px; }
+body #startscreen.sp .sp-modes-label { position: absolute; left: 0; right: 0; top: -6px; text-align: center; font: 800 20px var(--ln-font); color: #d9c39a; text-shadow: 0 2px 3px #000; }
+body #startscreen.sp .sp-tag { position: absolute; top: 22px; width: 140px; height: 180px; cursor: pointer; background: url(../art/ui/start/tag.png) 0 0 / 100% 100%;
+  filter: brightness(.62) saturate(.8) drop-shadow(0 10px 10px rgba(0,0,0,.75)); transition: filter .2s; z-index: 1;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 185 237' preserveAspectRatio='none'%3E%3Cpath fill-rule='evenodd' d='M0 0H185V237H0Z M88 19H112V37H88Z'/%3E%3C/svg%3E") 0 0 / 100% 100%;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 185 237' preserveAspectRatio='none'%3E%3Cpath fill-rule='evenodd' d='M0 0H185V237H0Z M88 19H112V37H88Z'/%3E%3C/svg%3E") 0 0 / 100% 100%; }
+body #startscreen.sp .sp-tag:hover { filter: brightness(.82) drop-shadow(0 10px 10px rgba(0,0,0,.75)); }
+body #startscreen.sp .sp-tag:has(input:checked) { filter: drop-shadow(0 10px 10px rgba(0,0,0,.75)); }
+body #startscreen.sp .sp-tag:has(input:focus-visible) { outline: 2px solid #efcf95; outline-offset: 2px; }
+body #startscreen.sp .sp-tag span { position: absolute; left: 0; right: 0; top: 103px; text-align: center; font: 800 19px/1.1 var(--ln-font); color: #2a1a10; }
+body #startscreen.sp .sp-tag small { display: block; font-size: 14px; }
+body #startscreen.sp .sp-pole-short { position: absolute; left: -22px; top: 26px; width: 344px; z-index: 0; filter: drop-shadow(0 4px 4px rgba(0,0,0,.6)); }
+
+/* poles cut in three so the brass caps keep their shape at any length */
+body #startscreen.sp .sp-pole, body #startscreen.sp .sp-pole-short { height: 70px; display: block; filter: drop-shadow(0 8px 8px rgba(0,0,0,.7)); }
+body #startscreen.sp .sp-pole-short { height: 34px; }
+body #startscreen.sp .sp-pole i, body #startscreen.sp .sp-pole b, body #startscreen.sp .sp-pole-short i, body #startscreen.sp .sp-pole-short b { position: absolute; top: 0; height: 100%; background: 0 0 / 100% 100% no-repeat; }
+body #startscreen.sp .sp-pole i:first-child, body #startscreen.sp .sp-pole-short i:first-child { left: 0; aspect-ratio: 80 / 102; background-image: url(../art/ui/start/pole_l.png); }
+body #startscreen.sp .sp-pole i:last-child, body #startscreen.sp .sp-pole-short i:last-child { right: 0; aspect-ratio: 80 / 102; background-image: url(../art/ui/start/pole_r.png); }
+body #startscreen.sp .sp-pole b { left: 54px; right: 54px; background-image: url(../art/ui/start/pole_m.png); }
+body #startscreen.sp .sp-pole-short b { left: 26px; right: 26px; background-image: url(../art/ui/start/pole_m.png); }
+body #startscreen.sp .sp-knot { width: 32px; height: 43px; filter: drop-shadow(0 3px 3px rgba(0,0,0,.6)); z-index: 2; pointer-events: none; }
+body #startscreen.sp .sp-rope { width: 13px; background: url(../art/ui/start/rope.png) 0 0 / 13px 54px repeat-y; filter: drop-shadow(0 3px 3px rgba(0,0,0,.6)); pointer-events: none; }
+
+/* hanging wooden signboards: two ropes meet at an iron ring, one rope runs up to the board above */
+body #startscreen.sp .sp-boards { left: 1130px; top: 0; }
+body #startscreen.sp .sp-board { position: absolute; left: 0; width: 210px; height: 113px; background: url(../art/ui/start/board_wood.png) 0 0 / 100% 100%;
+  filter: drop-shadow(0 10px 10px rgba(0,0,0,.75)); transition: filter .15s; }
+body #startscreen.sp .sp-board[hidden] { display: none; }
+/* lower boards: the two side ropes run up and meet behind the board above (it is drawn over them) */
+body #startscreen.sp .sp-board::before { content: ""; position: absolute; left: 0; top: -122px; width: 210px; height: 134px; pointer-events: none;
+  background: url(../art/ui/start/board_ropes_tall.png) 0 0 / 100% 100% no-repeat; filter: drop-shadow(0 2px 2px rgba(0,0,0,.5)); }
+/* the top board of each stack: short V tied in a knot; on the main screen one rope runs from that knot up out of the screen */
+body #startscreen.sp .sp-continue::before, body #startscreen.sp .sp-load[hidden] + .sp-exit::before, body #startscreen.sp .sp-newer::before {
+  top: -58px; height: 70px; background-image: url(../art/ui/start/board_ropes.png); }
+body #startscreen.sp .sp-continue::after, body #startscreen.sp .sp-load[hidden] + .sp-exit::after { content: ""; position: absolute; left: 99px; bottom: calc(100% + 42px);
+  width: 13px; height: 1200px; pointer-events: none; background: url(../art/ui/start/rope.png) 0 0 / 13px 54px repeat-y; }
+body #startscreen.sp .sp-board span { position: absolute; left: 0; right: 0; top: 27%; text-align: center; font: 800 25px var(--ln-font); color: #e9d2a2;
+  text-shadow: 0 -1px 0 rgba(0,0,0,.9), 0 1px 0 rgba(255,220,170,.18), 0 2px 4px rgba(0,0,0,.8); }
+body #startscreen.sp .sp-board:hover, body #startscreen.sp .sp-board:focus-visible { filter: brightness(1.15) drop-shadow(0 10px 10px rgba(0,0,0,.75)); outline: none; }
+body #startscreen.sp .sp-board:hover span, body #startscreen.sp .sp-board:focus-visible span { color: #ffe6b8; }
+body #startscreen.sp .sp-board:disabled { filter: brightness(.55) drop-shadow(0 10px 10px rgba(0,0,0,.75)); cursor: default; }
+body #startscreen.sp .sp-board:disabled span { opacity: .55; }
+body #startscreen.sp .sp-continue { top: 314px; z-index: 3; }
+body #startscreen.sp .sp-load { top: 519px; z-index: 2; }
+body #startscreen.sp .sp-exit { top: 724px; z-index: 1; filter: brightness(.88) drop-shadow(0 10px 10px rgba(0,0,0,.75)); }
+body #startscreen.sp .sp-boards-paging { left: 1635px; }
+body #startscreen.sp .sp-newer { top: 313px; z-index: 2; }
+body #startscreen.sp .sp-older { top: 503px; z-index: 1; }
+
+/* red seal stamps: Start game, Back */
+body #startscreen.sp .sp-seal { width: 200px; height: 200px; background: url(../art/ui/start/seal.png) 0 0 / 100% 100%; transform: rotate(-4deg);
+  filter: drop-shadow(0 10px 10px rgba(0,0,0,.75)); transition: filter .15s, transform .15s; }
+body #startscreen.sp .sp-seal span { font: 800 32px/1.05 var(--ln-font); color: #f3e2bd; text-shadow: 0 2px 0 rgba(60,0,0,.8); }
+body #startscreen.sp .sp-seal:hover, body #startscreen.sp .sp-seal:focus-visible { filter: brightness(1.12) drop-shadow(0 12px 12px rgba(0,0,0,.8)); transform: rotate(-4deg) scale(1.03); outline: none; }
+body #startscreen.sp .sp-seal:disabled { opacity: .6; cursor: wait; }
+body #startscreen.sp .sp-start { left: 1140px; top: 850px; }
+body #startscreen.sp .sp-back { left: 1660px; top: 860px; width: 190px; height: 190px; transform: rotate(3deg); }
+body #startscreen.sp .sp-back:hover { transform: rotate(3deg) scale(1.03); }
+
+body #startscreen.sp .sp-note { left: 150px; top: 826px; width: 640px; margin: 0; font: 600 17px var(--ln-font); color: #e8c48e; text-shadow: 0 2px 3px #000; }
+body #startscreen.sp .sp-load-note { left: 300px; top: 1040px; width: 1100px; text-align: center; }
+
+/* music: a carved groove with a brass knob */
+body #startscreen.sp .sp-music { left: 1590px; top: 994px; width: 280px; }
+body #startscreen.sp .sp-music-toggle { display: block; font: 600 16px var(--ln-font); color: #cdb48d; text-shadow: 0 2px 3px #000; }
+body #startscreen.sp .sp-music-toggle:hover { color: #ffe6b8; }
+body #startscreen.sp .sp-volume { -webkit-appearance: none; appearance: none; display: block; width: 280px; height: 34px; margin: 4px 0 0; background: url(../art/ui/start/groove.png) 0 0 / 100% 100%; accent-color: auto; cursor: pointer; }
+body #startscreen.sp .sp-volume::-webkit-slider-runnable-track { height: 34px; background: none; }
+body #startscreen.sp .sp-volume::-moz-range-track { height: 34px; background: none; }
+body #startscreen.sp .sp-volume::-webkit-slider-thumb { -webkit-appearance: none; width: 40px; height: 40px; margin-top: -3px; border: none; background: url(../art/ui/start/knob.png) 0 0 / 100% 100%; filter: drop-shadow(0 3px 3px rgba(0,0,0,.7)); }
+body #startscreen.sp .sp-volume::-moz-range-thumb { width: 40px; height: 40px; border: none; border-radius: 0; background: url(../art/ui/start/knob.png) 0 0 / 100% 100%; }
+
+/* Load menu: header slip, poles, news sheets */
+body #startscreen.sp .sp-load-head { left: 370px; top: 14px; width: 560px; height: 150px; padding: 30px 48px 0; }
+body #startscreen.sp .sp-load-head strong { font: 800 30px var(--ln-font); }
+body #startscreen.sp .sp-load-head span { font: 500 18px var(--ln-font); color: #4a3525; }
+body #startscreen.sp .sp-sheets { left: 0; top: 0; }
+body #startscreen.sp .sp-sheets > * { position: absolute; }
+body #startscreen.sp .sp-sheet { width: 320px; height: 318px; transform: rotate(var(--tilt)); transform-origin: 50% 22px; color: #2a1a10;
+  filter: drop-shadow(0 14px 14px rgba(0,0,0,.8)); transition: transform .18s, filter .18s; }
+body #startscreen.sp .sp-sheet > * { position: absolute; }
+body #startscreen.sp .sp-sheet::before { content: ""; position: absolute; inset: 0; background: #e3d3ae;
+  clip-path: polygon(0 1%, 20% 0, 48% 1.2%, 75% 0, 100% .8%, 99.4% 40%, 100% 99%, 70% 100%, 40% 99%, 12% 100%, 0 99.2%, .6% 50%); }
+body #startscreen.sp .sp-sheet::after { content: ""; position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply;
+  background: radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(110,75,35,.35)); }
+body #startscreen.sp .sp-sheet:hover { filter: brightness(1.06) drop-shadow(0 18px 16px rgba(0,0,0,.85)); }
+body #startscreen.sp .sp-sheet.sp-armed { transform: rotate(0deg) scale(1.05); z-index: 5; filter: drop-shadow(0 0 12px rgba(240,200,120,.75)) drop-shadow(0 18px 16px rgba(0,0,0,.85)); }
+body #startscreen.sp .sp-sheet-pick { inset: 0; z-index: 1; }
+body #startscreen.sp .sp-pic { left: 4%; top: 15%; width: 92%; height: 50%; background: center / cover; filter: brightness(1.18) contrast(1.05); box-shadow: 0 0 0 2px #1c120c; pointer-events: none; }
+body #startscreen.sp .sp-fresh .sp-pic::after { content: "FRESH INK"; position: absolute; left: 8px; top: 8px; padding: 0 7px; border: 3px solid #a3261c; color: #a3261c;
+  background: rgba(227,211,174,.75); font: 800 16px var(--ln-font); transform: rotate(-10deg); }
+body #startscreen.sp .sp-armed .sp-pic::before { content: "Click again to load"; position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%) rotate(-4deg); white-space: nowrap;
+  padding: 4px 14px; background: #a3261c; color: #f3e2bd; border: 2px solid #1c120c; font: 800 19px var(--ln-font); }
+body #startscreen.sp .sp-day { right: 6%; top: 17%; width: 50px; padding: 4px 0 5px; background: #a3261c; color: #f1e3c2; border: 2px solid #1c120c; text-align: center;
+  font: 800 26px/1.05 var(--ln-font); pointer-events: none; }
+body #startscreen.sp .sp-day small { display: block; font-size: 12px; }
+body #startscreen.sp .sp-fresh .sp-day { background: #c59a3f; color: #231710; }
+body #startscreen.sp .sp-headline { left: 5%; top: 67%; width: 74%; font: 800 21px/1.12 var(--ln-font); pointer-events: none; }
+body #startscreen.sp .sp-seal-crest { right: 5%; top: 68%; width: 50px; height: 50px; border-radius: 50%; background: center / 80% no-repeat; box-shadow: 0 0 0 2px #1c120c; pointer-events: none; }
+body #startscreen.sp .sp-crest-yakuza { background-color: #24534d; }
+body #startscreen.sp .sp-crest-kuroda { background-color: #7a2018; }
+body #startscreen.sp .sp-crest-shinobi { background-color: #3d2c5c; }
+body #startscreen.sp .sp-meta { left: 5%; bottom: 4%; max-width: 90%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 500 15px var(--ln-font); color: #3d2c1f; z-index: 2; }
+body #startscreen.sp .sp-tear { right: 5%; top: 4%; z-index: 3; font: 800 15px var(--ln-font); color: #8a2a1e; }
+body #startscreen.sp .sp-tear:hover, body #startscreen.sp .sp-tear:focus-visible { color: #c23a24; text-shadow: 0 0 6px rgba(255,200,150,.6); outline: none; }
+body #startscreen.sp .sp-hole { left: 150px; top: 12px; width: 20px; height: 20px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 50% 60%, #0d0805 55%, #3a2a1a 70%, rgba(120,90,55,.6) 85%, transparent 100%); }
+body #startscreen.sp .sp-hole-knot { left: 145px; top: -4px; width: 30px; height: 41px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.7)); pointer-events: none; }
+body #startscreen.sp .sp-ask { left: 6%; right: 6%; top: 34%; z-index: 4; padding: 22px 22px 18px; background: url(../art/ui/start/slip.png) 0 0 / 100% 100%;
+  filter: drop-shadow(0 6px 8px rgba(0,0,0,.7)); text-align: center; font: 800 19px var(--ln-font); color: #2a1a10; }
+body #startscreen.sp .sp-ask span { display: block; margin-bottom: 8px; }
+body #startscreen.sp .sp-ask button { margin: 0 10px; font: 800 17px var(--ln-font); color: #8a2a1e; }
+body #startscreen.sp .sp-ask button.sp-no { color: #2a1a10; }
+body #startscreen.sp .sp-ask button:hover { text-decoration: underline; }
+body #startscreen.sp .sp-paging[hidden] { display: none; }
+body #startscreen.sp .sp-paging { left: 0; top: 0; }
+body #startscreen.sp .sp-count { left: 1620px; top: 630px; width: 240px; margin: 0; text-align: center; font: 600 19px var(--ln-font); color: #d9c39a; text-shadow: 0 2px 3px #000; }
